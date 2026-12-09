@@ -1949,12 +1949,15 @@ body.theme-light .heatmap-overlay { background: rgba(255, 255, 255, .98); }
 .sync-badge.ok { color: #26a69a; }
 .sync-badge.wait { color: #f0a800; }
 .sync-badge.err { color: #ef5350; }
-.conn-overlay { position: fixed; inset: 0; z-index: 10000; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.75); }
-.conn-box { width: min(380px, 92vw); padding: 20px; border-radius: 8px; background: #1e222d; color: #d1d4dc; border: 1px solid #363a45; display: flex; flex-direction: column; gap: 10px; }
-.conn-box h2 { margin: 0; font-size: 16px; }
-.conn-box label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
-.conn-box input { padding: 8px; border-radius: 4px; border: 1px solid #363a45; background: #131722; color: #d1d4dc; font-size: 13px; }
-.conn-box button { padding: 9px; border: 0; border-radius: 4px; background: #2962ff; color: #fff; font-size: 13px; cursor: pointer; }
+.conn-overlay { position: fixed; inset: 0; z-index: 10000; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 35%, #1a2140 0%, #0b0e17 70%); }
+.conn-box { width: min(340px, 90vw); padding: 32px 28px 26px; border-radius: 14px; background: #161b2a; color: #d1d4dc; border: 1px solid #2a3046; box-shadow: 0 12px 40px rgba(0,0,0,.55); display: flex; flex-direction: column; gap: 12px; align-items: stretch; text-align: center; }
+.conn-logo { width: 52px; height: 52px; margin: 0 auto 2px; border-radius: 14px; background: linear-gradient(135deg, #2962ff, #5b8cff); display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 18px rgba(41,98,255,.45); }
+.conn-title { font-size: 20px; font-weight: 700; letter-spacing: .3px; color: #fff; }
+.conn-title span { color: #5b8cff; font-weight: 600; }
+.conn-help { margin: 0 0 4px; font-size: 13px; color: #8b90a0; }
+.conn-box input { padding: 11px 12px; border-radius: 8px; border: 1px solid #2a3046; background: #0e1220; color: #e6e8ee; font-size: 14px; text-align: center; outline: none; transition: border-color .15s, box-shadow .15s; }
+.conn-box input:focus { border-color: #2962ff; box-shadow: 0 0 0 3px rgba(41,98,255,.25); }
+.conn-box button { padding: 11px; border: 0; border-radius: 8px; background: #2962ff; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; transition: background .15s; }
+.conn-box button:hover { background: #3d73ff; }
 .conn-box button:disabled { opacity: .6; cursor: default; }
-.conn-help { margin: 0; font-size: 12px; color: #9598a1; }
 .conn-err { min-height: 16px; font-size: 12px; color: #ef5350; }

@@ -2451,38 +2451,41 @@
     }
   }
 
-  // Worker adresi + parola penceresi; bağlantı doğrulanınca kapanır
-  function connDialog(prefillUrl, firstMessage) {
+  // Giris penceresi. lockUrl: adres config.js'ten geliyorsa yalniz parola sorulur
+  function connDialog(prefillUrl, firstMessage, lockUrl) {
     return new Promise((resolve) => {
       const wrap = document.createElement("div");
       wrap.className = "conn-overlay";
       wrap.innerHTML =
         '<form class="conn-box" autocomplete="off">' +
-        "<h2>Bağlantı</h2>" +
-        '<p class="conn-help">Cloudflare Worker adresini ve parolayı gir. Bu cihazda saklanır; yedeğe ve sunucuya yazılmaz.</p>' +
-        '<label>Worker adresi<input id="connUrl" type="url" placeholder="https://adin.hesap.workers.dev" spellcheck="false"></label>' +
-        '<label>Parola<input id="connPass" type="password" spellcheck="false"></label>' +
+        '<div class="conn-logo"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-6 4 4 8-9"/></svg></div>' +
+        '<div class="conn-title">BIST <span>Terminal</span></div>' +
+        '<p class="conn-help">' + (lockUrl ? "Devam etmek için parolanı gir." : "Worker adresini ve parolayı gir. Bu cihazda saklanır.") + "</p>" +
+        (lockUrl ? "" : '<input id="connUrl" type="url" placeholder="https://adin.hesap.workers.dev" spellcheck="false">') +
+        '<input id="connPass" type="password" placeholder="Parola" spellcheck="false" autocomplete="current-password">' +
         '<div class="conn-err" id="connErr"></div>' +
-        '<button type="submit" id="connGo">Bağlan</button>' +
+        '<button type="submit" id="connGo">Giriş</button>' +
         "</form>";
       document.body.appendChild(wrap);
       const urlIn = wrap.querySelector("#connUrl");
       const passIn = wrap.querySelector("#connPass");
       const err = wrap.querySelector("#connErr");
       const go = wrap.querySelector("#connGo");
-      urlIn.value = prefillUrl || "";
+      if (urlIn) urlIn.value = prefillUrl || "";
       err.textContent = firstMessage || "";
-      (prefillUrl ? passIn : urlIn).focus();
+      (urlIn && !prefillUrl ? urlIn : passIn).focus();
       wrap.querySelector("form").addEventListener("submit", async (ev) => {
         ev.preventDefault();
-        const url = connNormalizeUrl(urlIn.value);
+        const url = lockUrl ? prefillUrl : connNormalizeUrl(urlIn.value);
         if (!url) { err.textContent = "Geçerli bir https adresi gir (örnek: https://adin.hesap.workers.dev)."; return; }
         if (!passIn.value) { err.textContent = "Parolayı gir."; return; }
         go.disabled = true;
-        err.textContent = "Bağlanılıyor…";
+        go.textContent = "Bağlanılıyor…";
+        err.textContent = "";
         const r = await connTest(url, passIn.value);
         go.disabled = false;
-        if (!r.ok) { err.textContent = r.error || "Bağlanılamadı."; return; }
+        go.textContent = "Giriş";
+        if (!r.ok) { err.textContent = r.error || "Bağlanılamadı."; passIn.select(); return; }
         conn.url = url;
         conn.pass = passIn.value;
         connSave();
@@ -2589,7 +2592,8 @@
     conn.online = true;
     const cfg = window.BIST_CONFIG || {};
     const saved = connLoad();
-    conn.url = connNormalizeUrl(saved.url || cfg.apiBase || "");
+    const fixedUrl = connNormalizeUrl(cfg.apiBase || "");   // config.js'te varsa adres sorulmaz
+    conn.url = fixedUrl || connNormalizeUrl(saved.url || "");
     conn.pass = typeof saved.pass === "string" ? saved.pass : "";
     conn.rev = Number.isInteger(saved.rev) ? saved.rev : 0;
     conn.dirty = saved.dirty === true;
@@ -2598,7 +2602,7 @@
       const t = await connTest(conn.url, conn.pass);
       if (!t.ok && t.status === 401) { conn.pass = ""; msg = "Parola geçersiz. Yeniden gir."; }
     }
-    if (!conn.url || !conn.pass) await connDialog(conn.url, msg);
+    if (!conn.url || !conn.pass) await connDialog(conn.url, msg, !!fixedUrl);
     API = conn.url;
     try {
       const res = await syncReconcile(true);
