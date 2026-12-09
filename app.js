@@ -3987,19 +3987,139 @@
     }
   }
 
+  // ============================================================
+  // Online: Scanner ve ısı haritası istemcide derlenir
+  // (Worker ücretsiz planda çağrı başına 50 alt istekle sınırlı; 100 hisse tek çağrıya sığmaz)
+  // ============================================================
+  const ONLINE_QUOTE_CHUNK = 40;     // /api/quotes çağrısı başına en çok sembol
+  const ONLINE_SCAN_PARALLEL = 6;    // aynı anda en çok günlük mum isteği
+  const ONLINE_SCAN_BARS = 260;      // sunucudaki SCAN_BARS ile aynı
+
+  // Listeyi en çok `limit` iş aynı anda çalışacak şekilde işler; sonuçlar sıra korunarak döner
+  async function poolRun(items, limit, fn) {
+    const out = new Array(items.length);
+    let next = 0;
+    async function lane() {
+      while (next < items.length) {
+        const k = next++;
+        out[k] = await fn(items[k], k);
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(limit, items.length) }, lane));
+    return out;
+  }
+
+  function chunkList(list, size) {
+    const out = [];
+    for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+    return out;
+  }
+
+  // /api/bars yanıtından Scanner'ın kullandığı mum listesi (ısınma mumları + görünen, son 260)
+  function scanBarsOf(resp) {
+    const all = ((resp && resp.warmup) || []).concat((resp && resp.bars) || []);
+    return all.slice(-ONLINE_SCAN_BARS);
+  }
+
+  // Endeks listesi + sembol bilgisi + fiyatlardan ısı haritası verisi (sunucu yanıtıyla aynı şekil)
+  function buildHeatmapData(index, codes, infoOf, quotes, seconds) {
+    let missing = 0;
+    const items = codes.map((code, i) => {
+      const q = quotes[i];
+      const failed = !q || !!q.error || typeof q.price !== "number";
+      if (failed) missing++;
+      const inf = infoOf(code) || {};
+      return {
+        code: code,
+        name: inf.name || "",
+        sector: inf.sector || "",
+        price: failed ? null : q.price,
+        change: failed ? null : (typeof q.changePct === "number" ? q.changePct : null),
+        volume: null,
+        mcap: inf.mcap || null,
+      };
+    });
+    return { updated: Math.floor(Date.now() / 1000), index: index, count: items.length, missing: missing, seconds: seconds, items: items, source: "Yahoo" };
+  }
+
+  async function loadIndexCodes(index) {
+    const r = await fetch("data/endeks.json");
+    if (!r.ok) throw new Error("Endeks listesi alinamadi");
+    const d = await r.json();
+    const list = d && d.indexes && d.indexes[index];
+    if (!Array.isArray(list) || !list.length) throw new Error("Endeks listesi bos: " + index);
+    return list;
+  }
+
+  async function fetchHeatmapOnline(index) {
+    const started = Date.now();
+    const codes = await loadIndexCodes(index);
+    const chunks = chunkList(codes.map((c) => c + ".IS"), ONLINE_QUOTE_CHUNK);
+    const parts = await poolRun(chunks, 3, async (syms) => {
+      try {
+        const r = await apiFetch(API + "/api/quotes?symbols=" + encodeURIComponent(syms.join(",")));
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        const d = await r.json();
+        return syms.map((s, i) => (d.quotes && d.quotes[i]) || { s: s, error: "yok" });
+      } catch (e) {
+        return syms.map((s) => ({ s: s, error: String(e.message || e) }));
+      }
+    });
+    const quotes = [].concat.apply([], parts);
+    const data = buildHeatmapData(index, codes, (c) => state.symbolMap[c + ".IS"], quotes, Math.round((Date.now() - started) / 100) / 10);
+    if (data.missing === data.count) throw new Error("Yahoo'dan fiyat alinamadi: " + ((quotes[0] && quotes[0].error) || ""));
+    return data;
+  }
+
+  async function fetchScanOnline(index, onProgress) {
+    const started = Date.now();
+    const codes = await loadIndexCodes(index);
+    let done = 0;
+    let lastError = "";
+    const got = await poolRun(codes, ONLINE_SCAN_PARALLEL, async (code) => {
+      let bars = null;
+      for (let attempt = 0; attempt < 2 && !bars; attempt++) {
+        try {
+          const r = await apiFetch(barsUrl(code + ".IS", "1d", "1y"));
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          bars = scanBarsOf(await r.json());
+          if (!bars.length) bars = null;
+        } catch (e) {
+          lastError = String(e.message || e);
+        }
+      }
+      done++;
+      if (onProgress) onProgress(done, codes.length);
+      return bars;
+    });
+    const items = [];
+    codes.forEach((c, i) => {
+      if (got[i]) items.push({ code: c, name: (state.symbolMap[c + ".IS"] || {}).name || "", bars: got[i] });
+    });
+    if (!items.length) throw new Error("Yahoo'dan mum alinamadi: " + lastError);
+    return {
+      updated: Math.floor(Date.now() / 1000), index: index, count: items.length, missing: codes.length - items.length,
+      seconds: Math.round((Date.now() - started) / 100) / 10, items: items, source: "Yahoo",
+    };
+  }
+
   async function loadHeatmap(silent) {
     const index = heatmapIndex;
     if (!silent) el.heatmapBody.innerHTML = '<div class="tv-empty">Yükleniyor…</div>';
     if (heatmapLoading[index]) return;
     heatmapLoading[index] = true;
     try {
-      const r = await apiFetch(API + "/api/heatmap?index=" + index);
-      if (!r.ok) {
-        let msg = "HTTP " + r.status;
-        try { msg = (await r.json()).error || msg; } catch (e2) { /* yoksay */ }
-        throw new Error(msg);
+      if (conn.online) {
+        heatmapCache[index] = await fetchHeatmapOnline(index);
+      } else {
+        const r = await apiFetch(API + "/api/heatmap?index=" + index);
+        if (!r.ok) {
+          let msg = "HTTP " + r.status;
+          try { msg = (await r.json()).error || msg; } catch (e2) { /* yoksay */ }
+          throw new Error(msg);
+        }
+        heatmapCache[index] = await r.json();
       }
-      heatmapCache[index] = await r.json();
     } catch (e) {
       // Seçim bu arada değiştiyse hata yeni ekrana yazılmaz
       if (!silent && index === heatmapIndex) {
@@ -4342,7 +4462,7 @@
     ["dip", "Dip dönüşü"],
   ];
   const SCAN_STALE_MS = 2 * 60 * 1000;
-  const scanner = { data: null, rows: [], at: 0, loading: false, tab: "hepsi", hideRisen: true, error: "" };
+  const scanner = { data: null, rows: [], at: 0, loading: false, progress: "", tab: "hepsi", hideRisen: true, error: "" };
 
   function scanAgeText(age) {
     return age === 0 ? "bugün" : age + " mum önce";
@@ -4379,13 +4499,21 @@
     scanner.error = "";
     renderScanner();
     try {
-      const r = await apiFetch(API + "/api/scan?index=XU100");
-      if (!r.ok) {
-        let msg = "HTTP " + r.status;
-        try { msg = (await r.json()).error || msg; } catch (e2) { /* yoksay */ }
-        throw new Error(msg);
+      let data;
+      if (conn.online) {
+        data = await fetchScanOnline("XU100", (n, total) => {
+          scanner.progress = n + "/" + total;
+          if (!scanner.data) renderScanner();
+        });
+      } else {
+        const r = await apiFetch(API + "/api/scan?index=XU100");
+        if (!r.ok) {
+          let msg = "HTTP " + r.status;
+          try { msg = (await r.json()).error || msg; } catch (e2) { /* yoksay */ }
+          throw new Error(msg);
+        }
+        data = await r.json();
       }
-      const data = await r.json();
       scanner.data = data;
       scanner.rows = (data.items || []).map((it) => ({ code: it.code, name: it.name, sig: scanSignals(it.bars) }));
       scanner.at = Date.now();
@@ -4393,6 +4521,7 @@
       scanner.error = e.message || "bilinmeyen hata";
     } finally {
       scanner.loading = false;
+      scanner.progress = "";
     }
     renderScanner();
   }
@@ -4400,7 +4529,7 @@
   function renderScanner() {
     if (!el.scannerBody) return;
     if (scanner.loading && !scanner.data) {
-      el.scannerBody.innerHTML = '<div class="sc-empty">Taranıyor… (ilk seferde 100 hissenin günlük verisi indirilir)</div>';
+      el.scannerBody.innerHTML = '<div class="sc-empty">Taranıyor… ' + (scanner.progress ? scanner.progress + " " : "") + "(ilk seferde 100 hissenin günlük verisi indirilir)</div>";
       el.scannerFoot.innerHTML = "";
       return;
     }
