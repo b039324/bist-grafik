@@ -1,0 +1,5342 @@
+{
+ "updated": "2026-12-01 20:17:31",
+ "source": "TradingView scanner + Yahoo Finance",
+ "groups": [
+  {
+   "id": "hisse",
+   "label": "Hisseler",
+   "items": [
+    {
+     "s": "A1CAP.IS",
+     "code": "A1CAP",
+     "name": "A1 Capital Yatitim Menkul Degerler A.S.",
+     "sector": "Finance",
+     "last": 2.7,
+     "mcap": 1957500064
+    },
+    {
+     "s": "A1YEN.IS",
+     "code": "A1YEN",
+     "name": "A1 Yenilenebilir Enerji Uretim AS",
+     "sector": "Utilities",
+     "last": 1.36,
+     "mcap": 827999997
+    },
+    {
+     "s": "AAGYO.IS",
+     "code": "AAGYO",
+     "name": "Agaoglu Avrasya Gayrimenkul Yatirim Ortakligi AS",
+     "sector": "Finance",
+     "last": 7.09
+    },
+    {
+     "s": "ACSEL.IS",
+     "code": "ACSEL",
+     "name": "ACISELSAN ACIPAYAM SELÜLOZ SANAYİ VE TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 82.8,
+     "mcap": 809549585
+    },
+    {
+     "s": "ADEL.IS",
+     "code": "ADEL",
+     "name": "ADEL KALEMCİLİK TİCARET VE SANAYİ A.Ş.",
+     "sector": "Consumer Durables",
+     "last": 18.89,
+     "mcap": 4784298710
+    },
+    {
+     "s": "ADESE.IS",
+     "code": "ADESE",
+     "name": "ADESE GAYRİMENKUL YATIRIM A.Ş.",
+     "sector": "Finance",
+     "last": 0.47,
+     "mcap": 2318400042
+    },
+    {
+     "s": "ADGYO.IS",
+     "code": "ADGYO",
+     "name": "Adra Gayrimenkul Yatirim Ortakligi A.S.",
+     "sector": "Finance",
+     "last": 48.68,
+     "mcap": 25655158264
+    },
+    {
+     "s": "AEFES.IS",
+     "code": "AEFES",
+     "name": "ANADOLU EFES BİRACILIK VE MALT SANAYİİ A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 15.56,
+     "mcap": 88638161015
+    },
+    {
+     "s": "AFYON.IS",
+     "code": "AFYON",
+     "name": "AFYON ÇİMENTO SANAYİ T.A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 10.54,
+     "mcap": 4143999863
+    },
+    {
+     "s": "AGESA.IS",
+     "code": "AGESA",
+     "name": "AGESA HAYAT VE EMEKLİLİK A.Ş.",
+     "sector": "Finance",
+     "last": 204.3,
+     "mcap": 36054000549
+    },
+    {
+     "s": "AGHOL.IS",
+     "code": "AGHOL",
+     "name": "AG ANADOLU GRUBU HOLDİNG A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 24.38,
+     "mcap": 58350869118
+    },
+    {
+     "s": "AGROT.IS",
+     "code": "AGROT",
+     "name": "Agrotech Yuksek Teknoloji ve Yatirim AS",
+     "sector": "Technology Services",
+     "last": 1.08,
+     "mcap": 2519999886
+    },
+    {
+     "s": "AGYO.IS",
+     "code": "AGYO",
+     "name": "ATAKULE GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 5.69,
+     "mcap": 1469437159
+    },
+    {
+     "s": "AHGAZ.IS",
+     "code": "AHGAZ",
+     "name": "AHLATCI DOĞAL GAZ DAĞITIM ENERJİ VE YATIRIM A.Ş.",
+     "sector": "Utilities",
+     "last": 45.2,
+     "mcap": 112424004364
+    },
+    {
+     "s": "AHSGY.IS",
+     "code": "AHSGY",
+     "name": "Ahes Gayrimenkul Yatirim Ortakligi AS",
+     "sector": "Finance",
+     "last": 7.6,
+     "mcap": 5577195014
+    },
+    {
+     "s": "AKBNK.IS",
+     "code": "AKBNK",
+     "name": "AKBANK T.A.Ş.",
+     "sector": "Finance",
+     "last": 59.6,
+     "mcap": 309140003967
+    },
+    {
+     "s": "AKCNS.IS",
+     "code": "AKCNS",
+     "name": "AKÇANSA ÇİMENTO SANAYİ VE TİCARET A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 168,
+     "mcap": 31493045074
+    },
+    {
+     "s": "AKENR.IS",
+     "code": "AKENR",
+     "name": "AKENERJİ ELEKTRİK ÜRETİM A.Ş.",
+     "sector": "Utilities",
+     "last": 6.46,
+     "mcap": 4659358262
+    },
+    {
+     "s": "AKFGY.IS",
+     "code": "AKFGY",
+     "name": "AKFEN GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 2.05,
+     "mcap": 7800000000
+    },
+    {
+     "s": "AKFIS.IS",
+     "code": "AKFIS",
+     "name": "Akfen insaat Turizm ve Ticaret AS",
+     "sector": "Industrial Services",
+     "last": 16.09,
+     "mcap": 61803160994
+    },
+    {
+     "s": "AKFYE.IS",
+     "code": "AKFYE",
+     "name": "AKFEN YENİLENEBİLİR ENERJİ A.Ş.",
+     "sector": "Utilities",
+     "last": 2.72,
+     "mcap": 19247155909
+    },
+    {
+     "s": "AKGRT.IS",
+     "code": "AKGRT",
+     "name": "AKSİGORTA A.Ş.",
+     "sector": "Finance",
+     "last": 4.34,
+     "mcap": 6899360338
+    },
+    {
+     "s": "AKHAN.IS",
+     "code": "AKHAN",
+     "name": "Akhan Un Fabrikasi Ve Tarim Urunleri Gida Sanayi Ticaret Anonim Sirketi",
+     "sector": "Process Industries",
+     "last": 27.22,
+     "mcap": 7227374000
+    },
+    {
+     "s": "AKMGY.IS",
+     "code": "AKMGY",
+     "name": "AKMERKEZ GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 182.7,
+     "mcap": 6670255989
+    },
+    {
+     "s": "AKSA.IS",
+     "code": "AKSA",
+     "name": "AKSA AKRİLİK KİMYA SANAYİİ A.Ş.",
+     "sector": "Process Industries",
+     "last": 10.93,
+     "mcap": 41297550445
+    },
+    {
+     "s": "AKSEN.IS",
+     "code": "AKSEN",
+     "name": "AKSA ENERJİ ÜRETİM A.Ş.",
+     "sector": "Utilities",
+     "last": 63.8,
+     "mcap": 79344081475
+    },
+    {
+     "s": "AKSGY.IS",
+     "code": "AKSGY",
+     "name": "AKİŞ GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 8.38,
+     "mcap": 19996199355
+    },
+    {
+     "s": "AKSUE.IS",
+     "code": "AKSUE",
+     "name": "AKSU ENERJİ VE TİCARET A.Ş.",
+     "sector": "Utilities",
+     "last": 12.12,
+     "mcap": 769559990
+    },
+    {
+     "s": "AKYHO.IS",
+     "code": "AKYHO",
+     "name": "AKDENİZ YATIRIM HOLDİNG A.Ş.",
+     "sector": "Commercial Services",
+     "last": 1.61,
+     "mcap": 367321208
+    },
+    {
+     "s": "ALARK.IS",
+     "code": "ALARK",
+     "name": "ALARKO HOLDİNG A.Ş.",
+     "sector": "Finance",
+     "last": 109,
+     "mcap": 42142465130
+    },
+    {
+     "s": "ALBRK.IS",
+     "code": "ALBRK",
+     "name": "ALBARAKA TÜRK KATILIM BANKASI A.Ş.",
+     "sector": "Finance",
+     "last": 7.75,
+     "mcap": 19175000191
+    },
+    {
+     "s": "ALBTN.IS",
+     "code": "ALBTN",
+     "name": "Albayrak Hazir Beton Sanayi ve Ticaret AS",
+     "sector": "Non-Energy Minerals",
+     "last": 20.58,
+     "mcap": 5159999847
+    },
+    {
+     "s": "ALCAR.IS",
+     "code": "ALCAR",
+     "name": "ALARKO CARRIER SANAYİ VE TİCARET A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 557.5,
+     "mcap": 5940000105
+    },
+    {
+     "s": "ALCTL.IS",
+     "code": "ALCTL",
+     "name": "ALCATEL LUCENT TELETAŞ TELEKOMÜNİKASYON A.Ş.",
+     "sector": "Electronic Technology",
+     "last": 67.15,
+     "mcap": 2494264840
+    },
+    {
+     "s": "ALFAS.IS",
+     "code": "ALFAS",
+     "name": "ALFA SOLAR ENERJİ SANAYİ VE TİCARET A.Ş.",
+     "sector": "Utilities",
+     "last": 22.6,
+     "mcap": 8184319916
+    },
+    {
+     "s": "ALGYO.IS",
+     "code": "ALGYO",
+     "name": "ALARKO GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 2.56,
+     "mcap": 5084604905
+    },
+    {
+     "s": "ALKA.IS",
+     "code": "ALKA",
+     "name": "ALKİM KAĞIT SANAYİ VE TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 4.52,
+     "mcap": 3241349888
+    },
+    {
+     "s": "ALKIM.IS",
+     "code": "ALKIM",
+     "name": "ALKİM ALKALİ KİMYA A.Ş.",
+     "sector": "Process Industries",
+     "last": 11.07,
+     "mcap": 3153000069
+    },
+    {
+     "s": "ALKLC.IS",
+     "code": "ALKLC",
+     "name": "Altinkilic Gida ve Sut Sanayi Ticaret AS",
+     "sector": "Consumer Non-Durables",
+     "last": 27.68,
+     "mcap": 2710694309
+    },
+    {
+     "s": "ALTIN.IS",
+     "code": "ALTIN",
+     "name": "DARPHANE ALTIN SERTİFİKASI",
+     "sector": "",
+     "last": 67.82
+    },
+    {
+     "s": "ALTNY.IS",
+     "code": "ALTNY",
+     "name": "Altinay Savunma Teknolojileri A.S.",
+     "sector": "Electronic Technology",
+     "last": 10.24,
+     "mcap": 9979999542
+    },
+    {
+     "s": "ALVES.IS",
+     "code": "ALVES",
+     "name": "Alves Kablo Sanayi ve Ticaret A. S.",
+     "sector": "Producer Manufacturing",
+     "last": 0.45,
+     "mcap": 719999981
+    },
+    {
+     "s": "ANELE.IS",
+     "code": "ANELE",
+     "name": "ANEL ELEKTRİK PROJE TAAHHÜT VE TİCARET A.Ş.",
+     "sector": "Industrial Services",
+     "last": 9.28,
+     "mcap": 2236599889
+    },
+    {
+     "s": "ANGEN.IS",
+     "code": "ANGEN",
+     "name": "ANATOLİA TANI VE BİYOTEKNOLOJİ ÜRÜNLERİ ARAŞTIRMA GELİŞTİRME SANAYİ VE TİCARET A.Ş.",
+     "sector": "Health Technology",
+     "last": 5.63,
+     "mcap": 1210000000
+    },
+    {
+     "s": "ANHYT.IS",
+     "code": "ANHYT",
+     "name": "ANADOLU HAYAT EMEKLİLİK A.Ş.",
+     "sector": "Finance",
+     "last": 82.25,
+     "mcap": 34657999344
+    },
+    {
+     "s": "ANSGR.IS",
+     "code": "ANSGR",
+     "name": "ANADOLU ANONİM TÜRK SİGORTA ŞİRKETİ",
+     "sector": "Finance",
+     "last": 20.82,
+     "mcap": 40279998779
+    },
+    {
+     "s": "ARASE.IS",
+     "code": "ARASE",
+     "name": "DOĞU ARAS ENERJİ YATIRIMLARI A.Ş.",
+     "sector": "Utilities",
+     "last": 53.8,
+     "mcap": 13225000381
+    },
+    {
+     "s": "ARCLK.IS",
+     "code": "ARCLK",
+     "name": "ARÇELİK A.Ş.",
+     "sector": "Consumer Durables",
+     "last": 63.4,
+     "mcap": 42300584943
+    },
+    {
+     "s": "ARDYZ.IS",
+     "code": "ARDYZ",
+     "name": "ARD GRUP BİLİŞİM TEKNOLOJİLERİ A.Ş.",
+     "sector": "Technology Services",
+     "last": 45.24,
+     "mcap": 14212287710
+    },
+    {
+     "s": "ARENA.IS",
+     "code": "ARENA",
+     "name": "ARENA BİLGİSAYAR SANAYİ VE TİCARET A.Ş.",
+     "sector": "Distribution Services",
+     "last": 10.31,
+     "mcap": 1007999992
+    },
+    {
+     "s": "ARFYE.IS",
+     "code": "ARFYE",
+     "name": "ARF Bio Yenilenebilir Enerji Uretim AS",
+     "sector": "Utilities",
+     "last": 12.6,
+     "mcap": 2130055668
+    },
+    {
+     "s": "ARMGD.IS",
+     "code": "ARMGD",
+     "name": "Armada Gida Ticaret ve Sanayi Anonim Sirketi",
+     "sector": "Consumer Non-Durables",
+     "last": 73.5,
+     "mcap": 19798562622
+    },
+    {
+     "s": "ARSAN.IS",
+     "code": "ARSAN",
+     "name": "ARSAN TEKSTİL TİCARET VE SANAYİ A.Ş.",
+     "sector": "Process Industries",
+     "last": 3.21,
+     "mcap": 5351737070
+    },
+    {
+     "s": "ARTMS.IS",
+     "code": "ARTMS",
+     "name": "Artemis Hali A. S.",
+     "sector": "Retail Trade",
+     "last": 23.92,
+     "mcap": 1547000027
+    },
+    {
+     "s": "ARZUM.IS",
+     "code": "ARZUM",
+     "name": "ARZUM ELEKTRİKLİ EV ALETLERİ SANAYİ VE TİCARET A.Ş.",
+     "sector": "Distribution Services",
+     "last": 0.89,
+     "mcap": 522000003
+    },
+    {
+     "s": "ASELS.IS",
+     "code": "ASELS",
+     "name": "ASELSAN ELEKTRONİK SANAYİ VE TİCARET A.Ş.",
+     "sector": "Electronic Technology",
+     "last": 337.5,
+     "mcap": 1507080000000
+    },
+    {
+     "s": "ASGYO.IS",
+     "code": "ASGYO",
+     "name": "ASCE GAYRIMENKUL YATIRIM ORTAKLIGI A.S.",
+     "sector": "Finance",
+     "last": 8.85,
+     "mcap": 5777468303
+    },
+    {
+     "s": "ASTOR.IS",
+     "code": "ASTOR",
+     "name": "ASTOR ENERJİ A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 162,
+     "mcap": 154690000000
+    },
+    {
+     "s": "ASUZU.IS",
+     "code": "ASUZU",
+     "name": "ANADOLU ISUZU OTOMOTİV SANAYİ VE TİCARET A.Ş.",
+     "sector": "Consumer Durables",
+     "last": 37.74,
+     "mcap": 8840160461
+    },
+    {
+     "s": "ATAGY.IS",
+     "code": "ATAGY",
+     "name": "ATA GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 6.4,
+     "mcap": 311125009
+    },
+    {
+     "s": "ATAKP.IS",
+     "code": "ATAKP",
+     "name": "Atakey Patates Gida Sanayi ve Ticaret AS",
+     "sector": "Consumer Non-Durables",
+     "last": 32.98,
+     "mcap": 4500995628
+    },
+    {
+     "s": "ATATP.IS",
+     "code": "ATATP",
+     "name": "ATP YAZILIM VE TEKNOLOJİ A.Ş.",
+     "sector": "Technology Services",
+     "last": 180.8,
+     "mcap": 4388396925
+    },
+    {
+     "s": "ATATR.IS",
+     "code": "ATATR",
+     "name": "Ata Turizm Isletmecilik Tasimacilik Madencilik Kuyumculu",
+     "sector": "Consumer Services",
+     "last": 4.58,
+     "mcap": 3564635796
+    },
+    {
+     "s": "ATEKS.IS",
+     "code": "ATEKS",
+     "name": "AKIN TEKSTİL A.Ş.",
+     "sector": "Process Industries",
+     "last": 59.15,
+     "mcap": 1498140065
+    },
+    {
+     "s": "ATLAS.IS",
+     "code": "ATLAS",
+     "name": "ATLAS MENKUL KIYMETLER YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Miscellaneous",
+     "last": 4.33,
+     "mcap": 255600014
+    },
+    {
+     "s": "ATSYH.IS",
+     "code": "ATSYH",
+     "name": "ATLANTİS YATIRIM HOLDİNG A.Ş.",
+     "sector": "Miscellaneous",
+     "last": 64.95,
+     "mcap": 496000000
+    },
+    {
+     "s": "AVGYO.IS",
+     "code": "AVGYO",
+     "name": "AVRASYA GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 15.6,
+     "mcap": 1742075938
+    },
+    {
+     "s": "AVHOL.IS",
+     "code": "AVHOL",
+     "name": "AVRUPA YATIRIM HOLDİNG A.Ş.",
+     "sector": "Health Services",
+     "last": 21.94,
+     "mcap": 773310009
+    },
+    {
+     "s": "AVOD.IS",
+     "code": "AVOD",
+     "name": "A.V.O.D. KURUTULMUŞ GIDA VE TARIM ÜRÜNLERİ SANAYİ TİCARET A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 1.74,
+     "mcap": 469800003
+    },
+    {
+     "s": "AVPGY.IS",
+     "code": "AVPGY",
+     "name": "Avrupakent Gayrimenkul Yatirim Ortakligi SA",
+     "sector": "Finance",
+     "last": 47.22,
+     "mcap": 18752344410
+    },
+    {
+     "s": "AYCES.IS",
+     "code": "AYCES",
+     "name": "ALTIN YUNUS ÇEŞME TURİSTİK TESİSLER A.Ş.",
+     "sector": "Consumer Services",
+     "last": 305,
+     "mcap": 7325000000
+    },
+    {
+     "s": "AYDEM.IS",
+     "code": "AYDEM",
+     "name": "AYDEM YENİLENEBİLİR ENERJİ A.Ş.",
+     "sector": "Utilities",
+     "last": 17.8,
+     "mcap": 12323399677
+    },
+    {
+     "s": "AYEN.IS",
+     "code": "AYEN",
+     "name": "AYEN ENERJİ A.Ş.",
+     "sector": "Utilities",
+     "last": 22.12,
+     "mcap": 6055051247
+    },
+    {
+     "s": "AYES.IS",
+     "code": "AYES",
+     "name": "AYES ÇELİK HASIR VE ÇİT SANAYİ A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 6.43,
+     "mcap": 3200000048
+    },
+    {
+     "s": "AYGAZ.IS",
+     "code": "AYGAZ",
+     "name": "AYGAZ A.Ş.",
+     "sector": "Utilities",
+     "last": 257.5,
+     "mcap": 54202870235
+    },
+    {
+     "s": "AZTEK.IS",
+     "code": "AZTEK",
+     "name": "AZTEK TEKNOLOJİ ÜRÜNLERİ TİCARET A.Ş.",
+     "sector": "Distribution Services",
+     "last": 2.15,
+     "mcap": 2119999886
+    },
+    {
+     "s": "BAGFS.IS",
+     "code": "BAGFS",
+     "name": "BAGFAŞ BANDIRMA GÜBRE FABRİKALARI A.Ş.",
+     "sector": "Process Industries",
+     "last": 14.19,
+     "mcap": 1871099954
+    },
+    {
+     "s": "BAHKM.IS",
+     "code": "BAHKM",
+     "name": "Bahadir Kimya Sanayi Ve Ticaret Anonim Sirketi",
+     "sector": "Process Industries",
+     "last": 217.5,
+     "mcap": 12160500336
+    },
+    {
+     "s": "BAKAB.IS",
+     "code": "BAKAB",
+     "name": "BAK AMBALAJ SANAYİ VE TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 25.1,
+     "mcap": 1756145688
+    },
+    {
+     "s": "BALAT.IS",
+     "code": "BALAT",
+     "name": "BALATACILAR BALATACILIK SANAYİ VE TİCARET A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 47.52,
+     "mcap": 666167358
+    },
+    {
+     "s": "BALSU.IS",
+     "code": "BALSU",
+     "name": "Balsu Gida Sanayi ve Ticaret Anonim Sirketi",
+     "sector": "Consumer Non-Durables",
+     "last": 6.22,
+     "mcap": 6916639767
+    },
+    {
+     "s": "BANVT.IS",
+     "code": "BANVT",
+     "name": "BANVİT BANDIRMA VİTAMİNLİ YEM SANAYİİ A.Ş.",
+     "sector": "Process Industries",
+     "last": 102.1,
+     "mcap": 9802310333
+    },
+    {
+     "s": "BARMA.IS",
+     "code": "BARMA",
+     "name": "BAREM AMBALAJ SANAYİ VE TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 4.6,
+     "mcap": 1246875000
+    },
+    {
+     "s": "BASCM.IS",
+     "code": "BASCM",
+     "name": "BAŞTAŞ BAŞKENT ÇİMENTO SANAYİ VE TİCARET A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 9.88,
+     "mcap": 6560399723
+    },
+    {
+     "s": "BASGZ.IS",
+     "code": "BASGZ",
+     "name": "BAŞKENT DOĞALGAZ DAĞITIM GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Utilities",
+     "last": 33.48,
+     "mcap": 22890000534
+    },
+    {
+     "s": "BAYRK.IS",
+     "code": "BAYRK",
+     "name": "BAYRAK EBT TABAN SANAYİ VE TİCARET A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 2.8,
+     "mcap": 667499978
+    },
+    {
+     "s": "BEGYO.IS",
+     "code": "BEGYO",
+     "name": "Bati Ege Gayrimenkul Yatirim Ortakligi A.S.",
+     "sector": "Finance",
+     "last": 2.65,
+     "mcap": 2078249961
+    },
+    {
+     "s": "BERA.IS",
+     "code": "BERA",
+     "name": "BERA HOLDİNG A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 9.77,
+     "mcap": 6061337296
+    },
+    {
+     "s": "BESLR.IS",
+     "code": "BESLR",
+     "name": "Besler Gida Ve Kimya Sanayi Ve Ticaret AS",
+     "sector": "Consumer Non-Durables",
+     "last": 9.32,
+     "mcap": 6057299747
+    },
+    {
+     "s": "BESTE.IS",
+     "code": "BESTE",
+     "name": "Best Brands Grup Enerji Yatirim as",
+     "sector": "Utilities",
+     "last": 15.42,
+     "mcap": 2855069850
+    },
+    {
+     "s": "BETAE.IS",
+     "code": "BETAE",
+     "name": "Beta Enerji ve Teknoloji AS",
+     "sector": "Producer Manufacturing",
+     "last": 42.64
+    },
+    {
+     "s": "BEYAZ.IS",
+     "code": "BEYAZ",
+     "name": "BEYAZ FİLO OTO KİRALAMA A.Ş.",
+     "sector": "Retail Trade",
+     "last": 12.93,
+     "mcap": 1285968810
+    },
+    {
+     "s": "BFREN.IS",
+     "code": "BFREN",
+     "name": "BOSCH FREN SİSTEMLERİ SANAYİ VE TİCARET A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 96.8,
+     "mcap": 11584531517
+    },
+    {
+     "s": "BIENY.IS",
+     "code": "BIENY",
+     "name": "BİEN YAPI ÜRÜNLERİ SANAYİ TURİZM VE TİCARET A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 14.33,
+     "mcap": 4703829904
+    },
+    {
+     "s": "BIGCH.IS",
+     "code": "BIGCH",
+     "name": "BÜYÜK ŞEFLER GIDA TURİZM TEKSTİL DANIŞMANLIK ORGANİZASYON EĞİTİM SANAYİ VE TİCARET A.Ş.",
+     "sector": "Consumer Services",
+     "last": 2.24,
+     "mcap": 1246549959
+    },
+    {
+     "s": "BIGEN.IS",
+     "code": "BIGEN",
+     "name": "Birlesim Grup Enerji Yatirimlari AS",
+     "sector": "Utilities",
+     "last": 17.07,
+     "mcap": 8955040264
+    },
+    {
+     "s": "BIGTK.IS",
+     "code": "BIGTK",
+     "name": "Big Medya Teknoloji A.S.",
+     "sector": "Consumer Services",
+     "last": 42.78,
+     "mcap": 1368698792
+    },
+    {
+     "s": "BIMAS.IS",
+     "code": "BIMAS",
+     "name": "BİM BİRLEŞİK MAĞAZALAR A.Ş.",
+     "sector": "Retail Trade",
+     "last": 371.5,
+     "mcap": 439627945862
+    },
+    {
+     "s": "BINBN.IS",
+     "code": "BINBN",
+     "name": "Bin Ulasim Ve Akilli Sehir Teknolojileri AS",
+     "sector": "Commercial Services",
+     "last": 34.94,
+     "mcap": 4135039794.9999995
+    },
+    {
+     "s": "BINHO.IS",
+     "code": "BINHO",
+     "name": "1000 Yatirimlar Holding AS",
+     "sector": "Technology Services",
+     "last": 3.92,
+     "mcap": 5173501893
+    },
+    {
+     "s": "BIOEN.IS",
+     "code": "BIOEN",
+     "name": "BİOTREND ÇEVRE VE ENERJİ YATIRIMLARI A.Ş.",
+     "sector": "Utilities",
+     "last": 14.3,
+     "mcap": 7215000153
+    },
+    {
+     "s": "BIZIM.IS",
+     "code": "BIZIM",
+     "name": "BİZİM TOPTAN SATIŞ MAĞAZALARI A.Ş.",
+     "sector": "Retail Trade",
+     "last": 13.56,
+     "mcap": 1068722143
+    },
+    {
+     "s": "BJKAS.IS",
+     "code": "BJKAS",
+     "name": "BEŞİKTAŞ FUTBOL YATIRIMLARI SANAYİ VE TİCARET A.Ş.",
+     "sector": "Consumer Services",
+     "last": 1.11,
+     "mcap": 5019254071
+    },
+    {
+     "s": "BKRGY.IS",
+     "code": "BKRGY",
+     "name": "Bakirci Gayrimenkul Yatirim Ortakligi AS",
+     "sector": "Finance",
+     "last": 3.73,
+     "mcap": 2464920038
+    },
+    {
+     "s": "BLCYT.IS",
+     "code": "BLCYT",
+     "name": "BİLİCİ YATIRIM SANAYİ VE TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 1.53,
+     "mcap": 1460739046
+    },
+    {
+     "s": "BLUME.IS",
+     "code": "BLUME",
+     "name": "Blume Metal Kimya Anonim Sirketi",
+     "sector": "Consumer Services",
+     "last": 29.12,
+     "mcap": 5137892776
+    },
+    {
+     "s": "BMSCH.IS",
+     "code": "BMSCH",
+     "name": "BMS ÇELİK HASIR SANAYİ VE TİCARET A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 7.68,
+     "mcap": 740354037
+    },
+    {
+     "s": "BMSTL.IS",
+     "code": "BMSTL",
+     "name": "BMS BİRLEŞİK METAL SANAYİ VE TİCARET A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 30.32,
+     "mcap": 15103294155
+    },
+    {
+     "s": "BNTAS.IS",
+     "code": "BNTAS",
+     "name": "BANTAŞ BANDIRMA AMBALAJ SANAYİ TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 5.03,
+     "mcap": 1190025018
+    },
+    {
+     "s": "BOBET.IS",
+     "code": "BOBET",
+     "name": "BOĞAZİÇİ BETON SANAYİ VE TİCARET A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 14.39,
+     "mcap": 5437800159
+    },
+    {
+     "s": "BORLS.IS",
+     "code": "BORLS",
+     "name": "Borlease Otomotiv AS",
+     "sector": "Finance",
+     "last": 1.53,
+     "mcap": 1050000000
+    },
+    {
+     "s": "BORSK.IS",
+     "code": "BORSK",
+     "name": "Bor Seker A.S.",
+     "sector": "Process Industries",
+     "last": 4.66,
+     "mcap": 4402246062
+    },
+    {
+     "s": "BOSSA.IS",
+     "code": "BOSSA",
+     "name": "BOSSA TİCARET VE SANAYİ İŞLETMELERİ T.A.Ş.",
+     "sector": "Process Industries",
+     "last": 4.89,
+     "mcap": 6086817988
+    },
+    {
+     "s": "BRISA.IS",
+     "code": "BRISA",
+     "name": "BRİSA BRIDGESTONE SABANCI LASTİK SANAYİ VE TİCARET A.Ş.",
+     "sector": "Consumer Durables",
+     "last": 71,
+     "mcap": 21358181763
+    },
+    {
+     "s": "BRKO.IS",
+     "code": "BRKO",
+     "name": "BİRKO BİRLEŞİK KOYUNLULULAR MENSUCAT TİCARET VE SANAYİ A.Ş.",
+     "sector": "Consumer Durables",
+     "last": 6.7,
+     "mcap": 853999987
+    },
+    {
+     "s": "BRKSN.IS",
+     "code": "BRKSN",
+     "name": "BERKOSAN YALITIM VE TECRİT MADDELERİ ÜRETİM VE TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 5.15,
+     "mcap": 476424007
+    },
+    {
+     "s": "BRKVY.IS",
+     "code": "BRKVY",
+     "name": "BİRİKİM VARLIK YÖNETİM A.Ş.",
+     "sector": "Finance",
+     "last": 27.48,
+     "mcap": 1525439987
+    },
+    {
+     "s": "BRLSM.IS",
+     "code": "BRLSM",
+     "name": "BİRLEŞİM MÜHENDİSLİK ISITMA SOĞUTMA HAVALANDIRMA SANAYİ VE TİCARET A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 8.69,
+     "mcap": 1769600021
+    },
+    {
+     "s": "BRMEN.IS",
+     "code": "BRMEN",
+     "name": "BİRLİK MENSUCAT TİCARET VE SANAYİ İŞLETMESİ A.Ş.",
+     "sector": "Process Industries",
+     "last": 4.86,
+     "mcap": 439129864
+    },
+    {
+     "s": "BRSAN.IS",
+     "code": "BRSAN",
+     "name": "BORUSAN MANNESMANN BORU SANAYİ VE TİCARET A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 695,
+     "mcap": 95483156387
+    },
+    {
+     "s": "BRYAT.IS",
+     "code": "BRYAT",
+     "name": "BORUSAN YATIRIM VE PAZARLAMA A.Ş.",
+     "sector": "Miscellaneous",
+     "last": 1194,
+     "mcap": 31437245951
+    },
+    {
+     "s": "BSOKE.IS",
+     "code": "BSOKE",
+     "name": "BATISÖKE SÖKE ÇİMENTO SANAYİİ T.A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 6.23,
+     "mcap": 11070677280
+    },
+    {
+     "s": "BTCIM.IS",
+     "code": "BTCIM",
+     "name": "BATIÇİM BATI ANADOLU ÇİMENTO SANAYİİ A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 1.7,
+     "mcap": 9982014323
+    },
+    {
+     "s": "BUCIM.IS",
+     "code": "BUCIM",
+     "name": "BURSA ÇİMENTO FABRİKASI A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 4.06,
+     "mcap": 5981186525
+    },
+    {
+     "s": "BULGS.IS",
+     "code": "BULGS",
+     "name": "Bulls Girisim Sermayesi Yatirim Ortakligi Anonim Sirketi",
+     "sector": "Finance",
+     "last": 5.88,
+     "mcap": 1750039928
+    },
+    {
+     "s": "BURCE.IS",
+     "code": "BURCE",
+     "name": "BURÇELİK BURSA ÇELİK DÖKÜM SANAYİİ A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 16.32,
+     "mcap": 1326779966
+    },
+    {
+     "s": "BURVA.IS",
+     "code": "BURVA",
+     "name": "BURÇELİK VANA SANAYİ VE TİCARET A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 208.8,
+     "mcap": 1506272757
+    },
+    {
+     "s": "BVSAN.IS",
+     "code": "BVSAN",
+     "name": "BÜLBÜLOĞLU VİNÇ SANAYİ VE TİCARET A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 55.5,
+     "mcap": 2058599916.0000002
+    },
+    {
+     "s": "BYDNR.IS",
+     "code": "BYDNR",
+     "name": "Baydoner Restoranlari A.S.",
+     "sector": "Consumer Services",
+     "last": 14.22,
+     "mcap": 1231439987
+    },
+    {
+     "s": "CANTE.IS",
+     "code": "CANTE",
+     "name": "ÇAN2 TERMİK A.Ş.",
+     "sector": "Utilities",
+     "last": 0.9,
+     "mcap": 8799997374
+    },
+    {
+     "s": "CASA.IS",
+     "code": "CASA",
+     "name": "CASA EMTİA PETROL KİMYEVİ VE TÜREVLERİ SANAYİ TİCARET A.Ş.",
+     "sector": "Distribution Services",
+     "last": 37.56,
+     "mcap": 167384003
+    },
+    {
+     "s": "CATES.IS",
+     "code": "CATES",
+     "name": "Cates Elektrik Uretim Anonim Sirketi",
+     "sector": "Utilities",
+     "last": 26.3,
+     "mcap": 4728024051
+    },
+    {
+     "s": "CCOLA.IS",
+     "code": "CCOLA",
+     "name": "COCA-COLA İÇECEK A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 80.25,
+     "mcap": 216851092529
+    },
+    {
+     "s": "CELHA.IS",
+     "code": "CELHA",
+     "name": "ÇELİK HALAT VE TEL SANAYİİ A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 31,
+     "mcap": 11942779424
+    },
+    {
+     "s": "CEMAS.IS",
+     "code": "CEMAS",
+     "name": "ÇEMAŞ DÖKÜM SANAYİ A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 1.96,
+     "mcap": 1502899633
+    },
+    {
+     "s": "CEMTS.IS",
+     "code": "CEMTS",
+     "name": "ÇEMTAŞ ÇELİK MAKİNA SANAYİ VE TİCARET A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 5.9,
+     "mcap": 2889999866
+    },
+    {
+     "s": "CEMZY.IS",
+     "code": "CEMZY",
+     "name": "CEM ZEYTIN ANONIM SIRKETI",
+     "sector": "Consumer Non-Durables",
+     "last": 6.68,
+     "mcap": 13983999825
+    },
+    {
+     "s": "CEOEM.IS",
+     "code": "CEOEM",
+     "name": "CEO EVENT MEDYA A.Ş.",
+     "sector": "Consumer Services",
+     "last": 16.3,
+     "mcap": 715000000
+    },
+    {
+     "s": "CGCAM.IS",
+     "code": "CGCAM",
+     "name": "Cagdas Cam Sanayi ve Ticaret AS",
+     "sector": "Consumer Durables",
+     "last": 22.46,
+     "mcap": 3823680038
+    },
+    {
+     "s": "CIMSA.IS",
+     "code": "CIMSA",
+     "name": "ÇİMSA ÇİMENTO SANAYİ VE TİCARET A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 39.4,
+     "mcap": 35932462769
+    },
+    {
+     "s": "CITAS.IS",
+     "code": "CITAS",
+     "name": "Citlekci Magazacilik Gida AS",
+     "sector": "Retail Trade",
+     "last": 109.9,
+     "mcap": 19080000000
+    },
+    {
+     "s": "CLEBI.IS",
+     "code": "CLEBI",
+     "name": "ÇELEBİ HAVA SERVİSİ A.Ş.",
+     "sector": "Transportation",
+     "last": 1258,
+     "mcap": 29645999069
+    },
+    {
+     "s": "CMBTN.IS",
+     "code": "CMBTN",
+     "name": "ÇİMBETON HAZIRBETON VE PREFABRİK YAPI ELEMANLARI SANAYİ VE TİCARET A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 944.5,
+     "mcap": 1619549983
+    },
+    {
+     "s": "CMENT.IS",
+     "code": "CMENT",
+     "name": "ÇİMENTAŞ İZMİR ÇİMENTO FABRİKASI T.A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 222.4,
+     "mcap": 19223470367
+    },
+    {
+     "s": "CONSE.IS",
+     "code": "CONSE",
+     "name": "CONSUS ENERJİ İŞLETMECİLİĞİ VE HİZMETLERİ A.Ş.",
+     "sector": "Utilities",
+     "last": 1.34,
+     "mcap": 986879978
+    },
+    {
+     "s": "COSMO.IS",
+     "code": "COSMO",
+     "name": "COSMOS YATIRIM HOLDİNG A.Ş.",
+     "sector": "Distribution Services",
+     "last": 66.8,
+     "mcap": 457941005
+    },
+    {
+     "s": "CRDFA.IS",
+     "code": "CRDFA",
+     "name": "CREDITWEST FAKTORİNG A.Ş.",
+     "sector": "Finance",
+     "last": 6.81,
+     "mcap": 2084999942.9999998
+    },
+    {
+     "s": "CRFSA.IS",
+     "code": "CRFSA",
+     "name": "CARREFOURSA CARREFOUR SABANCI TİCARET MERKEZİ A.Ş.",
+     "sector": "Retail Trade",
+     "last": 141.2,
+     "mcap": 17913881542
+    },
+    {
+     "s": "CUSAN.IS",
+     "code": "CUSAN",
+     "name": "ÇUHADAROĞLU METAL SANAYİ VE PAZARLAMA A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 15.56,
+     "mcap": 1105800033
+    },
+    {
+     "s": "CVKMD.IS",
+     "code": "CVKMD",
+     "name": "CVK MADEN İŞLETMELERİ SANAYİ VE TİCARET A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 11.71,
+     "mcap": 43394398270
+    },
+    {
+     "s": "CWENE.IS",
+     "code": "CWENE",
+     "name": "CW ENERJİ MÜHENDİSLİK TİCARET VE SANAYİ A.Ş.",
+     "sector": "Electronic Technology",
+     "last": 20.88,
+     "mcap": 20476727595
+    },
+    {
+     "s": "DAGI.IS",
+     "code": "DAGI",
+     "name": "DAGİ GİYİM SANAYİ VE TİCARET A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 5.42,
+     "mcap": 2095999907.9999998
+    },
+    {
+     "s": "DAPGM.IS",
+     "code": "DAPGM",
+     "name": "DAP GAYRİMENKUL GELİŞTİRME A.Ş.",
+     "sector": "Finance",
+     "last": 2.56,
+     "mcap": 6174499798
+    },
+    {
+     "s": "DARDL.IS",
+     "code": "DARDL",
+     "name": "DARDANEL ÖNENTAŞ GIDA SANAYİ A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 0.88,
+     "mcap": 2039625590
+    },
+    {
+     "s": "DCTTR.IS",
+     "code": "DCTTR",
+     "name": "DCT Trading Dis Ticaret Anonim Sirketi",
+     "sector": "Distribution Services",
+     "last": 3.23,
+     "mcap": 1197168247
+    },
+    {
+     "s": "DENGE.IS",
+     "code": "DENGE",
+     "name": "DENGE YATIRIM HOLDİNG A.Ş.",
+     "sector": "Finance",
+     "last": 1.29,
+     "mcap": 791999960
+    },
+    {
+     "s": "DERHL.IS",
+     "code": "DERHL",
+     "name": "DERLÜKS YATIRIM HOLDİNG A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 1.03,
+     "mcap": 999070858
+    },
+    {
+     "s": "DERIM.IS",
+     "code": "DERIM",
+     "name": "DERİMOD KONFEKSİYON AYAKKABI DERİ SANAYİ VE TİCARET A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 20.18,
+     "mcap": 1067580025
+    },
+    {
+     "s": "DESA.IS",
+     "code": "DESA",
+     "name": "DESA DERİ SANAYİ VE TİCARET A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 7,
+     "mcap": 3366299944
+    },
+    {
+     "s": "DESPC.IS",
+     "code": "DESPC",
+     "name": "DESPEC BİLGİSAYAR PAZARLAMA VE TİCARET A.Ş.",
+     "sector": "Distribution Services",
+     "last": 20.48,
+     "mcap": 456550009
+    },
+    {
+     "s": "DEVA.IS",
+     "code": "DEVA",
+     "name": "DEVA HOLDİNG A.Ş.",
+     "sector": "Health Technology",
+     "last": 68.4,
+     "mcap": 13369360129
+    },
+    {
+     "s": "DGATE.IS",
+     "code": "DGATE",
+     "name": "DATAGATE BİLGİSAYAR MALZEMELERİ TİCARET A.Ş.",
+     "sector": "Distribution Services",
+     "last": 38.5,
+     "mcap": 1094006282
+    },
+    {
+     "s": "DGGYO.IS",
+     "code": "DGGYO",
+     "name": "DOĞUŞ GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 21.6,
+     "mcap": 7045204906
+    },
+    {
+     "s": "DGNMO.IS",
+     "code": "DGNMO",
+     "name": "DOĞANLAR MOBİLYA GRUBU İMALAT SANAYİ VE TİCARET A.Ş.",
+     "sector": "Consumer Durables",
+     "last": 5.61,
+     "mcap": 2180280033
+    },
+    {
+     "s": "DIRIT.IS",
+     "code": "DIRIT",
+     "name": "DİRİTEKS DİRİLİŞ TEKSTİL SANAYİ VE TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 16.51,
+     "mcap": 159856497
+    },
+    {
+     "s": "DITAS.IS",
+     "code": "DITAS",
+     "name": "DİTAŞ DOĞAN YEDEK PARÇA İMALAT VE TEKNİK A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 6.36,
+     "mcap": 1036999984
+    },
+    {
+     "s": "DMLKT.IS",
+     "code": "DMLKT",
+     "name": "Emlak Konut Gayrimenkul Yatirim Ortakligi A.S. 0 % Certificates 2025-31.12.2199",
+     "sector": "Finance",
+     "last": 6.9,
+     "mcap": 58907427172
+    },
+    {
+     "s": "DMRGD.IS",
+     "code": "DMRGD",
+     "name": "DMR Unlu Mamuller Uretim Gida Toptan Perakende Ihracat A.S.",
+     "sector": "Consumer Non-Durables",
+     "last": 7.03,
+     "mcap": 10954935982
+    },
+    {
+     "s": "DMSAS.IS",
+     "code": "DMSAS",
+     "name": "DEMİSAŞ DÖKÜM EMAYE MAMÜLLERİ SANAYİİ A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 6.15,
+     "mcap": 1202000046
+    },
+    {
+     "s": "DNISI.IS",
+     "code": "DNISI",
+     "name": "DİNAMİK ISI MAKİNA YALITIM MALZEMELERİ SANAYİ VE TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 3.68,
+     "mcap": 1913599585
+    },
+    {
+     "s": "DOAS.IS",
+     "code": "DOAS",
+     "name": "DOĞUŞ OTOMOTİV SERVİS VE TİCARET A.Ş.",
+     "sector": "Retail Trade",
+     "last": 116.9,
+     "mcap": 22077000000
+    },
+    {
+     "s": "DOCO.IS",
+     "code": "DOCO",
+     "name": "DO & CO AKTIENGESELLSCHAFT",
+     "sector": "Consumer Services",
+     "last": 12520,
+     "mcap": 140331120041.3171
+    },
+    {
+     "s": "DOFER.IS",
+     "code": "DOFER",
+     "name": "Dofer Yapi Maizemeleri Sanayi ve Ticaret A.S.",
+     "sector": "Non-Energy Minerals",
+     "last": 18.54,
+     "mcap": 1003500000
+    },
+    {
+     "s": "DOFRB.IS",
+     "code": "DOFRB",
+     "name": "DOF Robotik Sanayi Anonim Sirketi",
+     "sector": "Producer Manufacturing",
+     "last": 50.3,
+     "mcap": 7663200000
+    },
+    {
+     "s": "DOGUB.IS",
+     "code": "DOGUB",
+     "name": "DOĞUSAN BORU SANAYİİ VE TİCARET A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 37.92,
+     "mcap": 1344719982
+    },
+    {
+     "s": "DOHOL.IS",
+     "code": "DOHOL",
+     "name": "DOĞAN ŞİRKETLER GRUBU HOLDİNG A.Ş.",
+     "sector": "Retail Trade",
+     "last": 15.55,
+     "mcap": 35160819205
+    },
+    {
+     "s": "DOKTA.IS",
+     "code": "DOKTA",
+     "name": "DÖKTAŞ DÖKÜMCÜLÜK TİCARET VE SANAYİ A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 13.61,
+     "mcap": 4354559864
+    },
+    {
+     "s": "DSTKF.IS",
+     "code": "DSTKF",
+     "name": "DESTEK FAKTORİNG A.Ş.",
+     "sector": "Finance",
+     "last": 83.6,
+     "mcap": 25333334106
+    },
+    {
+     "s": "DUNYH.IS",
+     "code": "DUNYH",
+     "name": "Dunya Holding Anonim Sirketi",
+     "sector": "Consumer Non-Durables",
+     "last": 14.08,
+     "mcap": 532618347
+    },
+    {
+     "s": "DURDO.IS",
+     "code": "DURDO",
+     "name": "DURAN DOĞAN BASIM VE AMBALAJ SANAYİ A.Ş.",
+     "sector": "Process Industries",
+     "last": 5.71,
+     "mcap": 2825000048
+    },
+    {
+     "s": "DURKN.IS",
+     "code": "DURKN",
+     "name": "Durukan Sekerleme Sanayi ve Ticaret AS",
+     "sector": "Consumer Non-Durables",
+     "last": 7.08,
+     "mcap": 898349965
+    },
+    {
+     "s": "DYOBY.IS",
+     "code": "DYOBY",
+     "name": "DYO BOYA FABRİKALARI SANAYİ VE TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 7.78,
+     "mcap": 2277000046
+    },
+    {
+     "s": "DZGYO.IS",
+     "code": "DZGYO",
+     "name": "DENİZ GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 6.99,
+     "mcap": 2739999962
+    },
+    {
+     "s": "EBEBK.IS",
+     "code": "EBEBK",
+     "name": "EBEBEK MAGAZACILIK ANONIM SIRKETI",
+     "sector": "Retail Trade",
+     "last": 67.55,
+     "mcap": 10688000488
+    },
+    {
+     "s": "ECILC.IS",
+     "code": "ECILC",
+     "name": "EİS ECZACIBAŞI İLAÇ SINAİ VE FİNANSAL YATIRIMLAR SANAYİ VE TİCARET A.Ş.",
+     "sector": "Health Technology",
+     "last": 47.8,
+     "mcap": 31042280684
+    },
+    {
+     "s": "ECOGR.IS",
+     "code": "ECOGR",
+     "name": "Ecogreen Enerji Holding A.S.",
+     "sector": "Utilities",
+     "last": 16.98,
+     "mcap": 9082800000
+    },
+    {
+     "s": "ECZYT.IS",
+     "code": "ECZYT",
+     "name": "ECZACIBAŞI YATIRIM HOLDİNG ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 143.9,
+     "mcap": 14553000641
+    },
+    {
+     "s": "EDATA.IS",
+     "code": "EDATA",
+     "name": "E-DATA TEKNOLOJİ PAZARLAMA A.Ş.",
+     "sector": "Commercial Services",
+     "last": 3.67,
+     "mcap": 1340425506
+    },
+    {
+     "s": "EDIP.IS",
+     "code": "EDIP",
+     "name": "EDİP GAYRİMENKUL YATIRIM SANAYİ VE TİCARET A.Ş.",
+     "sector": "Finance",
+     "last": 21.72,
+     "mcap": 1393600035
+    },
+    {
+     "s": "EFOR.IS",
+     "code": "EFOR",
+     "name": "Efor Yatirim Sanayi Ticaret A.S.",
+     "sector": "Consumer Non-Durables",
+     "last": 11.78,
+     "mcap": 25155900415
+    },
+    {
+     "s": "EGEEN.IS",
+     "code": "EGEEN",
+     "name": "EGE ENDÜSTRİ VE TİCARET A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 4460,
+     "mcap": 13639500413
+    },
+    {
+     "s": "EGEGY.IS",
+     "code": "EGEGY",
+     "name": "Egeyapi Avrupa Gayrimenkul Yatirim Ortakligi A.S.",
+     "sector": "Finance",
+     "last": 18.61,
+     "mcap": 3840000153
+    },
+    {
+     "s": "EGEPO.IS",
+     "code": "EGEPO",
+     "name": "NASMED ÖZEL SAĞLIK HİZMETLERİ TİCARET A.Ş.",
+     "sector": "Health Services",
+     "last": 4.29,
+     "mcap": 2009999990
+    },
+    {
+     "s": "EGGUB.IS",
+     "code": "EGGUB",
+     "name": "EGE GÜBRE SANAYİİ A.Ş.",
+     "sector": "Process Industries",
+     "last": 87,
+     "mcap": 8350000000
+    },
+    {
+     "s": "EGPRO.IS",
+     "code": "EGPRO",
+     "name": "EGE PROFİL TİCARET VE SANAYİ A.Ş.",
+     "sector": "Process Industries",
+     "last": 32.46,
+     "mcap": 17320100374
+    },
+    {
+     "s": "EGSER.IS",
+     "code": "EGSER",
+     "name": "EGE SERAMİK SANAYİ VE TİCARET A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 1.83,
+     "mcap": 1303199959
+    },
+    {
+     "s": "EKDMR.IS",
+     "code": "EKDMR",
+     "name": "Ekinciler Demir ve Celik Sanayi AS",
+     "sector": "Non-Energy Minerals",
+     "last": 21.76,
+     "mcap": 6502400000
+    },
+    {
+     "s": "EKGYO.IS",
+     "code": "EKGYO",
+     "name": "EMLAK KONUT GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 16.23,
+     "mcap": 58907427172
+    },
+    {
+     "s": "EKIM.IS",
+     "code": "EKIM",
+     "name": "EKİM TURİZM TİCARET VE SANAYİ A.Ş.",
+     "sector": "Finance",
+     "last": 15.04
+    },
+    {
+     "s": "EKIZ.IS",
+     "code": "EKIZ",
+     "name": "EKİZ KİMYA SANAYİ VE TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 36,
+     "mcap": 324213662
+    },
+    {
+     "s": "EKOS.IS",
+     "code": "EKOS",
+     "name": "Ekos Teknoloji ve Elektrik AS",
+     "sector": "Producer Manufacturing",
+     "last": 2.29,
+     "mcap": 2497600021
+    },
+    {
+     "s": "EKSUN.IS",
+     "code": "EKSUN",
+     "name": "EKSUN GIDA TARIM SANAYİ VE TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 3.84,
+     "mcap": 2270236811
+    },
+    {
+     "s": "ELITE.IS",
+     "code": "ELITE",
+     "name": "ELİTE NATUREL ORGANİK GIDA SANAYİ VE TİCARET A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 16.7,
+     "mcap": 2139696129.9999998
+    },
+    {
+     "s": "EMKEL.IS",
+     "code": "EMKEL",
+     "name": "EMEK ELEKTRİK ENDÜSTRİSİ A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 5.35,
+     "mcap": 785999966
+    },
+    {
+     "s": "EMNIS.IS",
+     "code": "EMNIS",
+     "name": "EMİNİŞ AMBALAJ SANAYİ VE TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 140,
+     "mcap": 863659992
+    },
+    {
+     "s": "EMPAE.IS",
+     "code": "EMPAE",
+     "name": "Empa Elektronik Sanayi ve Ticaret A.S.",
+     "sector": "Electronic Technology",
+     "last": 33.04,
+     "mcap": 5484200000
+    },
+    {
+     "s": "ENDAE.IS",
+     "code": "ENDAE",
+     "name": "Enda Enerji Holding Anonim Sirketi",
+     "sector": "Finance",
+     "last": 7.45,
+     "mcap": 3191539231
+    },
+    {
+     "s": "ENERY.IS",
+     "code": "ENERY",
+     "name": "Enerya Enerji A.S.",
+     "sector": "Utilities",
+     "last": 14.76,
+     "mcap": 128060977640
+    },
+    {
+     "s": "ENJSA.IS",
+     "code": "ENJSA",
+     "name": "ENERJİSA ENERJİ A.Ş.",
+     "sector": "Utilities",
+     "last": 108.9,
+     "mcap": 124957087686
+    },
+    {
+     "s": "ENKAI.IS",
+     "code": "ENKAI",
+     "name": "ENKA İNŞAAT VE SANAYİ A.Ş.",
+     "sector": "Industrial Services",
+     "last": 81.65,
+     "mcap": 459864995197
+    },
+    {
+     "s": "ENPRA.IS",
+     "code": "ENPRA",
+     "name": "Enpara Bank A.S.",
+     "sector": "Finance",
+     "last": 37
+    },
+    {
+     "s": "ENSRI.IS",
+     "code": "ENSRI",
+     "name": "ENSARİ DERİ GIDA SANAYİ VE TİCARET A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 2.24,
+     "mcap": 1193692520
+    },
+    {
+     "s": "ENTRA.IS",
+     "code": "ENTRA",
+     "name": "IC Enterra Yenilenebilir Enerji AS",
+     "sector": "Utilities",
+     "last": 4.59,
+     "mcap": 18465314417
+    },
+    {
+     "s": "EPLAS.IS",
+     "code": "EPLAS",
+     "name": "EGEPLAST EGE PLASTİK TİCARET VE SANAYİ A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 5.35,
+     "mcap": 943545298
+    },
+    {
+     "s": "ERBOS.IS",
+     "code": "ERBOS",
+     "name": "ERBOSAN ERCİYAS BORU SANAYİİ VE TİCARET A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 88.4,
+     "mcap": 1756000061
+    },
+    {
+     "s": "ERCB.IS",
+     "code": "ERCB",
+     "name": "ERCİYAS ÇELİK BORU SANAYİ A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 28.36,
+     "mcap": 2155203088
+    },
+    {
+     "s": "EREGL.IS",
+     "code": "EREGL",
+     "name": "EREĞLİ DEMİR VE ÇELİK FABRİKALARI T.A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 30.6,
+     "mcap": 225098045335
+    },
+    {
+     "s": "ERSU.IS",
+     "code": "ERSU",
+     "name": "ERSU MEYVE VE GIDA SANAYİ A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 15.58,
+     "mcap": 564839985
+    },
+    {
+     "s": "ESCAR.IS",
+     "code": "ESCAR",
+     "name": "ESCAR FİLO KİRALAMA HİZMETLERİ A.Ş.",
+     "sector": "Finance",
+     "last": 11.83,
+     "mcap": 5380000114
+    },
+    {
+     "s": "ESCOM.IS",
+     "code": "ESCOM",
+     "name": "ESCORT TEKNOLOJİ YATIRIM A.Ş.",
+     "sector": "Electronic Technology",
+     "last": 3.16,
+     "mcap": 2170913809
+    },
+    {
+     "s": "ESEN.IS",
+     "code": "ESEN",
+     "name": "ESENBOĞA ELEKTRİK ÜRETİM A.Ş.",
+     "sector": "Utilities",
+     "last": 1.83,
+     "mcap": 3294199896
+    },
+    {
+     "s": "ETILR.IS",
+     "code": "ETILR",
+     "name": "ETİLER GIDA VE TİCARİ YATIRIMLAR SANAYİ VE TİCARET A.Ş.",
+     "sector": "Consumer Services",
+     "last": 5.19,
+     "mcap": 1314016857
+    },
+    {
+     "s": "ETYAT.IS",
+     "code": "ETYAT",
+     "name": "EURO TREND YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 9.09,
+     "mcap": 546000023
+    },
+    {
+     "s": "EUHOL.IS",
+     "code": "EUHOL",
+     "name": "EURO YATIRIM HOLDİNG A.Ş.",
+     "sector": "Finance",
+     "last": 5.16,
+     "mcap": 795000029
+    },
+    {
+     "s": "EUKYO.IS",
+     "code": "EUKYO",
+     "name": "EURO KAPİTAL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 8.46,
+     "mcap": 521999989
+    },
+    {
+     "s": "EUPWR.IS",
+     "code": "EUPWR",
+     "name": "EUROPOWER ENERJİ VE OTOMASYON TEKNOLOJİLERİ SANAYİ TİCARET A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 32.38,
+     "mcap": 20565599899
+    },
+    {
+     "s": "EUREN.IS",
+     "code": "EUREN",
+     "name": "EUROPEN ENDÜSTRİ İNŞAAT SANAYİ VE TİCARET A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 2.27,
+     "mcap": 4662000060
+    },
+    {
+     "s": "EUYO.IS",
+     "code": "EUYO",
+     "name": "EURO MENKUL KIYMET YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 2.93,
+     "mcap": 176400003
+    },
+    {
+     "s": "EYGYO.IS",
+     "code": "EYGYO",
+     "name": "EYG GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 1.74,
+     "mcap": 1197000027
+    },
+    {
+     "s": "FADE.IS",
+     "code": "FADE",
+     "name": "FADE GIDA YATIRIM SANAYİ TİCARET A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 9.15,
+     "mcap": 756732908
+    },
+    {
+     "s": "FENER.IS",
+     "code": "FENER",
+     "name": "FENERBAHÇE FUTBOL A.Ş.",
+     "sector": "Consumer Services",
+     "last": 1.89,
+     "mcap": 12000000477
+    },
+    {
+     "s": "FLAP.IS",
+     "code": "FLAP",
+     "name": "FLAP KONGRE TOPLANTI HİZMETLERİ OTOMOTİV VE TURİZM A.Ş.",
+     "sector": "Consumer Services",
+     "last": 2.3,
+     "mcap": 927999973
+    },
+    {
+     "s": "FMIZP.IS",
+     "code": "FMIZP",
+     "name": "FEDERAL-MOGUL İZMİT PİSTON VE PİM ÜRETİM TESİSLERİ A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 212,
+     "mcap": 2935308042
+    },
+    {
+     "s": "FONET.IS",
+     "code": "FONET",
+     "name": "FONET BİLGİ TEKNOLOJİLERİ A.Ş.",
+     "sector": "Technology Services",
+     "last": 3.95,
+     "mcap": 3631680107
+    },
+    {
+     "s": "FORMT.IS",
+     "code": "FORMT",
+     "name": "FORMET METAL VE CAM SANAYİ A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 0.84,
+     "mcap": 946694617
+    },
+    {
+     "s": "FORTE.IS",
+     "code": "FORTE",
+     "name": "FORTE BILGI ILETISIM TEKNOLOJILERI VE SAVUNMA SANAYI A.S.",
+     "sector": "Technology Services",
+     "last": 84.9,
+     "mcap": 5520800102
+    },
+    {
+     "s": "FRIGO.IS",
+     "code": "FRIGO",
+     "name": "FRİGO-PAK GIDA MADDELERİ SANAYİ VE TİCARET A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 2.35,
+     "mcap": 1980499935
+    },
+    {
+     "s": "FRMPL.IS",
+     "code": "FRMPL",
+     "name": "Formul Plastik Ve Metal Sanayi AS",
+     "sector": "Producer Manufacturing",
+     "last": 17.64,
+     "mcap": 2742400000
+    },
+    {
+     "s": "FROTO.IS",
+     "code": "FROTO",
+     "name": "FORD OTOMOTİV SANAYİ A.Ş.",
+     "sector": "Consumer Durables",
+     "last": 70.4,
+     "mcap": 239846986320
+    },
+    {
+     "s": "FZLGY.IS",
+     "code": "FZLGY",
+     "name": "FUZUL GAYRIMENKUL YATIRIM ORTAKLIGI A.S.",
+     "sector": "Consumer Durables",
+     "last": 7.42,
+     "mcap": 9187499881
+    },
+    {
+     "s": "GARAN.IS",
+     "code": "GARAN",
+     "name": "TÜRKİYE GARANTİ BANKASI A.Ş.",
+     "sector": "Finance",
+     "last": 140.8,
+     "mcap": 588839987183
+    },
+    {
+     "s": "GARFA.IS",
+     "code": "GARFA",
+     "name": "GARANTİ FAKTORİNG A.Ş.",
+     "sector": "Finance",
+     "last": 20.52,
+     "mcap": 8045399909
+    },
+    {
+     "s": "GATEG.IS",
+     "code": "GATEG",
+     "name": "Gate Group Teknoloji Medya Ve Siber Guvenlik Hizmetleri A.S.",
+     "sector": "Commercial Services",
+     "last": 86.7,
+     "mcap": 983286201
+    },
+    {
+     "s": "GEDIK.IS",
+     "code": "GEDIK",
+     "name": "GEDİK YATIRIM MENKUL DEĞERLER A.Ş.",
+     "sector": "Finance",
+     "last": 4.56,
+     "mcap": 7190281561
+    },
+    {
+     "s": "GEDZA.IS",
+     "code": "GEDZA",
+     "name": "GEDİZ AMBALAJ SANAYİ VE TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 17.93,
+     "mcap": 809481587
+    },
+    {
+     "s": "GENIL.IS",
+     "code": "GENIL",
+     "name": "GEN İLAÇ VE SAĞLIK ÜRÜNLERİ SANAYİ VE TİCARET A.Ş.",
+     "sector": "Health Technology",
+     "last": 4.42,
+     "mcap": 18225000858
+    },
+    {
+     "s": "GENKM.IS",
+     "code": "GENKM",
+     "name": "Gentas Kimya Sanayi ve Ticaret Pazarlama",
+     "sector": "Process Industries",
+     "last": 5.7,
+     "mcap": 3453030000
+    },
+    {
+     "s": "GENTS.IS",
+     "code": "GENTS",
+     "name": "GENTAŞ DEKORATİF YÜZEYLER SANAYİ VE TİCARET A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 2.91,
+     "mcap": 2146904426
+    },
+    {
+     "s": "GEREL.IS",
+     "code": "GEREL",
+     "name": "GERSAN ELEKTRİK TİCARET VE SANAYİ A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 21.08,
+     "mcap": 7859231142
+    },
+    {
+     "s": "GESAN.IS",
+     "code": "GESAN",
+     "name": "GİRİŞİM ELEKTRİK SANAYİ TAAHHÜT VE TİCARET A.Ş.",
+     "sector": "Electronic Technology",
+     "last": 31.4,
+     "mcap": 13983999825
+    },
+    {
+     "s": "GIPTA.IS",
+     "code": "GIPTA",
+     "name": "Gipta Ofis Kirtasiye ve Promosyon Urunleri Imalat Sanayi A.S.",
+     "sector": "Producer Manufacturing",
+     "last": 23.68,
+     "mcap": 3075599899
+    },
+    {
+     "s": "GLBMD.IS",
+     "code": "GLBMD",
+     "name": "GLOBAL MENKUL DEĞERLER A.Ş.",
+     "sector": "Finance",
+     "last": 6.53,
+     "mcap": 725700011
+    },
+    {
+     "s": "GLCVY.IS",
+     "code": "GLCVY",
+     "name": "GELECEK VARLIK YÖNETİMİ A.Ş.",
+     "sector": "Finance",
+     "last": 32.8,
+     "mcap": 4459223913
+    },
+    {
+     "s": "GLRMK.IS",
+     "code": "GLRMK",
+     "name": "Gulermak Agir Sanayi Insaat Ve Taahhut A.S.",
+     "sector": "Industrial Services",
+     "last": 118,
+     "mcap": 37099000702
+    },
+    {
+     "s": "GLRYH.IS",
+     "code": "GLRYH",
+     "name": "GÜLER YATIRIM HOLDİNG A.Ş.",
+     "sector": "Finance",
+     "last": 1.19,
+     "mcap": 744000006
+    },
+    {
+     "s": "GLYHO.IS",
+     "code": "GLYHO",
+     "name": "GLOBAL YATIRIM HOLDİNG A.Ş.",
+     "sector": "Finance",
+     "last": 14.59,
+     "mcap": 28703115015
+    },
+    {
+     "s": "GMTAS.IS",
+     "code": "GMTAS",
+     "name": "GİMAT MAĞAZACILIK SANAYİ VE TİCARET A.Ş.",
+     "sector": "Retail Trade",
+     "last": 47.4,
+     "mcap": 13260000229
+    },
+    {
+     "s": "GOKNR.IS",
+     "code": "GOKNR",
+     "name": "GÖKNUR GIDA MADDELERİ ENERJİ İMALAT İTHALAT İHRACAT TİCARET VE SANAYİ A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 11.55,
+     "mcap": 4000500107
+    },
+    {
+     "s": "GOLDA.IS",
+     "code": "GOLDA",
+     "name": "Golda Gida Sanayi ve Ticaret A.S.",
+     "sector": "Consumer Non-Durables",
+     "last": 5.22,
+     "mcap": 1287500024
+    },
+    {
+     "s": "GOLTS.IS",
+     "code": "GOLTS",
+     "name": "GÖLTAŞ GÖLLER BÖLGESİ ÇİMENTO SANAYİ VE TİCARET A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 219.2,
+     "mcap": 3927066007
+    },
+    {
+     "s": "GOODY.IS",
+     "code": "GOODY",
+     "name": "GOODYEAR LASTİKLERİ T.A.Ş.",
+     "sector": "Consumer Durables",
+     "last": 1.69,
+     "mcap": 2538400116
+    },
+    {
+     "s": "GOZDE.IS",
+     "code": "GOZDE",
+     "name": "GÖZDE GİRİŞİM SERMAYESİ YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 14.62,
+     "mcap": 5416949883
+    },
+    {
+     "s": "GRNYO.IS",
+     "code": "GRNYO",
+     "name": "GARANTİ YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 6.64,
+     "mcap": 249375004
+    },
+    {
+     "s": "GRSEL.IS",
+     "code": "GRSEL",
+     "name": "GÜR-SEL TURİZM TAŞIMACILIK VE SERVİS TİCARET A.Ş.",
+     "sector": "Consumer Services",
+     "last": 241,
+     "mcap": 23837399689
+    },
+    {
+     "s": "GRTHO.IS",
+     "code": "GRTHO",
+     "name": "Grainturk Holding A.S.",
+     "sector": "Distribution Services",
+     "last": 57.3,
+     "mcap": 6512499809
+    },
+    {
+     "s": "GSDDE.IS",
+     "code": "GSDDE",
+     "name": "GSD DENİZCİLİK GAYRİMENKUL İNŞAAT SANAYİ VE TİCARET A.Ş.",
+     "sector": "Transportation",
+     "last": 9.63,
+     "mcap": 1409999943
+    },
+    {
+     "s": "GSDHO.IS",
+     "code": "GSDHO",
+     "name": "GSD HOLDİNG A.Ş.",
+     "sector": "Transportation",
+     "last": 3.82,
+     "mcap": 3638549945
+    },
+    {
+     "s": "GSRAY.IS",
+     "code": "GSRAY",
+     "name": "GALATASARAY SPORTİF SINAİ VE TİCARİ YATIRIMLAR A.Ş.",
+     "sector": "Consumer Services",
+     "last": 0.68,
+     "mcap": 9314999968
+    },
+    {
+     "s": "GUBRF.IS",
+     "code": "GUBRF",
+     "name": "GÜBRE FABRİKALARI T.A.Ş.",
+     "sector": "Process Industries",
+     "last": 289.5,
+     "mcap": 94689000000
+    },
+    {
+     "s": "GUNDG.IS",
+     "code": "GUNDG",
+     "name": "Gundogdu Gida Sut Urunleri Sanayi Ve Dis Ticaret AS",
+     "sector": "Consumer Non-Durables",
+     "last": 99.3,
+     "mcap": 4301700119
+    },
+    {
+     "s": "GWIND.IS",
+     "code": "GWIND",
+     "name": "GALATA WIND ENERJİ A.Ş.",
+     "sector": "Utilities",
+     "last": 17.93,
+     "mcap": 9282597141
+    },
+    {
+     "s": "GZNMI.IS",
+     "code": "GZNMI",
+     "name": "GEZİNOMİ SEYAHAT TURİZM TİCARET A.Ş.",
+     "sector": "Consumer Services",
+     "last": 23.12,
+     "mcap": 1366300030
+    },
+    {
+     "s": "HALKB.IS",
+     "code": "HALKB",
+     "name": "TÜRKİYE HALK BANKASI A.Ş.",
+     "sector": "Finance",
+     "last": 37.6,
+     "mcap": 266124177475.99997
+    },
+    {
+     "s": "HATEK.IS",
+     "code": "HATEK",
+     "name": "HATEKS HATAY TEKSTİL İŞLETMELERİ A.Ş.",
+     "sector": "Process Industries",
+     "last": 6.2,
+     "mcap": 395009999
+    },
+    {
+     "s": "HATSN.IS",
+     "code": "HATSN",
+     "name": "Hat-San Gemi Insaa Bakim Onarim Deniz Nakliyat Sanayi ve Ticaret A.S.",
+     "sector": "Producer Manufacturing",
+     "last": 22.24,
+     "mcap": 4735669814
+    },
+    {
+     "s": "HDFGS.IS",
+     "code": "HDFGS",
+     "name": "HEDEF GİRİŞİM SERMAYESİ YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 1.3,
+     "mcap": 1344700065
+    },
+    {
+     "s": "HEDEF.IS",
+     "code": "HEDEF",
+     "name": "HEDEF HOLDİNG A.Ş.",
+     "sector": "Finance",
+     "last": 4.6,
+     "mcap": 12570000172
+    },
+    {
+     "s": "HEKTS.IS",
+     "code": "HEKTS",
+     "name": "HEKTAŞ TİCARET T.A.Ş.",
+     "sector": "Process Industries",
+     "last": 1.58,
+     "mcap": 13606777577
+    },
+    {
+     "s": "HKTM.IS",
+     "code": "HKTM",
+     "name": "HİDROPAR HAREKET KONTROL TEKNOLOJİLERİ MERKEZİ SANAYİ VE TİCARET A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 12.07,
+     "mcap": 1248450036
+    },
+    {
+     "s": "HLGYO.IS",
+     "code": "HLGYO",
+     "name": "HALK GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 3.33,
+     "mcap": 12233801009
+    },
+    {
+     "s": "HOROZ.IS",
+     "code": "HOROZ",
+     "name": "Horoz Lojistik Kargo Hizmetleri Ve Ticaret AS",
+     "sector": "Transportation",
+     "last": 32.74,
+     "mcap": 2924574811
+    },
+    {
+     "s": "HRKET.IS",
+     "code": "HRKET",
+     "name": "Hareket Proje Tasimaciligi ve Yuk Muhendisligi AS",
+     "sector": "Transportation",
+     "last": 7.2,
+     "mcap": 11176704062
+    },
+    {
+     "s": "HTTBT.IS",
+     "code": "HTTBT",
+     "name": "HİTİT BİLGİSAYAR HİZMETLERİ A.Ş.",
+     "sector": "Technology Services",
+     "last": 26.96,
+     "mcap": 7889999771
+    },
+    {
+     "s": "HUBVC.IS",
+     "code": "HUBVC",
+     "name": "HUB GİRİŞİM SERMAYESİ YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 2.13,
+     "mcap": 590799971
+    },
+    {
+     "s": "HUNER.IS",
+     "code": "HUNER",
+     "name": "HUN YENİLENEBİLİR ENERJİ ÜRETİM A.Ş.",
+     "sector": "Utilities",
+     "last": 3.87,
+     "mcap": 3940000057
+    },
+    {
+     "s": "HURGZ.IS",
+     "code": "HURGZ",
+     "name": "HÜRRİYET GAZETECİLİK VE MATBAACILIK A.Ş.",
+     "sector": "Consumer Services",
+     "last": 3.48,
+     "mcap": 1989120079
+    },
+    {
+     "s": "ICBCT.IS",
+     "code": "ICBCT",
+     "name": "ICBC TURKEY BANK A.Ş.",
+     "sector": "Finance",
+     "last": 11.11,
+     "mcap": 9709399967
+    },
+    {
+     "s": "ICUGS.IS",
+     "code": "ICUGS",
+     "name": "ICU Girisim Sermayesi Yatirim Ortakligi A.S.",
+     "sector": "Finance",
+     "last": 1.21,
+     "mcap": 441324993
+    },
+    {
+     "s": "IDGYO.IS",
+     "code": "IDGYO",
+     "name": "İDEALİST GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 2.51,
+     "mcap": 416999996
+    },
+    {
+     "s": "IEYHO.IS",
+     "code": "IEYHO",
+     "name": "IŞIKLAR ENERJİ VE YAPI HOLDİNG A.Ş.",
+     "sector": "Process Industries",
+     "last": 9.8,
+     "mcap": 4375625660
+    },
+    {
+     "s": "IHAAS.IS",
+     "code": "IHAAS",
+     "name": "İHLAS HABER AJANSI A.Ş.",
+     "sector": "Commercial Services",
+     "last": 10.02,
+     "mcap": 1633260075
+    },
+    {
+     "s": "IHEVA.IS",
+     "code": "IHEVA",
+     "name": "İHLAS EV ALETLERİ İMALAT SANAYİ VE TİCARET A.Ş.",
+     "sector": "Consumer Durables",
+     "last": 1.84,
+     "mcap": 616879997
+    },
+    {
+     "s": "IHGZT.IS",
+     "code": "IHGZT",
+     "name": "İHLAS GAZETECİLİK A.Ş.",
+     "sector": "Consumer Services",
+     "last": 0.83,
+     "mcap": 655999994
+    },
+    {
+     "s": "IHLAS.IS",
+     "code": "IHLAS",
+     "name": "İHLAS HOLDİNG A.Ş.",
+     "sector": "Finance",
+     "last": 0.75,
+     "mcap": 2250000000
+    },
+    {
+     "s": "IHLGM.IS",
+     "code": "IHLGM",
+     "name": "İHLAS GAYRİMENKUL PROJE GELİŞTİRME VE TİCARET A.Ş.",
+     "sector": "Finance",
+     "last": 1.22,
+     "mcap": 1220000029
+    },
+    {
+     "s": "IHYAY.IS",
+     "code": "IHYAY",
+     "name": "İHLAS YAYIN HOLDİNG A.Ş.",
+     "sector": "Consumer Services",
+     "last": 0.85,
+     "mcap": 382500011
+    },
+    {
+     "s": "IMASM.IS",
+     "code": "IMASM",
+     "name": "İMAŞ MAKİNA SANAYİ A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 1.39,
+     "mcap": 1276499996
+    },
+    {
+     "s": "INDES.IS",
+     "code": "INDES",
+     "name": "İNDEKS BİLGİSAYAR SİSTEMLERİ MÜHENDİSLİK SANAYİ VE TİCARET A.Ş.",
+     "sector": "Distribution Services",
+     "last": 8.3,
+     "mcap": 5924510661
+    },
+    {
+     "s": "INFO.IS",
+     "code": "INFO",
+     "name": "İNFO YATIRIM MENKUL DEĞERLER A.Ş.",
+     "sector": "Finance",
+     "last": 0.94,
+     "mcap": 1651777945
+    },
+    {
+     "s": "INGRM.IS",
+     "code": "INGRM",
+     "name": "INGRAM MİCRO BİLİŞİM SİSTEMLERİ A.Ş.",
+     "sector": "Distribution Services",
+     "last": 195,
+     "mcap": 4588799927
+    },
+    {
+     "s": "INTEK.IS",
+     "code": "INTEK",
+     "name": "Innosa Teknoloji Anonim Sirketi",
+     "sector": "Process Industries",
+     "last": 137,
+     "mcap": 1072000000
+    },
+    {
+     "s": "INTEM.IS",
+     "code": "INTEM",
+     "name": "İNTEMA İNŞAAT VE TESİSAT MALZEMELERİ YATIRIM VE PAZARLAMA A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 160.1,
+     "mcap": 2830555355
+    },
+    {
+     "s": "INTET.IS",
+     "code": "INTET",
+     "name": "Intetra Teknoloji ve Bilisim Hizmetleri AS",
+     "sector": "Electronic Technology",
+     "last": 34.96,
+     "mcap": 5478400269
+    },
+    {
+     "s": "INVEO.IS",
+     "code": "INVEO",
+     "name": "INVEO YATIRIM HOLDİNG A.Ş.",
+     "sector": "Finance",
+     "last": 3.62,
+     "mcap": 3579982006
+    },
+    {
+     "s": "INVES.IS",
+     "code": "INVES",
+     "name": "INVESTCO HOLDİNG A.Ş.",
+     "sector": "Finance",
+     "last": 661.5,
+     "mcap": 122718750000
+    },
+    {
+     "s": "ISBIR.IS",
+     "code": "ISBIR",
+     "name": "İŞBİR HOLDİNG A.Ş.",
+     "sector": "Process Industries",
+     "last": 49.48,
+     "mcap": 1253176955
+    },
+    {
+     "s": "ISBTR.IS",
+     "code": "ISBTR",
+     "name": "TÜRKİYE İŞ BANKASI A.Ş.",
+     "sector": "Finance",
+     "last": 368067.5,
+     "mcap": 318792005197
+    },
+    {
+     "s": "ISCTR.IS",
+     "code": "ISCTR",
+     "name": "TÜRKİYE İŞ BANKASI A.Ş.",
+     "sector": "Finance",
+     "last": 11.9,
+     "mcap": 318792005197
+    },
+    {
+     "s": "ISDMR.IS",
+     "code": "ISDMR",
+     "name": "İSKENDERUN DEMİR VE ÇELİK A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 48.88,
+     "mcap": 137344001770
+    },
+    {
+     "s": "ISFIN.IS",
+     "code": "ISFIN",
+     "name": "İŞ FİNANSAL KİRALAMA A.Ş.",
+     "sector": "Finance",
+     "last": 14.44,
+     "mcap": 9574317290
+    },
+    {
+     "s": "ISGYO.IS",
+     "code": "ISGYO",
+     "name": "İŞ GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 16.99,
+     "mcap": 16164525585
+    },
+    {
+     "s": "ISKPL.IS",
+     "code": "ISKPL",
+     "name": "IŞIK PLASTİK SANAYİ VE DIŞ TİCARET PAZARLAMA A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 2.94,
+     "mcap": 4169742726.0000005
+    },
+    {
+     "s": "ISMEN.IS",
+     "code": "ISMEN",
+     "name": "İŞ YATIRIM MENKUL DEĞERLER A.Ş.",
+     "sector": "Finance",
+     "last": 25.38,
+     "mcap": 37260000229
+    },
+    {
+     "s": "ISSEN.IS",
+     "code": "ISSEN",
+     "name": "İŞBİR SENTETİK DOKUMA SANAYİ A.Ş.",
+     "sector": "Process Industries",
+     "last": 4.55,
+     "mcap": 1905546832
+    },
+    {
+     "s": "ISVEA.IS",
+     "code": "ISVEA",
+     "name": "Isvea Seramik ve Banyo Urunleri Sanayi A.S.",
+     "sector": "Producer Manufacturing",
+     "last": 23.12,
+     "mcap": 5885600128
+    },
+    {
+     "s": "IZENR.IS",
+     "code": "IZENR",
+     "name": "Izdemir Enerji Elektrik Uretim A.S.",
+     "sector": "Utilities",
+     "last": 3.8,
+     "mcap": 8968562686
+    },
+    {
+     "s": "IZFAS.IS",
+     "code": "IZFAS",
+     "name": "İZMİR FIRÇA SANAYİ VE TİCARET A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 11.22,
+     "mcap": 2044743743
+    },
+    {
+     "s": "IZINV.IS",
+     "code": "IZINV",
+     "name": "İZ YATIRIM HOLDİNG A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 24.22,
+     "mcap": 415745677
+    },
+    {
+     "s": "IZMDC.IS",
+     "code": "IZMDC",
+     "name": "İZMİR DEMİR ÇELİK SANAYİ A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 6.56,
+     "mcap": 9269999743
+    },
+    {
+     "s": "JANTS.IS",
+     "code": "JANTS",
+     "name": "JANTSA JANT SANAYİ VE TİCARET A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 10.39,
+     "mcap": 7111999893
+    },
+    {
+     "s": "KAPLM.IS",
+     "code": "KAPLM",
+     "name": "KAPLAMİN AMBALAJ SANAYİ VE TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 104.8,
+     "mcap": 2176000061
+    },
+    {
+     "s": "KARCL.IS",
+     "code": "KARCL",
+     "name": "Kardemir Celik Sanayi AS",
+     "sector": "Non-Energy Minerals",
+     "last": 44.78,
+     "mcap": 34893200760
+    },
+    {
+     "s": "KAREL.IS",
+     "code": "KAREL",
+     "name": "KAREL ELEKTRONİK SANAYİ VE TİCARET A.Ş.",
+     "sector": "Electronic Technology",
+     "last": 3.94,
+     "mcap": 3046247160
+    },
+    {
+     "s": "KARSN.IS",
+     "code": "KARSN",
+     "name": "KARSAN OTOMOTİV SANAYİİ VE TİCARET A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 7.05,
+     "mcap": 6290999794
+    },
+    {
+     "s": "KARTN.IS",
+     "code": "KARTN",
+     "name": "KARTONSAN KARTON SANAYİ VE TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 97.35,
+     "mcap": 6918750000
+    },
+    {
+     "s": "KATMR.IS",
+     "code": "KATMR",
+     "name": "KATMERCİLER ARAÇ ÜSTÜ EKİPMAN SANAYİ VE TİCARET A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 1.23,
+     "mcap": 2605432582
+    },
+    {
+     "s": "KAYSE.IS",
+     "code": "KAYSE",
+     "name": "KAYSERİ ŞEKER FABRİKASI A.Ş.",
+     "sector": "Health Technology",
+     "last": 2.11,
+     "mcap": 6024718000
+    },
+    {
+     "s": "KBORU.IS",
+     "code": "KBORU",
+     "name": "Kuzey Boru A.S.",
+     "sector": "Producer Manufacturing",
+     "last": 11.21,
+     "mcap": 6306000137
+    },
+    {
+     "s": "KCAER.IS",
+     "code": "KCAER",
+     "name": "KOCAER ÇELİK SANAYİ VE TİCARET A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 10.41,
+     "mcap": 19437249269
+    },
+    {
+     "s": "KCHOL.IS",
+     "code": "KCHOL",
+     "name": "KOÇ HOLDİNG A.Ş.",
+     "sector": "Energy Minerals",
+     "last": 192.8,
+     "mcap": 484356528713
+    },
+    {
+     "s": "KENT.IS",
+     "code": "KENT",
+     "name": "KENT GIDA MADDELERİ SANAYİİ VE TİCARET A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 239.8,
+     "mcap": 77649001007
+    },
+    {
+     "s": "KERVN.IS",
+     "code": "KERVN",
+     "name": "KERVANSARAY YATIRIM HOLDİNG A.Ş.",
+     "sector": "Consumer Services",
+     "last": 6.4,
+     "mcap": 3496826895
+    },
+    {
+     "s": "KFEIN.IS",
+     "code": "KFEIN",
+     "name": "KAFEİN YAZILIM HİZMETLERİ TİCARET A.Ş.",
+     "sector": "Technology Services",
+     "last": 4.62,
+     "mcap": 886774955
+    },
+    {
+     "s": "KGYO.IS",
+     "code": "KGYO",
+     "name": "KORAY GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 6.92,
+     "mcap": 6949999809
+    },
+    {
+     "s": "KIMMR.IS",
+     "code": "KIMMR",
+     "name": "ERSAN ALIŞVERİŞ HİZMETLERİ VE GIDA SANAYİ TİCARET A.Ş.",
+     "sector": "Retail Trade",
+     "last": 10.27,
+     "mcap": 2356885515
+    },
+    {
+     "s": "KLGYO.IS",
+     "code": "KLGYO",
+     "name": "KİLER GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 3.35,
+     "mcap": 4603499933
+    },
+    {
+     "s": "KLKIM.IS",
+     "code": "KLKIM",
+     "name": "KALEKİM KİMYEVİ MADDELER SANAYİ VE TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 18.81,
+     "mcap": 8514600105
+    },
+    {
+     "s": "KLMSN.IS",
+     "code": "KLMSN",
+     "name": "KLİMASAN KLİMA SANAYİ VE TİCARET A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 17.17,
+     "mcap": 1340063954
+    },
+    {
+     "s": "KLNMA.IS",
+     "code": "KLNMA",
+     "name": "TÜRKİYE KALKINMA VE YATIRIM BANKASI A.Ş.",
+     "sector": "Finance",
+     "last": 6.55,
+     "mcap": 66500000954
+    },
+    {
+     "s": "KLRHO.IS",
+     "code": "KLRHO",
+     "name": "KİLER HOLDİNG A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 10.08,
+     "mcap": 28840498996
+    },
+    {
+     "s": "KLSER.IS",
+     "code": "KLSER",
+     "name": "Kaleseramik Canakkale Kalebodur Seramik A.S.",
+     "sector": "Producer Manufacturing",
+     "last": 15.4,
+     "mcap": 7680498042
+    },
+    {
+     "s": "KLSYN.IS",
+     "code": "KLSYN",
+     "name": "KOLEKSİYON MOBİLYA SANAYİ A.Ş.",
+     "sector": "Consumer Durables",
+     "last": 13.07,
+     "mcap": 5608457397
+    },
+    {
+     "s": "KLYPV.IS",
+     "code": "KLYPV",
+     "name": "Kalyon Gunes Teknolojileri Uretim Anonim Sirketi",
+     "sector": "Producer Manufacturing",
+     "last": 49.48,
+     "mcap": 21982543916
+    },
+    {
+     "s": "KMPUR.IS",
+     "code": "KMPUR",
+     "name": "KİMTEKS POLİÜRETAN SANAYİ VE TİCARET A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 10.7,
+     "mcap": 4886310215
+    },
+    {
+     "s": "KNFRT.IS",
+     "code": "KNFRT",
+     "name": "KONFRUT GIDA SANAYİ VE TİCARET A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 7.2,
+     "mcap": 1826880020
+    },
+    {
+     "s": "KOCMT.IS",
+     "code": "KOCMT",
+     "name": "Koc Metalurji AS",
+     "sector": "Non-Energy Minerals",
+     "last": 2.33,
+     "mcap": 5290671116
+    },
+    {
+     "s": "KONKA.IS",
+     "code": "KONKA",
+     "name": "KONYA KAĞIT SANAYİ VE TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 6.28,
+     "mcap": 2405370865
+    },
+    {
+     "s": "KONTR.IS",
+     "code": "KONTR",
+     "name": "KONTROLMATİK TEKNOLOJİ ENERJİ VE MÜHENDİSLİK A.Ş.",
+     "sector": "Utilities",
+     "last": 1.98,
+     "mcap": 2574000025
+    },
+    {
+     "s": "KONYA.IS",
+     "code": "KONYA",
+     "name": "KONYA ÇİMENTO SANAYİİ A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 2877.5,
+     "mcap": 13450693817
+    },
+    {
+     "s": "KOPOL.IS",
+     "code": "KOPOL",
+     "name": "KOZA POLYESTER SANAYİ VE TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 2.72,
+     "mcap": 3449913607
+    },
+    {
+     "s": "KORDS.IS",
+     "code": "KORDS",
+     "name": "KORDSA TEKNİK TEKSTİL A.Ş.",
+     "sector": "Process Industries",
+     "last": 2.25,
+     "mcap": 8093934381
+    },
+    {
+     "s": "KOTON.IS",
+     "code": "KOTON",
+     "name": "KOTON MAĞAZACILIK TEKSTİL SANAYİ VE TİCARET A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 7.9,
+     "mcap": 6396601720
+    },
+    {
+     "s": "KPEKS.IS",
+     "code": "KPEKS",
+     "name": "Kapeks Kimya Sanayi AS",
+     "sector": "Process Industries",
+     "last": 46,
+     "mcap": 5574456104
+    },
+    {
+     "s": "KRDMA.IS",
+     "code": "KRDMA",
+     "name": "KARDEMİR KARABÜK DEMİR ÇELİK SANAYİ VE TİCARET A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 31.32,
+     "mcap": 38167363672
+    },
+    {
+     "s": "KRDMB.IS",
+     "code": "KRDMB",
+     "name": "KARDEMİR KARABÜK DEMİR ÇELİK SANAYİ VE TİCARET A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 46.34,
+     "mcap": 38167363672
+    },
+    {
+     "s": "KRDMD.IS",
+     "code": "KRDMD",
+     "name": "KARDEMİR KARABÜK DEMİR ÇELİK SANAYİ VE TİCARET A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 37.34,
+     "mcap": 38167363672
+    },
+    {
+     "s": "KRGYO.IS",
+     "code": "KRGYO",
+     "name": "KÖRFEZ GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 3.38,
+     "mcap": 3375900085
+    },
+    {
+     "s": "KRONT.IS",
+     "code": "KRONT",
+     "name": "KRON TELEKOMÜNİKASYON HİZMETLERİ A.Ş.",
+     "sector": "Communications",
+     "last": 14.54,
+     "mcap": 2386836737
+    },
+    {
+     "s": "KRPLS.IS",
+     "code": "KRPLS",
+     "name": "KOROPLAST TEMİZLİK AMBALAJ ÜRÜNLERİ SANAYİ VE DIŞ TİCARET A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 11.39,
+     "mcap": 1892664093
+    },
+    {
+     "s": "KRSTL.IS",
+     "code": "KRSTL",
+     "name": "KRİSTAL KOLA VE MEŞRUBAT SANAYİ TİCARET A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 5.59,
+     "mcap": 1040640015
+    },
+    {
+     "s": "KRTEK.IS",
+     "code": "KRTEK",
+     "name": "KARSU TEKSTİL SANAYİİ VE TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 4.21,
+     "mcap": 579535310
+    },
+    {
+     "s": "KRVGD.IS",
+     "code": "KRVGD",
+     "name": "KERVAN GIDA SANAYİ VE TİCARET A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 1.64,
+     "mcap": 3498246045
+    },
+    {
+     "s": "KSTUR.IS",
+     "code": "KSTUR",
+     "name": "KUŞTUR KUŞADASI TURİZM ENDÜSTRİ A.Ş.",
+     "sector": "Consumer Services",
+     "last": 1478,
+     "mcap": 6290476439
+    },
+    {
+     "s": "KTLEV.IS",
+     "code": "KTLEV",
+     "name": "KATILIMEVIM TASARRUF FINANSMAN A.S.",
+     "sector": "Finance",
+     "last": 8.12,
+     "mcap": 51729999065
+    },
+    {
+     "s": "KTSKR.IS",
+     "code": "KTSKR",
+     "name": "KÜTAHYA ŞEKER FABRİKASI A.Ş.",
+     "sector": "Process Industries",
+     "last": 48.16,
+     "mcap": 2162000000
+    },
+    {
+     "s": "KUTPO.IS",
+     "code": "KUTPO",
+     "name": "KÜTAHYA PORSELEN SANAYİ A.Ş.",
+     "sector": "Consumer Durables",
+     "last": 53.4,
+     "mcap": 2057711084
+    },
+    {
+     "s": "KUVVA.IS",
+     "code": "KUVVA",
+     "name": "KUVVA GIDA TİCARET VE SANAYİ YATIRIMLARI A.Ş.",
+     "sector": "Consumer Durables",
+     "last": 50.9,
+     "mcap": 1531612652
+    },
+    {
+     "s": "KUYAS.IS",
+     "code": "KUYAS",
+     "name": "KUYAŞ YATIRIM A.Ş.",
+     "sector": "Finance",
+     "last": 9.98,
+     "mcap": 3810946242
+    },
+    {
+     "s": "KZBGY.IS",
+     "code": "KZBGY",
+     "name": "KIZILBÜK GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 1.1,
+     "mcap": 4239999771
+    },
+    {
+     "s": "KZGYO.IS",
+     "code": "KZGYO",
+     "name": "Kuzugrup Gayrimenkul Yatirim Ortakligi AS",
+     "sector": "Finance",
+     "last": 14.78,
+     "mcap": 2881999969
+    },
+    {
+     "s": "LIDER.IS",
+     "code": "LIDER",
+     "name": "LDR TURİZM A.Ş.",
+     "sector": "Finance",
+     "last": 5.36,
+     "mcap": 4526500000
+    },
+    {
+     "s": "LIDFA.IS",
+     "code": "LIDFA",
+     "name": "LİDER FAKTORİNG A.Ş.",
+     "sector": "Finance",
+     "last": 1.51,
+     "mcap": 2491499984
+    },
+    {
+     "s": "LILAK.IS",
+     "code": "LILAK",
+     "name": "Lila Kagit Sanayi Ve Ticaret Anonim Sirketi",
+     "sector": "Consumer Non-Durables",
+     "last": 17.99,
+     "mcap": 10372199955
+    },
+    {
+     "s": "LINK.IS",
+     "code": "LINK",
+     "name": "LİNK BİLGİSAYAR SİSTEMLERİ YAZILIMI VE DONANIMI SANAYİ VE TİCARET A.Ş.",
+     "sector": "Technology Services",
+     "last": 2.55,
+     "mcap": 2211552278
+    },
+    {
+     "s": "LKMNH.IS",
+     "code": "LKMNH",
+     "name": "LOKMAN HEKİM ENGÜRÜSAĞ SAĞLIK TURİZM EĞİTİM HİZMETLERİ VE İNŞAAT TAAHHÜT A.Ş.",
+     "sector": "Health Services",
+     "last": 8.89,
+     "mcap": 1895619006
+    },
+    {
+     "s": "LMKDC.IS",
+     "code": "LMKDC",
+     "name": "Limak Dogu Anadolu Cimento Sanayi Ve Ticaret AS",
+     "sector": "Non-Energy Minerals",
+     "last": 20.96,
+     "mcap": 10457800587
+    },
+    {
+     "s": "LOGO.IS",
+     "code": "LOGO",
+     "name": "LOGO YAZILIM SANAYİ VE TİCARET A.Ş.",
+     "sector": "Technology Services",
+     "last": 120.5,
+     "mcap": 10759039788
+    },
+    {
+     "s": "LRSHO.IS",
+     "code": "LRSHO",
+     "name": "Loras Holding Anonim Sirketi",
+     "sector": "Consumer Non-Durables",
+     "last": 1.44,
+     "mcap": 1061411210
+    },
+    {
+     "s": "LUKSK.IS",
+     "code": "LUKSK",
+     "name": "LÜKS KADİFE TİCARET VE SANAYİİ A.Ş.",
+     "sector": "Process Industries",
+     "last": 48.5,
+     "mcap": 1309839966
+    },
+    {
+     "s": "LXGYO.IS",
+     "code": "LXGYO",
+     "name": "Luxera Gayrimenkul Yatirim Ortakligi A.S.",
+     "sector": "Finance",
+     "last": 4.92,
+     "mcap": 1600500000
+    },
+    {
+     "s": "LYDHO.IS",
+     "code": "LYDHO",
+     "name": "Lydia Holding A.S.",
+     "sector": "Utilities",
+     "last": 11.85,
+     "mcap": 4632205487
+    },
+    {
+     "s": "LYDYE.IS",
+     "code": "LYDYE",
+     "name": "Lydia Yesil Enerji kaynaklari A.S.",
+     "sector": "Consumer Non-Durables",
+     "last": 2170,
+     "mcap": 4196281968
+    },
+    {
+     "s": "MAALT.IS",
+     "code": "MAALT",
+     "name": "MARMARİS ALTINYUNUS TURİSTİK TESİSLER A.Ş.",
+     "sector": "Consumer Services",
+     "last": 767,
+     "mcap": 6162938061
+    },
+    {
+     "s": "MACKO.IS",
+     "code": "MACKO",
+     "name": "MACKOLİK İNTERNET HİZMETLERİ TİCARET A.Ş.",
+     "sector": "Commercial Services",
+     "last": 21.02,
+     "mcap": 1911000061
+    },
+    {
+     "s": "MAGEN.IS",
+     "code": "MAGEN",
+     "name": "MARGÜN ENERJİ ÜRETİM SANAYİ VE TİCARET A.Ş.",
+     "sector": "Utilities",
+     "last": 3.05,
+     "mcap": 9161540345
+    },
+    {
+     "s": "MAKIM.IS",
+     "code": "MAKIM",
+     "name": "MAKİM MAKİNA TEKNOLOJİLERİ SANAYİ VE TİCARET A.Ş.",
+     "sector": "Electronic Technology",
+     "last": 11.08,
+     "mcap": 1206240051
+    },
+    {
+     "s": "MAKTK.IS",
+     "code": "MAKTK",
+     "name": "MAKİNA TAKIM ENDÜSTRİSİ A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 5.24,
+     "mcap": 1034000015.0000001
+    },
+    {
+     "s": "MANAS.IS",
+     "code": "MANAS",
+     "name": "MANAS ENERJİ YÖNETİMİ SANAYİ VE TİCARET A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 3.81,
+     "mcap": 1148764329
+    },
+    {
+     "s": "MARBL.IS",
+     "code": "MARBL",
+     "name": "Tureks Turunc Madencilik Ic ve Dis Ticaret A.S.",
+     "sector": "Non-Energy Minerals",
+     "last": 7.98,
+     "mcap": 1801368074
+    },
+    {
+     "s": "MARMR.IS",
+     "code": "MARMR",
+     "name": "Marmara Holding AS",
+     "sector": "Finance",
+     "last": 1.1,
+     "mcap": 3197252666
+    },
+    {
+     "s": "MARTI.IS",
+     "code": "MARTI",
+     "name": "MARTI OTEL İŞLETMELERİ A.Ş.",
+     "sector": "Consumer Services",
+     "last": 1.03,
+     "mcap": 1511667923
+    },
+    {
+     "s": "MASFN.IS",
+     "code": "MASFN",
+     "name": "Masfen Enerji AS",
+     "sector": "Industrial Services",
+     "last": 30.26,
+     "mcap": 16616700296
+    },
+    {
+     "s": "MAVI.IS",
+     "code": "MAVI",
+     "name": "MAVİ GİYİM SANAYİ VE TİCARET A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 32.16,
+     "mcap": 24309021606
+    },
+    {
+     "s": "MCARD.IS",
+     "code": "MCARD",
+     "name": "Metropal Kurumsal Hizmetler A.S.",
+     "sector": "Commercial Services",
+     "last": 108.6,
+     "mcap": 9963760000
+    },
+    {
+     "s": "MEDTR.IS",
+     "code": "MEDTR",
+     "name": "MEDİTERA TIBBİ MALZEME SANAYİ VE TİCARET A.Ş.",
+     "sector": "Health Technology",
+     "last": 17.23,
+     "mcap": 2012289982
+    },
+    {
+     "s": "MEGAP.IS",
+     "code": "MEGAP",
+     "name": "MEGA POLİETİLEN KÖPÜK SANAYİ VE TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 0.85,
+     "mcap": 239250001
+    },
+    {
+     "s": "MEGMT.IS",
+     "code": "MEGMT",
+     "name": "Mega Metal Sanayi Ve Ticaret A.S.",
+     "sector": "Non-Energy Minerals",
+     "last": 3.41,
+     "mcap": 8547840340.000001
+    },
+    {
+     "s": "MEKAG.IS",
+     "code": "MEKAG",
+     "name": "Meka Global Makine Imalat Sanayi Ve Ticaret A.S.",
+     "sector": "Producer Manufacturing",
+     "last": 1.4,
+     "mcap": 1120000000
+    },
+    {
+     "s": "MEPET.IS",
+     "code": "MEPET",
+     "name": "MEPET METRO PETROL VE TESİSLERİ SANAYİ TİCARET A.Ş.",
+     "sector": "Retail Trade",
+     "last": 14.8,
+     "mcap": 1087743185
+    },
+    {
+     "s": "MERCN.IS",
+     "code": "MERCN",
+     "name": "MERCAN KİMYA SANAYİ VE TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 3.28,
+     "mcap": 1816138720
+    },
+    {
+     "s": "MERIT.IS",
+     "code": "MERIT",
+     "name": "MERİT TURİZM YATIRIM VE İŞLETME A.Ş.",
+     "sector": "Consumer Services",
+     "last": 10.82,
+     "mcap": 3493908102
+    },
+    {
+     "s": "MERKO.IS",
+     "code": "MERKO",
+     "name": "MERKO GIDA SANAYİ VE TİCARET A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 0.86,
+     "mcap": 722500020
+    },
+    {
+     "s": "METEN.IS",
+     "code": "METEN",
+     "name": "METGUN Enerji Yatirimlari A.S.",
+     "sector": "Utilities",
+     "last": 20.34,
+     "mcap": 12865100145
+    },
+    {
+     "s": "METRO.IS",
+     "code": "METRO",
+     "name": "METRO TİCARİ VE MALİ YATIRIMLAR HOLDİNG A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 8.51,
+     "mcap": 4586250578
+    },
+    {
+     "s": "MEYSU.IS",
+     "code": "MEYSU",
+     "name": "Meysu Gida Sanayi Ve Ticaret A.S.",
+     "sector": "Consumer Non-Durables",
+     "last": 7.08,
+     "mcap": 6090000000
+    },
+    {
+     "s": "MGROS.IS",
+     "code": "MGROS",
+     "name": "MİGROS TİCARET A.Ş.",
+     "sector": "Retail Trade",
+     "last": 417.5,
+     "mcap": 72528064487
+    },
+    {
+     "s": "MHRGY.IS",
+     "code": "MHRGY",
+     "name": "MHR Gayrimenkul Yatirim Ortakligi Anonim Sirketi",
+     "sector": "Finance",
+     "last": 1.96,
+     "mcap": 3522738400
+    },
+    {
+     "s": "MIATK.IS",
+     "code": "MIATK",
+     "name": "MİA TEKNOLOJİ A.Ş.",
+     "sector": "Technology Services",
+     "last": 21.34,
+     "mcap": 20736516551
+    },
+    {
+     "s": "MMCAS.IS",
+     "code": "MMCAS",
+     "name": "MMC SANAYİ VE TİCARİ YATIRIMLAR A.Ş.",
+     "sector": "Transportation",
+     "last": 12.56,
+     "mcap": 171245526
+    },
+    {
+     "s": "MNDRS.IS",
+     "code": "MNDRS",
+     "name": "MENDERES TEKSTİL SANAYİ VE TİCARET A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 8.62,
+     "mcap": 2362532841
+    },
+    {
+     "s": "MNDTR.IS",
+     "code": "MNDTR",
+     "name": "MONDİ TURKEY OLUKLU MUKAVVA KAĞIT VE AMBALAJ SANAYİ A.Ş.",
+     "sector": "Process Industries",
+     "last": 2.96,
+     "mcap": 3031727690
+    },
+    {
+     "s": "MOBTL.IS",
+     "code": "MOBTL",
+     "name": "MOBİLTEL İLETİŞİM HİZMETLERİ SANAYİ VE TİCARET A.Ş.",
+     "sector": "Distribution Services",
+     "last": 8.8,
+     "mcap": 8804750156
+    },
+    {
+     "s": "MOGAN.IS",
+     "code": "MOGAN",
+     "name": "Mogan Enerji Yatirim Holding",
+     "sector": "Utilities",
+     "last": 7.78,
+     "mcap": 18666825745
+    },
+    {
+     "s": "MOPAS.IS",
+     "code": "MOPAS",
+     "name": "Mopas Marketcilik Gida Sanayi Ve Ticaret A.S.",
+     "sector": "Retail Trade",
+     "last": 15.37,
+     "mcap": 4206929957.9999995
+    },
+    {
+     "s": "MPARK.IS",
+     "code": "MPARK",
+     "name": "MLP SAĞLIK HİZMETLERİ A.Ş.",
+     "sector": "Health Services",
+     "last": 417.25,
+     "mcap": 79126806763
+    },
+    {
+     "s": "MRGYO.IS",
+     "code": "MRGYO",
+     "name": "MARTI GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 1.01,
+     "mcap": 2371286163
+    },
+    {
+     "s": "MRSHL.IS",
+     "code": "MRSHL",
+     "name": "MARSHALL BOYA VE VERNİK SANAYİİ A.Ş.",
+     "sector": "Process Industries",
+     "last": 1073,
+     "mcap": 11334952102
+    },
+    {
+     "s": "MSGYO.IS",
+     "code": "MSGYO",
+     "name": "MİSTRAL GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 4.1,
+     "mcap": 1971850051
+    },
+    {
+     "s": "MTRKS.IS",
+     "code": "MTRKS",
+     "name": "MATRİKS FİNANSAL TEKNOLOJİLER A.Ş.",
+     "sector": "Technology Services",
+     "last": 13.11,
+     "mcap": 1230179647
+    },
+    {
+     "s": "MTRYO.IS",
+     "code": "MTRYO",
+     "name": "METRO YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Miscellaneous",
+     "last": 6.22,
+     "mcap": 257879994
+    },
+    {
+     "s": "MZHLD.IS",
+     "code": "MZHLD",
+     "name": "MAZHAR ZORLU HOLDİNG A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 3.63,
+     "mcap": 385384438
+    },
+    {
+     "s": "NATEN.IS",
+     "code": "NATEN",
+     "name": "NATUREL YENİLENEBİLİR ENERJİ TİCARET A.Ş.",
+     "sector": "Industrial Services",
+     "last": 2.69,
+     "mcap": 2169750094
+    },
+    {
+     "s": "NETAS.IS",
+     "code": "NETAS",
+     "name": "NETAŞ TELEKOMÜNİKASYON A.Ş.",
+     "sector": "Technology Services",
+     "last": 45.5,
+     "mcap": 2852753852
+    },
+    {
+     "s": "NETCD.IS",
+     "code": "NETCD",
+     "name": "Netcad Yazilim A.S.",
+     "sector": "Technology Services",
+     "last": 81.1,
+     "mcap": 11227150000
+    },
+    {
+     "s": "NETGL.IS",
+     "code": "NETGL",
+     "name": "Net Global Endustriyel Yatirimlar A.S.",
+     "sector": "Producer Manufacturing",
+     "last": 13.8,
+     "mcap": 4050000012
+    },
+    {
+     "s": "NIBAS.IS",
+     "code": "NIBAS",
+     "name": "NİĞBAŞ NİĞDE BETON SANAYİ VE TİCARET A.Ş.",
+     "sector": "Industrial Services",
+     "last": 2.29,
+     "mcap": 677159972
+    },
+    {
+     "s": "NTGAZ.IS",
+     "code": "NTGAZ",
+     "name": "NATURELGAZ SANAYİ VE TİCARET A.Ş.",
+     "sector": "Utilities",
+     "last": 8.43,
+     "mcap": 5775299921
+    },
+    {
+     "s": "NTHOL.IS",
+     "code": "NTHOL",
+     "name": "NET HOLDİNG A.Ş.",
+     "sector": "Consumer Services",
+     "last": 33.02,
+     "mcap": 15519151535
+    },
+    {
+     "s": "NUGYO.IS",
+     "code": "NUGYO",
+     "name": "NUROL GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 6.17,
+     "mcap": 2059439580.0000002
+    },
+    {
+     "s": "NUHCM.IS",
+     "code": "NUHCM",
+     "name": "NUH ÇİMENTO SANAYİ A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 172.5,
+     "mcap": 24695113695
+    },
+    {
+     "s": "OBAMS.IS",
+     "code": "OBAMS",
+     "name": "Oba Makarnacilik Sanayi Ve Ticaret A. S.",
+     "sector": "Consumer Non-Durables",
+     "last": 3.16,
+     "mcap": 8888479052
+    },
+    {
+     "s": "OBASE.IS",
+     "code": "OBASE",
+     "name": "OBASE BİLGİSAYAR VE DANIŞMANLIK HİZMETLERİ TİCARET A.Ş.",
+     "sector": "Technology Services",
+     "last": 16.8,
+     "mcap": 732550017
+    },
+    {
+     "s": "ODAS.IS",
+     "code": "ODAS",
+     "name": "ODAŞ ELEKTRİK ÜRETİM SANAYİ TİCARET A.Ş.",
+     "sector": "Utilities",
+     "last": 4.03,
+     "mcap": 5445999813
+    },
+    {
+     "s": "ODINE.IS",
+     "code": "ODINE",
+     "name": "Odine Solutions Teknoloji Ticaret ve Sanayi AS",
+     "sector": "Technology Services",
+     "last": 68.45,
+     "mcap": 6939399916
+    },
+    {
+     "s": "OFSYM.IS",
+     "code": "OFSYM",
+     "name": "Ofis Yem Gida Sanayi ve Ticaret A.S.",
+     "sector": "Process Industries",
+     "last": 40.16,
+     "mcap": 5633550067
+    },
+    {
+     "s": "ONCSM.IS",
+     "code": "ONCSM",
+     "name": "ONCOSEM ONKOLOJİK SİSTEMLER SANAYİ VE TİCARET A.Ş.",
+     "sector": "Health Technology",
+     "last": 99.3,
+     "mcap": 2392155111
+    },
+    {
+     "s": "ONRYT.IS",
+     "code": "ONRYT",
+     "name": "Onur Yuksek Teknoloji AS",
+     "sector": "Electronic Technology",
+     "last": 7.29,
+     "mcap": 1756726794
+    },
+    {
+     "s": "ORCAY.IS",
+     "code": "ORCAY",
+     "name": "ORÇAY ORTAKÖY ÇAY SANAYİ VE TİCARET A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 1.75,
+     "mcap": 436799984
+    },
+    {
+     "s": "ORGE.IS",
+     "code": "ORGE",
+     "name": "ORGE ENERJİ ELEKTRİK TAAHHÜT A.Ş.",
+     "sector": "Industrial Services",
+     "last": 17.74,
+     "mcap": 6758904911
+    },
+    {
+     "s": "ORMA.IS",
+     "code": "ORMA",
+     "name": "ORMA ORMAN MAHSULLERİ İNTEGRE SANAYİ VE TİCARET A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 115.5,
+     "mcap": 3128000088
+    },
+    {
+     "s": "ORZAX.IS",
+     "code": "ORZAX",
+     "name": "Orzaks Ilac ve Kimya Sanayi Ticaret A.S.",
+     "sector": "Health Technology",
+     "last": 64.2
+    },
+    {
+     "s": "OSMEN.IS",
+     "code": "OSMEN",
+     "name": "OSMANLI YATIRIM MENKUL DEĞERLER A.Ş.",
+     "sector": "Finance",
+     "last": 4.46,
+     "mcap": 1722054006
+    },
+    {
+     "s": "OSTIM.IS",
+     "code": "OSTIM",
+     "name": "OSTİM ENDÜSTRİYEL YATIRIMLAR VE İŞLETME A.Ş.",
+     "sector": "Miscellaneous",
+     "last": 0.94,
+     "mcap": 732780013
+    },
+    {
+     "s": "OTKAR.IS",
+     "code": "OTKAR",
+     "name": "OTOKAR OTOMOTİV VE SAVUNMA SANAYİ A.Ş.",
+     "sector": "Consumer Durables",
+     "last": 310,
+     "mcap": 37080000000
+    },
+    {
+     "s": "OTTO.IS",
+     "code": "OTTO",
+     "name": "OTTO HOLDİNG A.Ş.",
+     "sector": "Process Industries",
+     "last": 90,
+     "mcap": 657413168
+    },
+    {
+     "s": "OYAKC.IS",
+     "code": "OYAKC",
+     "name": "OYAK ÇİMENTO FABRİKALARI A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 18.95,
+     "mcap": 89162767412
+    },
+    {
+     "s": "OYAYO.IS",
+     "code": "OYAYO",
+     "name": "OYAK YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 27.44,
+     "mcap": 556800003
+    },
+    {
+     "s": "OYLUM.IS",
+     "code": "OYLUM",
+     "name": "OYLUM SINAİ YATIRIMLAR A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 6.7,
+     "mcap": 571200023
+    },
+    {
+     "s": "OYYAT.IS",
+     "code": "OYYAT",
+     "name": "OYAK YATIRIM MENKUL DEĞERLER A.Ş.",
+     "sector": "Finance",
+     "last": 22.8,
+     "mcap": 6665999794
+    },
+    {
+     "s": "OZATD.IS",
+     "code": "OZATD",
+     "name": "OZATA DENIZCILIK SANAYI VE TICARET AS",
+     "sector": "Producer Manufacturing",
+     "last": 91.6,
+     "mcap": 5943455091
+    },
+    {
+     "s": "OZGYO.IS",
+     "code": "OZGYO",
+     "name": "ÖZDERİCİ GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 1.41,
+     "mcap": 1337874986
+    },
+    {
+     "s": "OZKGY.IS",
+     "code": "OZKGY",
+     "name": "ÖZAK GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 11.08,
+     "mcap": 15875659271
+    },
+    {
+     "s": "OZRDN.IS",
+     "code": "OZRDN",
+     "name": "ÖZERDEN PLASTİK SANAYİ VE TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 13.73,
+     "mcap": 1036350028.0000001
+    },
+    {
+     "s": "OZSUB.IS",
+     "code": "OZSUB",
+     "name": "ÖZSU BALIK ÜRETİM A.Ş.",
+     "sector": "Process Industries",
+     "last": 28.54,
+     "mcap": 3199199982
+    },
+    {
+     "s": "OZYSR.IS",
+     "code": "OZYSR",
+     "name": "Ozyasar Tel ve Galvanizleme Sanayi Anonim Sirketi",
+     "sector": "Producer Manufacturing",
+     "last": 14.46,
+     "mcap": 6084465578
+    },
+    {
+     "s": "PAGYO.IS",
+     "code": "PAGYO",
+     "name": "PANORA GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 106.4,
+     "mcap": 9048000000
+    },
+    {
+     "s": "PAHOL.IS",
+     "code": "PAHOL",
+     "name": "PASIFIK HOLDING A.S",
+     "sector": "Miscellaneous",
+     "last": 0.74,
+     "mcap": 14400000572
+    },
+    {
+     "s": "PAMEL.IS",
+     "code": "PAMEL",
+     "name": "PAMEL YENİLENEBİLİR ELEKTRİK ÜRETİM A.Ş.",
+     "sector": "Utilities",
+     "last": 37.84,
+     "mcap": 1126894785
+    },
+    {
+     "s": "PAPIL.IS",
+     "code": "PAPIL",
+     "name": "PAPİLON SAVUNMA TEKNOLOJİ VE TİCARET A.Ş.",
+     "sector": "Electronic Technology",
+     "last": 5.39,
+     "mcap": 1082214008
+    },
+    {
+     "s": "PARSN.IS",
+     "code": "PARSN",
+     "name": "PARSAN MAKİNA PARÇALARI SANAYİİ A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 46.74,
+     "mcap": 3909818570
+    },
+    {
+     "s": "PASEU.IS",
+     "code": "PASEU",
+     "name": "Pasifik Eurasia Lojistik dis Ticaret AS",
+     "sector": "Transportation",
+     "last": 23.94,
+     "mcap": 14636160461
+    },
+    {
+     "s": "PATEK.IS",
+     "code": "PATEK",
+     "name": "Pasifik Teknoloji AS",
+     "sector": "Technology Services",
+     "last": 8.23,
+     "mcap": 5345480882
+    },
+    {
+     "s": "PCILT.IS",
+     "code": "PCILT",
+     "name": "PC İLETİŞİM VE MEDYA HİZMETLERİ SANAYİ TİCARET A.Ş.",
+     "sector": "Commercial Services",
+     "last": 25.16,
+     "mcap": 2818399473
+    },
+    {
+     "s": "PEKGY.IS",
+     "code": "PEKGY",
+     "name": "PEKER GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 1.31,
+     "mcap": 7250000238
+    },
+    {
+     "s": "PENGD.IS",
+     "code": "PENGD",
+     "name": "PENGUEN GIDA SANAYİ A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 5.91,
+     "mcap": 986999977
+    },
+    {
+     "s": "PENTA.IS",
+     "code": "PENTA",
+     "name": "PENTA TEKNOLOJİ ÜRÜNLERİ DAĞITIM TİCARET A.Ş.",
+     "sector": "Distribution Services",
+     "last": 9.05,
+     "mcap": 3435394423
+    },
+    {
+     "s": "PETKM.IS",
+     "code": "PETKM",
+     "name": "PETKİM PETROKİMYA HOLDİNG A.Ş.",
+     "sector": "Process Industries",
+     "last": 15.67,
+     "mcap": 38193405755
+    },
+    {
+     "s": "PETUN.IS",
+     "code": "PETUN",
+     "name": "PINAR ENTEGRE ET VE UN SANAYİİ A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 8.62,
+     "mcap": 2581466030
+    },
+    {
+     "s": "PGSUS.IS",
+     "code": "PGSUS",
+     "name": "PEGASUS HAVA TAŞIMACILIĞI A.Ş.",
+     "sector": "Transportation",
+     "last": 151.4,
+     "mcap": 75599998474
+    },
+    {
+     "s": "PINSU.IS",
+     "code": "PINSU",
+     "name": "PINAR SU VE İÇECEK SANAYİ VE TİCARET A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 6.58,
+     "mcap": 1839344054
+    },
+    {
+     "s": "PKART.IS",
+     "code": "PKART",
+     "name": "PLASTİKKART AKILLI KART İLETİŞİM SİSTEMLERİ SANAYİ VE TİCARET A.Ş.",
+     "sector": "Commercial Services",
+     "last": 5.85,
+     "mcap": 1770000029
+    },
+    {
+     "s": "PKENT.IS",
+     "code": "PKENT",
+     "name": "PETROKENT TURİZM A.Ş.",
+     "sector": "Consumer Services",
+     "last": 121,
+     "mcap": 2737151966
+    },
+    {
+     "s": "PLTUR.IS",
+     "code": "PLTUR",
+     "name": "PLATFORM TURİZM TAŞIMACILIK GIDA İNŞAAT TEMİZLİK HİZMETLERİ SANAYİ VE TİCARET A.Ş.",
+     "sector": "Transportation",
+     "last": 13.83,
+     "mcap": 3350627397
+    },
+    {
+     "s": "PNLSN.IS",
+     "code": "PNLSN",
+     "name": "PANELSAN ÇATI CEPHE SİSTEMLERİ SANAYİ VE TİCARET A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 30.08,
+     "mcap": 2212500000
+    },
+    {
+     "s": "PNSUT.IS",
+     "code": "PNSUT",
+     "name": "PINAR SÜT MAMULLERİ SANAYİİ A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 8.37,
+     "mcap": 2633681972
+    },
+    {
+     "s": "POLHO.IS",
+     "code": "POLHO",
+     "name": "POLİSAN HOLDİNG A.Ş.",
+     "sector": "Process Industries",
+     "last": 14.08,
+     "mcap": 9708800145
+    },
+    {
+     "s": "POLTK.IS",
+     "code": "POLTK",
+     "name": "POLİTEKNİK METAL SANAYİ VE TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 2322,
+     "mcap": 8407500000
+    },
+    {
+     "s": "PRDGS.IS",
+     "code": "PRDGS",
+     "name": "PARDUS GİRİŞİM SERMAYESİ YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 3.61,
+     "mcap": 736959998
+    },
+    {
+     "s": "PRKAB.IS",
+     "code": "PRKAB",
+     "name": "TÜRK PRYSMİAN KABLO VE SİSTEMLERİ A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 17.34,
+     "mcap": 3613538769
+    },
+    {
+     "s": "PRKME.IS",
+     "code": "PRKME",
+     "name": "PARK ELEKTRİK ÜRETİM MADENCİLİK SANAYİ VE TİCARET A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 10.46,
+     "mcap": 1505047832
+    },
+    {
+     "s": "PRZMA.IS",
+     "code": "PRZMA",
+     "name": "PRİZMA PRES MATBAACILIK YAYINCILIK SANAYİ VE TİCARET A.Ş.",
+     "sector": "Commercial Services",
+     "last": 6.52,
+     "mcap": 558476455
+    },
+    {
+     "s": "PSDTC.IS",
+     "code": "PSDTC",
+     "name": "PERGAMON STATUS DIŞ TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 67.5,
+     "mcap": 520121286.00000006
+    },
+    {
+     "s": "PSGYO.IS",
+     "code": "PSGYO",
+     "name": "PASİFİK GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 1.28,
+     "mcap": 8469592748.999999
+    },
+    {
+     "s": "QNBFK.IS",
+     "code": "QNBFK",
+     "name": "QNB Finansal Kiralama A.S.",
+     "sector": "Finance",
+     "last": 31.8,
+     "mcap": 79600000381
+    },
+    {
+     "s": "QNBTR.IS",
+     "code": "QNBTR",
+     "name": "QNB Bank AS",
+     "sector": "Finance",
+     "last": 134,
+     "mcap": 732050033569
+    },
+    {
+     "s": "QUAGR.IS",
+     "code": "QUAGR",
+     "name": "QUA GRANITE HAYAL YAPI VE ÜRÜNLERİ SANAYİ TİCARET A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 1.69,
+     "mcap": 4060523464
+    },
+    {
+     "s": "QUICK.IS",
+     "code": "QUICK",
+     "name": "Quick Sigorta AS",
+     "sector": "Finance",
+     "last": 49.52,
+     "mcap": 22924775474
+    },
+    {
+     "s": "RALYH.IS",
+     "code": "RALYH",
+     "name": "RAL YATIRIM HOLDİNG A.Ş.",
+     "sector": "Industrial Services",
+     "last": 4.38,
+     "mcap": 1433274645
+    },
+    {
+     "s": "RAYSG.IS",
+     "code": "RAYSG",
+     "name": "RAY SİGORTA A.Ş.",
+     "sector": "Finance",
+     "last": 93.3,
+     "mcap": 14611058736
+    },
+    {
+     "s": "REEDR.IS",
+     "code": "REEDR",
+     "name": "Reeder Teknoloji Sanayi ve Ticaret A.S.",
+     "sector": "Technology Services",
+     "last": 2.18,
+     "mcap": 1985499918
+    },
+    {
+     "s": "RGYAS.IS",
+     "code": "RGYAS",
+     "name": "RÖNESANS GAYRİMENKUL YATIRIM A.Ş.",
+     "sector": "Finance",
+     "last": 156,
+     "mcap": 50940897980
+    },
+    {
+     "s": "RNPOL.IS",
+     "code": "RNPOL",
+     "name": "RAİNBOW POLİKARBONAT SANAYİ TİCARET A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 2.16,
+     "mcap": 1205999994
+    },
+    {
+     "s": "RODRG.IS",
+     "code": "RODRG",
+     "name": "RODRİGO TEKSTİL SANAYİ VE TİCARET A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 11.07,
+     "mcap": 302671210
+    },
+    {
+     "s": "RTALB.IS",
+     "code": "RTALB",
+     "name": "RTA LABORATUVARLARI BİYOLOJİK ÜRÜNLER İLAÇ VE MAKİNE SANAYİ TİCARET A.Ş.",
+     "sector": "Health Technology",
+     "last": 1.82,
+     "mcap": 914999962
+    },
+    {
+     "s": "RUBNS.IS",
+     "code": "RUBNS",
+     "name": "RUBENİS TEKSTİL SANAYİ TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 12.45,
+     "mcap": 1004706981
+    },
+    {
+     "s": "RUZYE.IS",
+     "code": "RUZYE",
+     "name": "Ruzy Madencilik Ve Enerji Yatirimlari Sanayi Ve Ticaret A.S.",
+     "sector": "Process Industries",
+     "last": 3.91,
+     "mcap": 1080750018
+    },
+    {
+     "s": "RYGYO.IS",
+     "code": "RYGYO",
+     "name": "REYSAŞ GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 42.24,
+     "mcap": 82135792837
+    },
+    {
+     "s": "RYSAS.IS",
+     "code": "RYSAS",
+     "name": "REYSAŞ TAŞIMACILIK VE LOJİSTİK TİCARET A.Ş.",
+     "sector": "Transportation",
+     "last": 23.82,
+     "mcap": 47585621027
+    },
+    {
+     "s": "SAFKR.IS",
+     "code": "SAFKR",
+     "name": "SAFKAR EGE SOĞUTMACILIK KLİMA SOĞUK HAVA TESİSLERİ İHRACAT İTHALAT SANAYİ VE TİCARET A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 12.81,
+     "mcap": 2602000046
+    },
+    {
+     "s": "SAHOL.IS",
+     "code": "SAHOL",
+     "name": "HACI ÖMER SABANCI HOLDİNG A.Ş.",
+     "sector": "Finance",
+     "last": 77.95,
+     "mcap": 157805027190
+    },
+    {
+     "s": "SAMAT.IS",
+     "code": "SAMAT",
+     "name": "SARAY MATBAACILIK KAĞITÇILIK KIRTASİYECİLİK TİCARET VE SANAYİ A.Ş.",
+     "sector": "Commercial Services",
+     "last": 3.33,
+     "mcap": 370920000
+    },
+    {
+     "s": "SANEL.IS",
+     "code": "SANEL",
+     "name": "SAN-EL MÜHENDİSLİK ELEKTRİK TAAHHÜT SANAYİ VE TİCARET A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 27.4,
+     "mcap": 506037817
+    },
+    {
+     "s": "SANFM.IS",
+     "code": "SANFM",
+     "name": "SANİFOAM ENDÜSTRİ VE TÜKETİM ÜRÜNLERİ SANAYİ TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 5.4,
+     "mcap": 2043749928
+    },
+    {
+     "s": "SANKO.IS",
+     "code": "SANKO",
+     "name": "SANKO PAZARLAMA İTHALAT İHRACAT A.Ş.",
+     "sector": "Process Industries",
+     "last": 20.2,
+     "mcap": 2853000069
+    },
+    {
+     "s": "SARAE.IS",
+     "code": "SARAE",
+     "name": "SA-RA Enerji Insaat Ticaret ve Sanayi A.S.",
+     "sector": "Producer Manufacturing",
+     "last": 31.56,
+     "mcap": 13343890203
+    },
+    {
+     "s": "SARKY.IS",
+     "code": "SARKY",
+     "name": "SARKUYSAN ELEKTROLİTİK BAKIR SANAYİ VE TİCARET A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 13.69,
+     "mcap": 13359999657
+    },
+    {
+     "s": "SASA.IS",
+     "code": "SASA",
+     "name": "SASA POLYESTER SANAYİ A.Ş.",
+     "sector": "Process Industries",
+     "last": 1.47,
+     "mcap": 76106061878
+    },
+    {
+     "s": "SAYAS.IS",
+     "code": "SAYAS",
+     "name": "SAY YENİLENEBİLİR ENERJİ EKİPMANLARI SANAYİ VE TİCARET A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 39.98,
+     "mcap": 3082275118
+    },
+    {
+     "s": "SDTTR.IS",
+     "code": "SDTTR",
+     "name": "SDT UZAY VE SAVUNMA TEKNOLOJİLERİ A.Ş.",
+     "sector": "Electronic Technology",
+     "last": 9.44,
+     "mcap": 5799420097
+    },
+    {
+     "s": "SEGMN.IS",
+     "code": "SEGMN",
+     "name": "Segmen Kardesler Gida Uretim ve Ambalaj Sanayi AS",
+     "sector": "Consumer Non-Durables",
+     "last": 14.97,
+     "mcap": 2436189939
+    },
+    {
+     "s": "SEGYO.IS",
+     "code": "SEGYO",
+     "name": "ŞEKER GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 2.45,
+     "mcap": 1990276064
+    },
+    {
+     "s": "SEKFK.IS",
+     "code": "SEKFK",
+     "name": "ŞEKER FİNANSAL KİRALAMA A.Ş.",
+     "sector": "Finance",
+     "last": 2.83,
+     "mcap": 545444382
+    },
+    {
+     "s": "SEKUR.IS",
+     "code": "SEKUR",
+     "name": "SEKURO PLASTİK AMBALAJ SANAYİ A.Ş.",
+     "sector": "Process Industries",
+     "last": 2.52,
+     "mcap": 525395877.00000006
+    },
+    {
+     "s": "SELEC.IS",
+     "code": "SELEC",
+     "name": "SELÇUK ECZA DEPOSU TİCARET VE SANAYİ A.Ş.",
+     "sector": "Distribution Services",
+     "last": 80.05,
+     "mcap": 49711051895
+    },
+    {
+     "s": "SELVA.IS",
+     "code": "SELVA",
+     "name": "SELVA GIDA SANAYİ A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 0.88,
+     "mcap": 905580015
+    },
+    {
+     "s": "SERNT.IS",
+     "code": "SERNT",
+     "name": "Seranit Granit Seramik Sanayi ve Ticaret A.S.",
+     "sector": "Producer Manufacturing",
+     "last": 4.82,
+     "mcap": 1961750000
+    },
+    {
+     "s": "SEYKM.IS",
+     "code": "SEYKM",
+     "name": "SEYİTLER KİMYA SANAYİ A.Ş.",
+     "sector": "Health Technology",
+     "last": 2.46,
+     "mcap": 469999981
+    },
+    {
+     "s": "SILVR.IS",
+     "code": "SILVR",
+     "name": "SİLVERLİNE ENDÜSTRİ VE TİCARET A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 1.35,
+     "mcap": 479500002
+    },
+    {
+     "s": "SISE.IS",
+     "code": "SISE",
+     "name": "TÜRKİYE ŞİŞE VE CAM FABRİKALARI A.Ş.",
+     "sector": "Consumer Durables",
+     "last": 32.46,
+     "mcap": 93226934982
+    },
+    {
+     "s": "SKBNK.IS",
+     "code": "SKBNK",
+     "name": "ŞEKERBANK T.A.Ş.",
+     "sector": "Finance",
+     "last": 3.28,
+     "mcap": 11095000267
+    },
+    {
+     "s": "SKTAS.IS",
+     "code": "SKTAS",
+     "name": "SÖKTAŞ TEKSTİL SANAYİ VE TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 1.16,
+     "mcap": 564999998
+    },
+    {
+     "s": "SKYLP.IS",
+     "code": "SKYLP",
+     "name": "Skyalp Finansal Teknolojiler ve Danismanlik A.S",
+     "sector": "Commercial Services",
+     "last": 49.42,
+     "mcap": 426929987
+    },
+    {
+     "s": "SKYMD.IS",
+     "code": "SKYMD",
+     "name": "Seker Yatirim Menkul Degerler A.S.",
+     "sector": "Finance",
+     "last": 9.6,
+     "mcap": 1470949965
+    },
+    {
+     "s": "SMART.IS",
+     "code": "SMART",
+     "name": "SMARTİKS YAZILIM A.Ş.",
+     "sector": "Technology Services",
+     "last": 18.63,
+     "mcap": 539750754
+    },
+    {
+     "s": "SMRTG.IS",
+     "code": "SMRTG",
+     "name": "SMART GÜNEŞ ENERJİSİ TEKNOLOJİLERİ ARAŞTIRMA GELİŞTİRME ÜRETİM SANAYİ VE TİCARET A.Ş.",
+     "sector": "Electronic Technology",
+     "last": 4.05,
+     "mcap": 7086768154
+    },
+    {
+     "s": "SMRVA.IS",
+     "code": "SMRVA",
+     "name": "Sumer Varlik Yonetim A.S.",
+     "sector": "Commercial Services",
+     "last": 4.17,
+     "mcap": 2447999954
+    },
+    {
+     "s": "SNGYO.IS",
+     "code": "SNGYO",
+     "name": "SİNPAŞ GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 2.28,
+     "mcap": 8842214655
+    },
+    {
+     "s": "SNICA.IS",
+     "code": "SNICA",
+     "name": "SANİCA ISI SANAYİ A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 1.97,
+     "mcap": 1176000023
+    },
+    {
+     "s": "SNPAM.IS",
+     "code": "SNPAM",
+     "name": "SÖNMEZ PAMUKLU SANAYİİ A.Ş.",
+     "sector": "Process Industries",
+     "last": 15.1,
+     "mcap": 5736900015
+    },
+    {
+     "s": "SODSN.IS",
+     "code": "SODSN",
+     "name": "SODAŞ SODYUM SANAYİİ A.Ş.",
+     "sector": "Process Industries",
+     "last": 5.87,
+     "mcap": 697199993
+    },
+    {
+     "s": "SOHOE.IS",
+     "code": "SOHOE",
+     "name": "Soho Giyim ve Enerji A.S.",
+     "sector": "Utilities",
+     "last": 4.72,
+     "mcap": 1441773565
+    },
+    {
+     "s": "SOKE.IS",
+     "code": "SOKE",
+     "name": "SÖKE DEĞİRMENCİLİK SANAYİ VE TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 6.41,
+     "mcap": 2469734948
+    },
+    {
+     "s": "SOKM.IS",
+     "code": "SOKM",
+     "name": "ŞOK MARKETLER TİCARET A.Ş.",
+     "sector": "Retail Trade",
+     "last": 37.28,
+     "mcap": 21655084198
+    },
+    {
+     "s": "SONME.IS",
+     "code": "SONME",
+     "name": "SÖNMEZ FİLAMENT SENTETİK İPLİK VE ELYAF SANAYİ A.Ş.",
+     "sector": "Process Industries",
+     "last": 94.9,
+     "mcap": 6952299774
+    },
+    {
+     "s": "SRVGY.IS",
+     "code": "SRVGY",
+     "name": "SERVET GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 1.66,
+     "mcap": 5297499985
+    },
+    {
+     "s": "SSAAT.IS",
+     "code": "SSAAT",
+     "name": "Saat ve Saat Sanayi ve Ticaret A.S.",
+     "sector": "Consumer Durables",
+     "last": 19.88,
+     "mcap": 13022870174
+    },
+    {
+     "s": "SUMAS.IS",
+     "code": "SUMAS",
+     "name": "SUMAŞ SUNİ TAHTA VE MOBİLYA SANAYİ A.Ş.",
+     "sector": "Process Industries",
+     "last": 153.8,
+     "mcap": 863517737
+    },
+    {
+     "s": "SUNTK.IS",
+     "code": "SUNTK",
+     "name": "SUN TEKSTİL SANAYİ VE TİCARET A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 13.9,
+     "mcap": 6573826853
+    },
+    {
+     "s": "SURGY.IS",
+     "code": "SURGY",
+     "name": "Sur Tatil Evleri Gayrimenkul Yatirim Ortakligi A.S.",
+     "sector": "Finance",
+     "last": 15.03,
+     "mcap": 2432100077
+    },
+    {
+     "s": "SUWEN.IS",
+     "code": "SUWEN",
+     "name": "SUWEN TEKSTİL SANAYİ PAZARLAMA A.Ş.",
+     "sector": "Retail Trade",
+     "last": 4.5,
+     "mcap": 2480799904
+    },
+    {
+     "s": "SVGYO.IS",
+     "code": "SVGYO",
+     "name": "Savur Gayrimenkul Yatirim Ortakligi A.S",
+     "sector": "Finance",
+     "last": 3.13,
+     "mcap": 3086550000
+    },
+    {
+     "s": "TABGD.IS",
+     "code": "TABGD",
+     "name": "TAB Gida Sanayi ve Ticaret A.S.",
+     "sector": "Consumer Services",
+     "last": 178.4,
+     "mcap": 46144167415
+    },
+    {
+     "s": "TARKM.IS",
+     "code": "TARKM",
+     "name": "Tarkim Bitki Koruma Sanayi ve Ticaret A.S.",
+     "sector": "Process Industries",
+     "last": 311.75,
+     "mcap": 6510000000
+    },
+    {
+     "s": "TATEN.IS",
+     "code": "TATEN",
+     "name": "Tatlipinar Enerji Uretim A.S.",
+     "sector": "Utilities",
+     "last": 3.61,
+     "mcap": 4002166031
+    },
+    {
+     "s": "TATGD.IS",
+     "code": "TATGD",
+     "name": "TAT GIDA SANAYİ A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 13.78,
+     "mcap": 3292559994
+    },
+    {
+     "s": "TAVHL.IS",
+     "code": "TAVHL",
+     "name": "TAV HAVALİMANLARI HOLDİNG A.Ş.",
+     "sector": "Transportation",
+     "last": 298.25,
+     "mcap": 103493517288
+    },
+    {
+     "s": "TBORG.IS",
+     "code": "TBORG",
+     "name": "TÜRK TUBORG BİRA VE MALT SANAYİİ A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 116.2,
+     "mcap": 36282176971
+    },
+    {
+     "s": "TCELL.IS",
+     "code": "TCELL",
+     "name": "TURKCELL İLETİŞİM HİZMETLERİ A.Ş.",
+     "sector": "Communications",
+     "last": 89.55,
+     "mcap": 193859837326
+    },
+    {
+     "s": "TCKRC.IS",
+     "code": "TCKRC",
+     "name": "Kirac Galvaniz Telekominikasyon Metal Makine Insaat Elektrik Sanayi Ve Ticaret AS",
+     "sector": "Producer Manufacturing",
+     "last": 119.2,
+     "mcap": 20028818700
+    },
+    {
+     "s": "TDGYO.IS",
+     "code": "TDGYO",
+     "name": "TREND GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 4.96,
+     "mcap": 343620001
+    },
+    {
+     "s": "TEHOL.IS",
+     "code": "TEHOL",
+     "name": "Tera Yatirim Teknoloji Holding A.S.",
+     "sector": "Finance",
+     "last": 2.36,
+     "mcap": 4390848020
+    },
+    {
+     "s": "TEKTU.IS",
+     "code": "TEKTU",
+     "name": "TEK-ART İNŞAAT TİCARET TURİZM SANAYİ VE YATIRIMLAR A.Ş.",
+     "sector": "Consumer Services",
+     "last": 3.72,
+     "mcap": 1047000003.0000001
+    },
+    {
+     "s": "TEZOL.IS",
+     "code": "TEZOL",
+     "name": "EUROPAP TEZOL KAĞIT SANAYİ VE TİCARET A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 6.42,
+     "mcap": 3189827746
+    },
+    {
+     "s": "TGSAS.IS",
+     "code": "TGSAS",
+     "name": "TGS DIŞ TİCARET A.Ş.",
+     "sector": "Distribution Services",
+     "last": 110.4,
+     "mcap": 1600160020
+    },
+    {
+     "s": "THYAO.IS",
+     "code": "THYAO",
+     "name": "TÜRK HAVA YOLLARI A.O.",
+     "sector": "Transportation",
+     "last": 319.25,
+     "mcap": 435390000000
+    },
+    {
+     "s": "TKFEN.IS",
+     "code": "TKFEN",
+     "name": "TEKFEN HOLDİNG A.Ş.",
+     "sector": "Industrial Services",
+     "last": 191.1,
+     "mcap": 66678591369.99999
+    },
+    {
+     "s": "TKNKA.IS",
+     "code": "TKNKA",
+     "name": "Teknika Plast Teknik Kalip Plastik Sanayi Ve Ticaret Anonim Sirketi",
+     "sector": "Producer Manufacturing",
+     "last": 36.92,
+     "mcap": 4412500000
+    },
+    {
+     "s": "TKNSA.IS",
+     "code": "TKNSA",
+     "name": "TEKNOSA İÇ VE DIŞ TİCARET A.Ş.",
+     "sector": "Retail Trade",
+     "last": 12.73,
+     "mcap": 2327579985
+    },
+    {
+     "s": "TLMAN.IS",
+     "code": "TLMAN",
+     "name": "TRABZON LİMAN İŞLETMECİLİĞİ A.Ş.",
+     "sector": "Transportation",
+     "last": 48.12,
+     "mcap": 974400032
+    },
+    {
+     "s": "TMPOL.IS",
+     "code": "TMPOL",
+     "name": "TEMAPOL POLİMER PLASTİK VE İNŞAAT SANAYİ TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 68.85,
+     "mcap": 887354990
+    },
+    {
+     "s": "TMSN.IS",
+     "code": "TMSN",
+     "name": "TÜMOSAN MOTOR VE TRAKTÖR SANAYİ A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 44.34,
+     "mcap": 4970300140
+    },
+    {
+     "s": "TNZTP.IS",
+     "code": "TNZTP",
+     "name": "TAPDİ OKSİJEN ÖZEL SAĞLIK VE EĞİTİM HİZMETLERİ SANAYİ TİCARET A.Ş.",
+     "sector": "Health Services",
+     "last": 20.36,
+     "mcap": 8304000092
+    },
+    {
+     "s": "TOASO.IS",
+     "code": "TOASO",
+     "name": "TOFAŞ TÜRK OTOMOBİL FABRİKASI A.Ş.",
+     "sector": "Consumer Durables",
+     "last": 255.5,
+     "mcap": 126250000000
+    },
+    {
+     "s": "TRALT.IS",
+     "code": "TRALT",
+     "name": "Turk Altin Isletmeleri A.S.",
+     "sector": "Non-Energy Minerals",
+     "last": 35.68,
+     "mcap": 106150050626
+    },
+    {
+     "s": "TRCAS.IS",
+     "code": "TRCAS",
+     "name": "TURCAS PETROL A.Ş.",
+     "sector": "Utilities",
+     "last": 39.3,
+     "mcap": 9730531689
+    },
+    {
+     "s": "TRENJ.IS",
+     "code": "TRENJ",
+     "name": "TR Dogal Enerji Kaynaklari Arastirma ve Uretim Anonim Sirketi",
+     "sector": "Energy Minerals",
+     "last": 73.2,
+     "mcap": 17964171385
+    },
+    {
+     "s": "TRGYO.IS",
+     "code": "TRGYO",
+     "name": "TORUNLAR GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 82.65,
+     "mcap": 81050990995
+    },
+    {
+     "s": "TRHOL.IS",
+     "code": "TRHOL",
+     "name": "Tera Financial Investments Holding A.S.",
+     "sector": "Finance",
+     "last": 65.65,
+     "mcap": 1969500046
+    },
+    {
+     "s": "TRILC.IS",
+     "code": "TRILC",
+     "name": "TURK İLAÇ VE SERUM SANAYİ A.Ş.",
+     "sector": "Health Technology",
+     "last": 0.64,
+     "mcap": 674049975
+    },
+    {
+     "s": "TRMET.IS",
+     "code": "TRMET",
+     "name": "TR Anadolu Metal Madencilik Isletmeleri Anonim Sirketi",
+     "sector": "Non-Energy Minerals",
+     "last": 107.2,
+     "mcap": 39351311231
+    },
+    {
+     "s": "TSGYO.IS",
+     "code": "TSGYO",
+     "name": "TSKB GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 4.23,
+     "mcap": 2684500074
+    },
+    {
+     "s": "TSKB.IS",
+     "code": "TSKB",
+     "name": "TÜRKİYE SINAİ KALKINMA BANKASI A.Ş.",
+     "sector": "Finance",
+     "last": 9.36,
+     "mcap": 25900000000
+    },
+    {
+     "s": "TSPOR.IS",
+     "code": "TSPOR",
+     "name": "TRABZONSPOR SPORTİF YATIRIM VE FUTBOL İŞLETMECİLİĞİ TİCARET A.Ş.",
+     "sector": "Consumer Services",
+     "last": 0.73,
+     "mcap": 5550000072
+    },
+    {
+     "s": "TTKOM.IS",
+     "code": "TTKOM",
+     "name": "TÜRK TELEKOMÜNİKASYON A.Ş.",
+     "sector": "Communications",
+     "last": 46.96,
+     "mcap": 162260002136
+    },
+    {
+     "s": "TTRAK.IS",
+     "code": "TTRAK",
+     "name": "TÜRK TRAKTÖR VE ZİRAAT MAKİNELERİ A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 315,
+     "mcap": 29819927750
+    },
+    {
+     "s": "TUCLK.IS",
+     "code": "TUCLK",
+     "name": "TUĞÇELİK ALÜMİNYUM VE METAL MAMÜLLERİ SANAYİ VE TİCARET A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 1.53,
+     "mcap": 608400021
+    },
+    {
+     "s": "TUKAS.IS",
+     "code": "TUKAS",
+     "name": "TUKAŞ GIDA SANAYİ VE TİCARET A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 1.88,
+     "mcap": 8009999871
+    },
+    {
+     "s": "TUPRS.IS",
+     "code": "TUPRS",
+     "name": "TÜPRAŞ-TÜRKİYE PETROL RAFİNERİLERİ A.Ş.",
+     "sector": "Energy Minerals",
+     "last": 346.75,
+     "mcap": 639696157227
+    },
+    {
+     "s": "TUREX.IS",
+     "code": "TUREX",
+     "name": "TUREKS TURİZM TAŞIMACILIK A.Ş.",
+     "sector": "Finance",
+     "last": 4.4,
+     "mcap": 4719599876
+    },
+    {
+     "s": "TURGG.IS",
+     "code": "TURGG",
+     "name": "TÜRKER PROJE GAYRİMENKUL VE YATIRIM GELİŞTİRME A.Ş.",
+     "sector": "Finance",
+     "last": 23.1,
+     "mcap": 2742891791
+    },
+    {
+     "s": "TURSG.IS",
+     "code": "TURSG",
+     "name": "TÜRKİYE SİGORTA A.Ş.",
+     "sector": "Finance",
+     "last": 2.82,
+     "mcap": 56199998856
+    },
+    {
+     "s": "UCAYM.IS",
+     "code": "UCAYM",
+     "name": "Ucay Muhendislik Enerji ve Iklimlendirme Teknolojileri",
+     "sector": "Industrial Services",
+     "last": 10.58,
+     "mcap": 2283750000
+    },
+    {
+     "s": "UFUK.IS",
+     "code": "UFUK",
+     "name": "UFUK YATIRIM YÖNETİM VE GAYRİMENKUL A.Ş.",
+     "sector": "Finance",
+     "last": 93.15,
+     "mcap": 4848652273
+    },
+    {
+     "s": "ULAS.IS",
+     "code": "ULAS",
+     "name": "ULAŞLAR TURİZM YATIRIMLARI VE DAYANIKLI TÜKETİM MALLARI TİCARET PAZARLAMA A.Ş.",
+     "sector": "Consumer Services",
+     "last": 10.42,
+     "mcap": 264228443.00000003
+    },
+    {
+     "s": "ULKER.IS",
+     "code": "ULKER",
+     "name": "ÜLKER BİSKÜVİ SANAYİ A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 65.05,
+     "mcap": 22544290262
+    },
+    {
+     "s": "ULUFA.IS",
+     "code": "ULUFA",
+     "name": "ULUSAL FAKTORİNG A.Ş.",
+     "sector": "Finance",
+     "last": 1.39,
+     "mcap": 1479600005
+    },
+    {
+     "s": "ULUSE.IS",
+     "code": "ULUSE",
+     "name": "ULUSOY ELEKTRİK İMALAT TAAHHÜT VE TİCARET A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 122.6,
+     "mcap": 9575999756
+    },
+    {
+     "s": "ULUUN.IS",
+     "code": "ULUUN",
+     "name": "ULUSOY UN SANAYİ VE TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 5.45,
+     "mcap": 4028032578
+    },
+    {
+     "s": "UNLU.IS",
+     "code": "UNLU",
+     "name": "ÜNLÜ YATIRIM HOLDİNG A.Ş.",
+     "sector": "Finance",
+     "last": 9.08,
+     "mcap": 1573740005
+    },
+    {
+     "s": "USAK.IS",
+     "code": "USAK",
+     "name": "UŞAK SERAMİK SANAYİ A.Ş.",
+     "sector": "Producer Manufacturing",
+     "last": 0.37,
+     "mcap": 930999988
+    },
+    {
+     "s": "USHOL.IS",
+     "code": "USHOL",
+     "name": "US Yatirim Holding A.S.",
+     "sector": "Distribution Services",
+     "last": 44.96,
+     "mcap": 934474799
+    },
+    {
+     "s": "VAKBN.IS",
+     "code": "VAKBN",
+     "name": "TÜRKİYE VAKIFLAR BANKASI T.A.O.",
+     "sector": "Finance",
+     "last": 30.12,
+     "mcap": 294899514293
+    },
+    {
+     "s": "VAKFA.IS",
+     "code": "VAKFA",
+     "name": "VAKIF FAKTORİNG A.Ş.",
+     "sector": "Finance",
+     "last": 8.35,
+     "mcap": 7245000000
+    },
+    {
+     "s": "VAKFN.IS",
+     "code": "VAKFN",
+     "name": "VAKIF FİNANSAL KİRALAMA A.Ş.",
+     "sector": "Finance",
+     "last": 0.83,
+     "mcap": 4800000072
+    },
+    {
+     "s": "VAKKO.IS",
+     "code": "VAKKO",
+     "name": "VAKKO TEKSTİL VE HAZIR GİYİM SANAYİ İŞLETMELERİ A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 45.92,
+     "mcap": 7104000244
+    },
+    {
+     "s": "VANGD.IS",
+     "code": "VANGD",
+     "name": "VANET GIDA SANAYİ İÇ VE DIŞ TİCARET A.Ş.",
+     "sector": "Distribution Services",
+     "last": 47.5,
+     "mcap": 1199499989
+    },
+    {
+     "s": "VBTYZ.IS",
+     "code": "VBTYZ",
+     "name": "VBT YAZILIM A.Ş.",
+     "sector": "Technology Services",
+     "last": 17.26,
+     "mcap": 1953900089
+    },
+    {
+     "s": "VERUS.IS",
+     "code": "VERUS",
+     "name": "VERUSA HOLDİNG A.Ş.",
+     "sector": "Finance",
+     "last": 456.5,
+     "mcap": 30012500000
+    },
+    {
+     "s": "VESBE.IS",
+     "code": "VESBE",
+     "name": "VESTEL BEYAZ EŞYA SANAYİ VE TİCARET A.Ş.",
+     "sector": "Consumer Durables",
+     "last": 3.34,
+     "mcap": 5184000015
+    },
+    {
+     "s": "VESTL.IS",
+     "code": "VESTL",
+     "name": "VESTEL ELEKTRONİK SANAYİ VE TİCARET A.Ş.",
+     "sector": "Consumer Durables",
+     "last": 12.49,
+     "mcap": 3991929465
+    },
+    {
+     "s": "VEYAS.IS",
+     "code": "VEYAS",
+     "name": "Turker Vangolu Enerji Yatirim A.S.",
+     "sector": "Utilities",
+     "last": 69.55,
+     "mcap": 37724184433
+    },
+    {
+     "s": "VKFYO.IS",
+     "code": "VKFYO",
+     "name": "VAKIF MENKUL KIYMET YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 14.72,
+     "mcap": 439499989
+    },
+    {
+     "s": "VKGYO.IS",
+     "code": "VKGYO",
+     "name": "VAKIF GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 1.47,
+     "mcap": 6380000210
+    },
+    {
+     "s": "VKING.IS",
+     "code": "VKING",
+     "name": "VİKİNG KAĞIT VE SELÜLOZ A.Ş.",
+     "sector": "Consumer Non-Durables",
+     "last": 12.9,
+     "mcap": 513659981
+    },
+    {
+     "s": "VRGYO.IS",
+     "code": "VRGYO",
+     "name": "Vera Konsept Gayrimenkul Yatirim Ortakligi A.S.",
+     "sector": "Finance",
+     "last": 0.86,
+     "mcap": 680599986
+    },
+    {
+     "s": "VSNMD.IS",
+     "code": "VSNMD",
+     "name": "Visne Madencilik Uretim Sanayi ve Ticaret AS",
+     "sector": "Non-Energy Minerals",
+     "last": 19.36,
+     "mcap": 3367669558
+    },
+    {
+     "s": "YAPRK.IS",
+     "code": "YAPRK",
+     "name": "YAPRAK SÜT VE BESİ ÇİFTLİKLERİ SANAYİ VE TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 6.98,
+     "mcap": 2048634050
+    },
+    {
+     "s": "YATAS.IS",
+     "code": "YATAS",
+     "name": "YATAŞ YATAK VE YORGAN SANAYİ TİCARET A.Ş.",
+     "sector": "Distribution Services",
+     "last": 18.4,
+     "mcap": 2605725575
+    },
+    {
+     "s": "YAYLA.IS",
+     "code": "YAYLA",
+     "name": "YAYLA ENERJİ ÜRETİM TURİZM VE İNŞAAT TİCARET A.Ş.",
+     "sector": "Industrial Services",
+     "last": 9.35,
+     "mcap": 463837510
+    },
+    {
+     "s": "YBTAS.IS",
+     "code": "YBTAS",
+     "name": "YİBİTAŞ YOZGAT İŞÇİ BİRLİĞİ İNŞAAT MALZEMELERİ TİCARET VE SANAYİ A.Ş.",
+     "sector": "Non-Energy Minerals",
+     "last": 9.34,
+     "mcap": 2771999931
+    },
+    {
+     "s": "YEOTK.IS",
+     "code": "YEOTK",
+     "name": "YEO TEKNOLOJİ ENERJİ VE ENDÜSTRİ A.Ş.",
+     "sector": "Utilities",
+     "last": 26.3,
+     "mcap": 20932599430
+    },
+    {
+     "s": "YESIL.IS",
+     "code": "YESIL",
+     "name": "YEŞİL YATIRIM HOLDİNG A.Ş.",
+     "sector": "Miscellaneous",
+     "last": 0.69,
+     "mcap": 438600005
+    },
+    {
+     "s": "YGGYO.IS",
+     "code": "YGGYO",
+     "name": "YENİ GİMAT GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 174.3,
+     "mcap": 41150005775
+    },
+    {
+     "s": "YIGIT.IS",
+     "code": "YIGIT",
+     "name": "Yigit Aku Malzemeleri Nakliyat Turizm Insaat Sanayi Ve Ticaret",
+     "sector": "Producer Manufacturing",
+     "last": 13.2,
+     "mcap": 3906500000
+    },
+    {
+     "s": "YKBNK.IS",
+     "code": "YKBNK",
+     "name": "YAPI VE KREDİ BANKASI A.Ş.",
+     "sector": "Finance",
+     "last": 32.78,
+     "mcap": 276556456756
+    },
+    {
+     "s": "YKSLN.IS",
+     "code": "YKSLN",
+     "name": "YÜKSELEN ÇELİK A.Ş.",
+     "sector": "Distribution Services",
+     "last": 1.73,
+     "mcap": 845000029
+    },
+    {
+     "s": "YONGA.IS",
+     "code": "YONGA",
+     "name": "YONGA MOBİLYA SANAYİ VE TİCARET A.Ş.",
+     "sector": "Consumer Durables",
+     "last": 23.44,
+     "mcap": 391103994
+    },
+    {
+     "s": "YUNSA.IS",
+     "code": "YUNSA",
+     "name": "YÜNSA YÜNLÜ SANAYİ VE TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 6.4,
+     "mcap": 3004800110
+    },
+    {
+     "s": "YYAPI.IS",
+     "code": "YYAPI",
+     "name": "YEŞİL YAPI ENDÜSTRİSİ A.Ş.",
+     "sector": "Industrial Services",
+     "last": 0.45,
+     "mcap": 767238609
+    },
+    {
+     "s": "YYLGD.IS",
+     "code": "YYLGD",
+     "name": "YAYLA AGRO GIDA SANAYİ VE TİCARET A.Ş.",
+     "sector": "Process Industries",
+     "last": 5.89,
+     "mcap": 6180933429
+    },
+    {
+     "s": "ZEDUR.IS",
+     "code": "ZEDUR",
+     "name": "ZEDUR ENERJİ ELEKTRİK ÜRETİM A.Ş.",
+     "sector": "Consumer Services",
+     "last": 4.05,
+     "mcap": 702494997
+    },
+    {
+     "s": "ZERGY.IS",
+     "code": "ZERGY",
+     "name": "Zeray Gayrimenkul Yatirim Ortakligi AS",
+     "sector": "Finance",
+     "last": 3.79,
+     "mcap": 2334607000
+    },
+    {
+     "s": "ZGYO.IS",
+     "code": "ZGYO",
+     "name": "Z Gayrimenkul Yatirim Ortakligi A.S.",
+     "sector": "Finance",
+     "last": 14.42,
+     "mcap": 2961625535.4
+    },
+    {
+     "s": "ZOREN.IS",
+     "code": "ZOREN",
+     "name": "ZORLU ENERJİ ELEKTRİK ÜRETİM A.Ş.",
+     "sector": "Utilities",
+     "last": 1.29,
+     "mcap": 6349999905
+    },
+    {
+     "s": "ZRGYO.IS",
+     "code": "ZRGYO",
+     "name": "ZİRAAT GAYRİMENKUL YATIRIM ORTAKLIĞI A.Ş.",
+     "sector": "Finance",
+     "last": 18.08,
+     "mcap": 84766776810
+    }
+   ]
+  },
+  {
+   "id": "endeks",
+   "label": "Endeksler",
+   "items": [
+    {
+     "s": "XU100.IS",
+     "code": "XU100",
+     "name": "BIST 100 Endeksi",
+     "kind": "index"
+    },
+    {
+     "s": "XU030.IS",
+     "code": "XU030",
+     "name": "BIST 30 Endeksi",
+     "kind": "index"
+    },
+    {
+     "s": "XU050.IS",
+     "code": "XU050",
+     "name": "BIST 50 Endeksi",
+     "kind": "index"
+    },
+    {
+     "s": "XU500.IS",
+     "code": "XU500",
+     "name": "BIST 500 Endeksi",
+     "kind": "index"
+    },
+    {
+     "s": "XBANK.IS",
+     "code": "XBANK",
+     "name": "BIST Banka Endeksi",
+     "kind": "index"
+    },
+    {
+     "s": "XUSIN.IS",
+     "code": "XUSIN",
+     "name": "BIST Sınai Endeksi",
+     "kind": "index"
+    },
+    {
+     "s": "XHOLD.IS",
+     "code": "XHOLD",
+     "name": "BIST Holding ve Yatırım Endeksi",
+     "kind": "index"
+    },
+    {
+     "s": "XGIDA.IS",
+     "code": "XGIDA",
+     "name": "BIST Gıda, İçecek Endeksi",
+     "kind": "index"
+    },
+    {
+     "s": "XTEKS.IS",
+     "code": "XTEKS",
+     "name": "BIST Tekstil, Deri Endeksi",
+     "kind": "index"
+    },
+    {
+     "s": "XELKT.IS",
+     "code": "XELKT",
+     "name": "BIST Elektrik Endeksi",
+     "kind": "index"
+    },
+    {
+     "s": "XILTM.IS",
+     "code": "XILTM",
+     "name": "BIST İletişim Endeksi",
+     "kind": "index"
+    },
+    {
+     "s": "XMANA.IS",
+     "code": "XMANA",
+     "name": "BIST Metal Ana Endeksi",
+     "kind": "index"
+    },
+    {
+     "s": "XMADN.IS",
+     "code": "XMADN",
+     "name": "BIST Madencilik Endeksi",
+     "kind": "index"
+    },
+    {
+     "s": "XKMYA.IS",
+     "code": "XKMYA",
+     "name": "BIST Kimya, Petrol, Plastik Endeksi",
+     "kind": "index"
+    },
+    {
+     "s": "XOTKR.IS",
+     "code": "XOTKR",
+     "name": "BIST Otomotiv Endeksi",
+     "kind": "index"
+    },
+    {
+     "s": "XTAST.IS",
+     "code": "XTAST",
+     "name": "BIST Taş, Toprak Endeksi",
+     "kind": "index"
+    },
+    {
+     "s": "XTRZM.IS",
+     "code": "XTRZM",
+     "name": "BIST Turizm Endeksi",
+     "kind": "index"
+    },
+    {
+     "s": "XULAS.IS",
+     "code": "XULAS",
+     "name": "BIST Ulaştırma Endeksi",
+     "kind": "index"
+    },
+    {
+     "s": "XSGRT.IS",
+     "code": "XSGRT",
+     "name": "BIST Sigorta Endeksi",
+     "kind": "index"
+    },
+    {
+     "s": "XSPOR.IS",
+     "code": "XSPOR",
+     "name": "BIST Spor Endeksi",
+     "kind": "index"
+    },
+    {
+     "s": "XTUMY.IS",
+     "code": "XTUMY",
+     "name": "BIST Tüm Endeksi",
+     "kind": "index"
+    },
+    {
+     "s": "XUTUM.IS",
+     "code": "XUTUM",
+     "name": "BIST Tüm Şirketler Endeksi",
+     "kind": "index"
+    },
+    {
+     "s": "XTCRT.IS",
+     "code": "XTCRT",
+     "name": "BIST Ticaret Endeksi",
+     "kind": "index"
+    },
+    {
+     "s": "XINSA.IS",
+     "code": "XINSA",
+     "name": "BIST İnşaat Endeksi",
+     "kind": "index"
+    },
+    {
+     "s": "XKAGT.IS",
+     "code": "XKAGT",
+     "name": "BIST Kağıt, Orman Endeksi",
+     "kind": "index"
+    },
+    {
+     "s": "XUHIZ.IS",
+     "code": "XUHIZ",
+     "name": "BIST Hizmetler Endeksi",
+     "kind": "index"
+    },
+    {
+     "s": "XUFAK.IS",
+     "code": "XUFAK",
+     "name": "BIST Finansal Kiralama, Faktoring Endeksi",
+     "kind": "index"
+    },
+    {
+     "s": "XBRKT.IS",
+     "code": "XBRKT",
+     "name": "BIST Aracı Kurumlar Endeksi",
+     "kind": "index"
+    },
+    {
+     "s": "XKOBI.IS",
+     "code": "XKOBI",
+     "name": "BIST KOBİ Sanayi Endeksi",
+     "kind": "index"
+    },
+    {
+     "s": "XJPN.IS",
+     "code": "XJPN",
+     "name": "BIST Japonya Endeksi",
+     "kind": "index"
+    }
+   ]
+  },
+  {
+   "id": "doviz",
+   "label": "Döviz",
+   "items": [
+    {
+     "s": "USDTRY=X",
+     "code": "USDTRY",
+     "name": "Dolar / Türk Lirası",
+     "kind": "fx"
+    },
+    {
+     "s": "EURTRY=X",
+     "code": "EURTRY",
+     "name": "Euro / Türk Lirası",
+     "kind": "fx"
+    },
+    {
+     "s": "GBPTRY=X",
+     "code": "GBPTRY",
+     "name": "Sterlin / Türk Lirası",
+     "kind": "fx"
+    },
+    {
+     "s": "CHFTRY=X",
+     "code": "CHFTRY",
+     "name": "İsviçre Frangı / Türk Lirası",
+     "kind": "fx"
+    },
+    {
+     "s": "JPYTRY=X",
+     "code": "JPYTRY",
+     "name": "Japon Yeni / Türk Lirası",
+     "kind": "fx"
+    },
+    {
+     "s": "CADTRY=X",
+     "code": "CADTRY",
+     "name": "Kanada Doları / Türk Lirası",
+     "kind": "fx"
+    },
+    {
+     "s": "AUDTRY=X",
+     "code": "AUDTRY",
+     "name": "Avustralya Doları / Türk Lirası",
+     "kind": "fx"
+    },
+    {
+     "s": "SARTRY=X",
+     "code": "SARTRY",
+     "name": "Suudi Riyali / Türk Lirası",
+     "kind": "fx"
+    },
+    {
+     "s": "RUBTRY=X",
+     "code": "RUBTRY",
+     "name": "Rus Rublesi / Türk Lirası",
+     "kind": "fx"
+    },
+    {
+     "s": "CNYTRY=X",
+     "code": "CNYTRY",
+     "name": "Çin Yuanı / Türk Lirası",
+     "kind": "fx"
+    },
+    {
+     "s": "EURUSD=X",
+     "code": "EURUSD",
+     "name": "Euro / Dolar",
+     "kind": "fx"
+    },
+    {
+     "s": "USDJPY=X",
+     "code": "USDJPY",
+     "name": "Dolar / Japon Yeni",
+     "kind": "fx"
+    },
+    {
+     "s": "GBPUSD=X",
+     "code": "GBPUSD",
+     "name": "Sterlin / Dolar",
+     "kind": "fx"
+    },
+    {
+     "s": "DX-Y.NYB",
+     "code": "DXY",
+     "name": "Dolar Endeksi (DXY)",
+     "kind": "fx"
+    }
+   ]
+  },
+  {
+   "id": "emtia",
+   "label": "Emtia & Altın",
+   "items": [
+    {
+     "s": "GC=F",
+     "code": "XAUUSD",
+     "name": "Altın (Ons / USD)",
+     "kind": "commodity"
+    },
+    {
+     "s": "SI=F",
+     "code": "XAGUSD",
+     "name": "Gümüş (Ons / USD)",
+     "kind": "commodity"
+    },
+    {
+     "s": "PL=F",
+     "code": "XPTUSD",
+     "name": "Platin (Ons / USD)",
+     "kind": "commodity"
+    },
+    {
+     "s": "HG=F",
+     "code": "XHGUSD",
+     "name": "Bakır (USD)",
+     "kind": "commodity"
+    },
+    {
+     "s": "CL=F",
+     "code": "WTI",
+     "name": "Ham Petrol (WTI)",
+     "kind": "commodity"
+    },
+    {
+     "s": "BZ=F",
+     "code": "BRENT",
+     "name": "Ham Petrol (Brent)",
+     "kind": "commodity"
+    },
+    {
+     "s": "NG=F",
+     "code": "DOGALGAZ",
+     "name": "Doğal Gaz (Henry Hub)",
+     "kind": "commodity"
+    },
+    {
+     "s": "ZW=F",
+     "code": "BUGDAY",
+     "name": "Buğday (CBOT)",
+     "kind": "commodity"
+    },
+    {
+     "s": "SYN:GRALTIN",
+     "code": "GRALTIN",
+     "name": "Gram Altın / Türk Lirası",
+     "kind": "commodity"
+    }
+   ]
+  }
+ ]
+}

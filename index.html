@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BIST Terminal</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%232966ff'/><path d='M8 22l5-7 4 4 7-9' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+</head>
+<body class="theme-dark">
+
+<div id="app">
+
+  <!-- ================= ÜST ÇUBUK ================= -->
+  <header id="topbar">
+    <div class="brand" title="BIST Terminal">
+      <svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true">
+        <rect width="32" height="32" rx="7" fill="#2966ff"/>
+        <path d="M8 22l5-7 4 4 7-9" stroke="#fff" stroke-width="3" fill="none"
+              stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span>BIST<span class="brand-accent">Terminal</span></span>
+    </div>
+
+    <!-- Aktif sembol -->
+    <div id="symHead">
+      <div id="symCode">—</div>
+      <button id="btnFavCurrent" class="fav-current" title="Favorilere ekle / çıkar">
+        <span id="favCurrentIcon">☆</span>
+      </button>
+      <div id="symName"></div>
+    </div>
+
+    <!-- Fiyat -->
+    <div id="quoteBox">
+      <div id="quotePrice">—</div>
+      <div id="quoteChange">—</div>
+    </div>
+
+    <div id="statusRight">
+      <span id="dataBadge" class="badge hidden"></span>
+      <span id="liveBadge" class="badge live hidden"><i></i>canlı</span>
+    </div>
+    <div class="spacer"></div>
+
+    <!-- Sembol arama -->
+    <div id="searchBox">
+      <svg class="search-icon" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+        <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/>
+        <path d="M16.5 16.5L21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <input id="searchInput" type="text" autocomplete="off" spellcheck="false"
+             placeholder="Hisse ara (örn. THYAO)">
+      <kbd class="search-kbd">/</kbd>
+      <div id="searchResults" class="hidden"></div>
+    </div>
+
+    <nav id="headNav">
+      <button class="nav-btn" id="btnHeatmap" title="Sektör ısı haritası">
+        Isı haritası
+      </button>
+      <button class="nav-btn" id="btnScanner" title="Erken yükseliş sinyali taraması (BIST 100, günlük mum)">
+        Scanner
+      </button>
+      <button class="nav-btn" id="btnReplay" title="Bar Replay — geçmişi adım adım oynat">
+        Replay
+      </button>
+      <button class="nav-btn" id="btnGrid" title="Çoklu grafik düzeni">
+        Izgara
+      </button>
+      <div class="menu-wrap">
+        <button id="btnAlerts" class="nav-btn" title="Fiyat alarmları">
+          Alarm
+          <span id="alertDot" class="alert-dot hidden"></span>
+        </button>
+        <div id="alertsMenu" class="dropdown dropdown-right hidden"></div>
+      </div>
+      <button class="nav-btn" id="btnPortfolio" title="Portföyüm">Portföy</button>
+    </nav>
+  </header>
+
+  <!-- ================= GRAFİK ARAÇ ÇUBUĞU ================= -->
+  <div id="chartbar">
+    <div class="group" id="intervalGroup"></div>
+    <div class="sep"></div>
+    <div class="group" id="rangeGroup"></div>
+    <div class="sep"></div>
+    <div class="group" id="indicatorGroup">
+      <button class="tb-btn" id="btnIndicators" title="Gösterge ekle">
+        <svg viewBox="0 0 24 24" width="15" height="15"><path d="M4 15l4-5 4 3 4-7 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Göstergeler
+        <span class="caret">▾</span>
+      </button>
+      <div id="indicatorMenu" class="dropdown hidden"></div>
+    </div>
+    <div class="sep"></div>
+    <div class="group" id="typeGroup">
+      <button class="tb-btn" id="btnChartType" title="Grafik tipi">
+        <span id="chartTypeIcon">▮</span>
+        <span id="chartTypeLabel">Mum</span>
+        <span class="caret">▾</span>
+      </button>
+      <div id="typeMenu" class="dropdown hidden"></div>
+    </div>
+    <div class="sep"></div>
+    <div class="group" id="compareGroup">
+      <button class="tb-btn" id="btnCompare" title="Sembol karşılaştır">
+        <svg viewBox="0 0 24 24" width="15" height="15"><path d="M5 19V9M12 19V5M19 19v-7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        Karşılaştır
+      </button>
+      <div id="compareMenu" class="dropdown hidden"></div>
+    </div>
+    <div class="group">
+      <button class="tb-btn" id="btnRisk" title="Risk hesaplayıcı: stop mesafesine göre kaç lot">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h2M12 12h2M16 12h0M8 16h2M12 16h2M16 16h0"/></svg>
+        Risk
+      </button>
+    </div>
+    <div class="sep"></div>
+    <div class="group">
+      <button class="tb-btn" id="btnDetail" title="Ekrandaki her mumu satır satır göster (açılış, kapanış, en yüksek, en düşük, hacim)">
+        <svg viewBox="0 0 24 24" width="15" height="15"><path d="M5 7h14M5 12h14M5 17h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        Detay
+      </button>
+    </div>
+    <div class="spacer"></div>
+
+    <!-- Sağ araçlar -->
+    <div id="topActions">
+      <button id="btnShot" class="icon-btn" title="Grafik ekran görüntüsü al (PNG)">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 8.5A1.5 1.5 0 014.5 7h2.2l1.2-2h7.2l1.2 2h2.2A1.5 1.5 0 0120 8.5v9A1.5 1.5 0 0118.5 19h-14A1.5 1.5 0 013 17.5v-9z"/>
+          <circle cx="11.5" cy="13" r="3.4"/>
+        </svg>
+      </button>
+      <div class="menu-wrap">
+        <button id="btnExport" class="icon-btn" title="Veriyi dışa aktar (CSV)">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 19h16"/>
+          </svg>
+        </button>
+        <div id="exportMenu" class="dropdown dropdown-right hidden"></div>
+        <input type="file" id="backupFile" accept=".json,application/json" hidden>
+      </div>
+      <button id="btnScale" class="icon-btn" title="Fiyat ölçeği: lineer / logaritmik">
+        <svg viewBox="0 0 24 24" width="17" height="17"><path d="M4 20L20 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M4 20h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".45"/></svg>
+      </button>
+      <button id="btnAdjust" class="icon-btn" title="Temettü düzeltmesi (adjclose)">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 16c3-8 6 8 9 0s4 8 7 0"/>
+          <path d="M3 20h18" opacity=".4"/>
+        </svg>
+      </button>
+      <button id="btnFullscreen" class="icon-btn" title="Tam ekran (F)">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/>
+        </svg>
+      </button>
+      <button id="btnRefresh" class="icon-btn" title="Yenile">
+        <svg viewBox="0 0 24 24" width="17" height="17"><path d="M20 11a8 8 0 10-2.3 5.7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M20 5v6h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button id="btnTheme" class="icon-btn" title="Tema değiştir">
+        <svg viewBox="0 0 24 24" width="17" height="17"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+      </button>
+      <button id="btnSidebar" class="icon-btn" title="İzleme listesini aç/kapat">
+        <svg viewBox="0 0 24 24" width="17" height="17"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- ================= GÖVDE ================= -->
+  <div id="body">
+    <main id="main">
+      <!-- sol çizim araç çubuğu -->
+      <div id="drawBar">
+        <button class="draw-btn" data-tool="none" title="İmleç (çizim yok)">
+          <svg viewBox="0 0 24 24" width="16" height="16"><path d="M5 3l14 8-6 1.5L10 19z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="draw-btn" data-tool="hline" title="Yatay çizgi (fiyat seviyesi)">
+          <svg viewBox="0 0 24 24" width="16" height="16"><path d="M3 12h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+        <button class="draw-btn" data-tool="trend" title="Trend çizgisi">
+          <svg viewBox="0 0 24 24" width="16" height="16"><path d="M4 19L20 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="4" cy="19" r="2" fill="currentColor"/><circle cx="20" cy="5" r="2" fill="currentColor"/></svg>
+        </button>
+        <button class="draw-btn" data-tool="ray" title="Işın (tek yönlü trend)">
+          <svg viewBox="0 0 24 24" width="16" height="16"><path d="M4 19L21 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="4" cy="19" r="2" fill="currentColor"/><path d="M21 4l-4 0M21 4l0 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+        <button class="draw-btn" data-tool="fib" title="Fibonacci geri çekilme">
+          <svg viewBox="0 0 24 24" width="16" height="16"><path d="M3 6h18M3 10h18M3 14h18M3 18h18" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity=".85"/></svg>
+        </button>
+        <button class="draw-btn" data-tool="rect" title="Dikdörtgen (bölge)">
+          <svg viewBox="0 0 24 24" width="16" height="16"><rect x="4" y="6" width="16" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+        </button>
+        <button class="draw-btn" data-tool="measure" title="Mum ölçümü: iki mum arası % değişim">
+          <svg viewBox="0 0 24 24" width="16" height="16"><path d="M6.5 17.5L17.5 6.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="7.5" cy="7.5" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="16.5" cy="16.5" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+        </button>
+        <div class="draw-sep"></div>
+        <button class="draw-btn" id="btnDrawUndo" title="Son çizimi geri al">
+          <svg viewBox="0 0 24 24" width="16" height="16"><path d="M9 7L4 12l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 12h9a6 6 0 016 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+        <button class="draw-btn" id="btnDrawClear" title="Tüm çizimleri sil">
+          <svg viewBox="0 0 24 24" width="16" height="16"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="draw-btn" id="btnDrawToggle" title="Araç çubuğunu gizle/göster">
+          <svg viewBox="0 0 24 24" width="16" height="16"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+
+      <div id="chartWrap">
+        <div id="chart"></div>
+        <div id="legend"></div>
+        <!-- OHLC (crosshair) -->
+        <div id="ohlcBox">
+          <span class="ohlc-item"><i>O</i><b id="oOpen">—</b></span>
+          <span class="ohlc-item"><i>H</i><b id="oHigh">—</b></span>
+          <span class="ohlc-item"><i>L</i><b id="oLow">—</b></span>
+          <span class="ohlc-item"><i>C</i><b id="oClose">—</b></span>
+          <span class="ohlc-item"><i>Hacim</i><b id="oVol">—</b></span>
+        </div>
+        <div id="compareChips"></div>
+        <div id="drawHint" class="draw-hint hidden"></div>
+        <svg id="drawLayer" class="draw-layer"></svg>
+        <div id="gridOverlay" class="grid-overlay hidden">
+          <div class="grid-head">
+            <span class="grid-title">Çoklu Grafik</span>
+            <select class="grid-layout" id="gridLayout">
+              <option value="2">2 grafik (yan yana)</option>
+              <option value="4" selected>4 grafik (2×2)</option>
+              <option value="6">6 grafik (3×2)</option>
+            </select>
+            <span class="grid-hint">
+              Her kutuya tıkla → o hisse ana grafikte açılır ·
+              <b>⇄</b> = sembolü değiştir · <b>⤢</b> = ana grafikte aç
+            </span>
+            <button class="hm-close" id="btnGridClose" title="Kapat (Esc)">×</button>
+            <button class="overlay-back" id="btnGridBack" title="Grafiğe dön (Esc)">
+              ◀ Grafiğe dön
+            </button>
+          </div>
+          <div class="grid-body" id="gridBody"></div>
+        </div>
+        <div id="replayBar" class="replay-bar hidden"></div>
+        <div id="heatmapOverlay" class="heatmap-overlay hidden">
+          <div class="hm-head">
+            <span class="hm-title">Sektör Isı Haritası</span>
+            <span class="hm-seg">
+              <button data-hm-index="XU030">BIST 30</button>
+              <button data-hm-index="XU100">BIST 100</button>
+            </span>
+            <span class="hm-legend">
+              <i class="hm-down">−3%</i><i class="hm-flat">0%</i><i class="hm-up">+3%</i>
+            </span>
+            <button class="hm-close" id="btnHeatmapClose" title="Kapat (Esc)">×</button>
+            <button class="overlay-back" id="btnHeatmapBack" title="Grafiğe dön (Esc)">
+              ◀ Grafiğe dön
+            </button>
+          </div>
+          <div class="hm-body" id="heatmapBody"></div>
+          <div class="hm-foot" id="heatmapFoot"></div>
+        </div>
+        <div id="riskOverlay" class="heatmap-overlay hidden">
+          <div class="hm-head sc-head">
+            <span class="hm-title" id="riskTitle">Risk hesaplayıcı</span>
+            <button class="hm-close" id="btnRiskClose" title="Kapat (Esc)">×</button>
+            <button class="overlay-back" id="btnRiskBack" title="Grafiğe dön (Esc)">
+              ◀ Grafiğe dön
+            </button>
+          </div>
+          <div class="sc-body">
+            <div class="rk-wrap">
+              <div class="rk-form">
+                <label>Sermaye (₺)<input id="riskCapital" type="text" inputmode="decimal" autocomplete="off" placeholder="örn. 100000"></label>
+                <label>İşlem başına risk (%)<input id="riskPct" type="text" inputmode="decimal" autocomplete="off"></label>
+                <label>Giriş fiyatı<input id="riskEntry" type="text" inputmode="decimal" autocomplete="off"></label>
+                <label>Stop fiyatı
+                  <input id="riskStop" type="text" inputmode="decimal" autocomplete="off">
+                </label>
+                <div class="rk-chips">
+                  <span>Stop girişin altında:</span>
+                  <button type="button" class="sc-chip" data-risk-stop="1">%1</button>
+                  <button type="button" class="sc-chip" data-risk-stop="2">%2</button>
+                  <button type="button" class="sc-chip" data-risk-stop="3">%3</button>
+                  <button type="button" class="sc-chip" data-risk-stop="5">%5</button>
+                </div>
+                <label>Hedef fiyat (isteğe bağlı)<input id="riskTarget" type="text" inputmode="decimal" autocomplete="off"></label>
+                <label>Komisyon (% , tek yön)<input id="riskComm" type="text" inputmode="decimal" autocomplete="off"></label>
+              </div>
+              <div class="rk-out" id="riskResult"></div>
+            </div>
+            <div class="rk-note">Lot aşağı yuvarlanır. Komisyon giriş ve stop bacaklarına eklenir. Stop girişin üstündeyse short sayılır. Yatırım tavsiyesi değildir.</div>
+          </div>
+        </div>
+        <div id="detailOverlay" class="heatmap-overlay hidden">
+          <div class="hm-head sc-head">
+            <span class="hm-title" id="detailTitle">Mum detayı</span>
+            <label class="sc-opt" title="En yeni mum listenin en üstünde görünür">
+              <input type="checkbox" id="detailNewest"> Yeni mum üstte
+            </label>
+            <button class="hm-close" id="btnDetailClose" title="Kapat (Esc)">×</button>
+            <button class="overlay-back" id="btnDetailBack" title="Grafiğe dön (Esc)">
+              ◀ Grafiğe dön
+            </button>
+          </div>
+          <div class="sc-body" id="detailBody"></div>
+          <div class="hm-foot" id="detailFoot"></div>
+        </div>
+        <div id="scannerOverlay" class="heatmap-overlay hidden">
+          <div class="hm-head sc-head">
+            <span class="hm-title" title="BIST 100 hisseleri, günlük mum">Scanner</span>
+            <span class="hm-seg" id="scannerTabs">
+              <button data-sc-tab="hepsi" title="Aşağıdaki 4 gruptan en az birini sağlayanlar">Hepsi</button>
+              <button data-sc-tab="yeni" title="Kapanış EMA20'yi son 3 mumda yukarı kesti ve (MACD son 3 mumda al verdi veya RSI son 3 mumda 50'yi yukarı geçti); kapanış hâlâ EMA20 üstünde">Yeni başlayan yükseliş</button>
+              <button data-sc-tab="hacim" title="Hacim önceki 20 gün ortalamasının 2 katından fazla, gün değişimi %0 ile +3 arası, kapanış EMA20 üstünde">Hacimli başlangıç</button>
+              <button data-sc-tab="sikisma" title="Bollinger (20, 2) bant genişliği son 100 günün en dar %10'unda, kapanış orta bandın üstünde">Sıkışma</button>
+              <button data-sc-tab="dip" title="RSI son 10 mumda 35 altına indi, dipten son 1-3 mumda yukarı döndü, kapanış 52 hafta zirvesinin en az %15 altında">Dip dönüşü</button>
+            </span>
+            <label class="sc-opt" title="Son 5 mumda %5'ten fazla yükselmiş hisseleri listeden çıkarır">
+              <input type="checkbox" id="scannerHideRisen"> Son 5 günde %5'ten fazla yükseleni gizle
+            </label>
+            <button class="overlay-back" id="btnScannerRefresh" title="Verileri yeniden al">Yenile</button>
+            <button class="hm-close" id="btnScannerClose" title="Kapat (Esc)">×</button>
+            <button class="overlay-back" id="btnScannerBack" title="Grafiğe dön (Esc)">
+              ◀ Grafiğe dön
+            </button>
+          </div>
+          <div class="sc-body" id="scannerBody"></div>
+          <div class="hm-foot" id="scannerFoot"></div>
+        </div>
+        <div id="notice" class="notice hidden"></div>
+        <div id="loader" class="loader hidden"><div class="spinner"></div></div>
+        <div id="errorBox" class="error-box hidden"></div>
+      </div>
+    </main>
+
+    <!-- ================= SAĞ İZLEME LİSTESİ (TradingView tarzı) ================= -->
+    <aside id="sidebar">
+      <!-- Panel başlığı: liste seçici + araçlar -->
+      <div class="tv-head">
+        <button class="tv-wl-select" id="btnWlSelect" title="Liste değiştir">
+          <span class="tv-wl-star" id="wlSelectStar">★</span>
+          <span class="tv-wl-name" id="wlSelectName">Favorilerim</span>
+          <span class="tv-caret">▾</span>
+        </button>
+        <div class="tv-head-actions">
+          <button class="tv-hbtn" id="btnAddSymbol" title="Sembol ekle (favorilere)">
+            <svg viewBox="0 0 24 24" width="14" height="14"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+          <button class="tv-hbtn" id="btnWlMenu" title="Liste seçenekleri">
+            <svg viewBox="0 0 24 24" width="14" height="14"><circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/></svg>
+          </button>
+          <button class="tv-hbtn" id="btnPanelClose" title="Paneli kapat">
+            <svg viewBox="0 0 24 24" width="14" height="14"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+        <div id="wlDropdown" class="tv-dropdown hidden"></div>
+        <div id="wlMenuDropdown" class="tv-dropdown tv-dropdown-right hidden"></div>
+      </div>
+
+      <!-- Filtre -->
+      <div class="tv-filter">
+        <svg class="tv-filter-icon" viewBox="0 0 24 24" width="12" height="12"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16.5 16.5L21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <input id="sideFilter" type="text" placeholder="Filtrele" autocomplete="off" spellcheck="false">
+        <button class="tv-filter-clear hidden" id="btnFilterClear" title="Temizle">×</button>
+      </div>
+
+      <!-- Sektör filtresi (sadece hisse listesinde görünür) -->
+      <div class="tv-sector hidden" id="sectorRow">
+        <select id="sectorSelect" title="Sektöre göre filtrele">
+          <option value="">Tüm sektörler</option>
+        </select>
+      </div>
+
+      <!-- Kolon başlıkları -->
+      <div class="tv-cols">
+        <span class="tv-col-sym">Sembol</span>
+        <span class="tv-col-last">Son</span>
+        <span class="tv-col-chg">Değ.%</span>
+      </div>
+
+      <!-- Satırlar -->
+      <div id="watchRows" class="tv-rows"></div>
+
+      <!-- Portföy özeti (sadece portföy modunda) -->
+      <div id="sideFooterBar" class="tv-pfbar hidden"></div>
+
+      <!-- Bilgi panelleri: liste kucultulmesin diye kendi icinde kaydirilir -->
+      <div id="sideInfo">
+      <!-- Teknik derecelendirme (seçili sembol ve aralık) -->
+      <section id="ratingBox" class="hidden">
+        <h3>Teknik derecelendirme</h3>
+        <div class="rt-label" id="rtLabel">—</div>
+        <div class="rt-bar"><span></span><span></span><span></span><span></span><span></span><i id="rtMark"></i></div>
+        <div class="rt-scale"><span>Güçlü Sat</span><span>Nötr</span><span>Güçlü Al</span></div>
+        <dl>
+          <dt>Ortalamalar</dt><dd id="rtMa">—</dd>
+          <dt>Osilatörler</dt><dd id="rtOsc">—</dd>
+          <dt>Toplam</dt><dd id="rtAll">—</dd>
+        </dl>
+        <p class="rt-note">Seçili aralıktaki mumlardan hesaplanır. Yatırım tavsiyesi değildir.</p>
+      </section>
+
+      <!-- TradingView derecelendirmesi (teknik + analist) -->
+      <section id="tvRatingBox" class="hidden">
+        <h3>TradingView derecelendirmesi</h3>
+
+        <div class="tv-rating-row">
+          <span class="tv-rating-cap">Teknik</span>
+          <div class="rt-label tv-rt-label" id="tvTechLabel">—</div>
+        </div>
+        <div class="rt-bar"><span></span><span></span><span></span><span></span><span></span><i id="tvTechMark"></i></div>
+        <div class="rt-scale"><span>Güçlü Sat</span><span>Nötr</span><span>Güçlü Al</span></div>
+        <dl class="tv-rt-dl">
+          <dt>Ortalamalar</dt><dd id="tvTechMa">—</dd>
+          <dt>Osilatörler</dt><dd id="tvTechOsc">—</dd>
+        </dl>
+
+        <div class="tv-rating-sep"></div>
+
+        <div class="tv-rating-row">
+          <span class="tv-rating-cap">Analist</span>
+          <div class="rt-label tv-rt-label" id="tvAnalystLabel">—</div>
+        </div>
+        <dl class="tv-rt-dl">
+          <dt>Analist sayısı</dt><dd id="tvAnalystCount">—</dd>
+          <dt>Hedef (ort.)</dt><dd id="tvTargetAvg">—</dd>
+          <dt>Hedef aralığı</dt><dd id="tvTargetRange">—</dd>
+          <dt>Potansiyel</dt><dd id="tvUpside">—</dd>
+        </dl>
+
+        <p class="rt-note">Kaynak: TradingView tarayıcı. Yatırım tavsiyesi değildir.</p>
+      </section>
+
+      <!-- Seçili sembolün gün özeti -->
+      <section id="todayBox" class="hidden">
+        <h3>Bugün</h3>
+        <div class="td-range">
+          <b id="tdLow">—</b>
+          <span class="td-bar"><i id="tdMark"></i></span>
+          <b id="tdHigh">—</b>
+        </div>
+        <dl>
+          <dt>Açılış</dt><dd id="tdOpen">—</dd>
+          <dt>En yüksek</dt><dd id="tdMax">—</dd>
+          <dt>En düşük</dt><dd id="tdMin">—</dd>
+          <dt>Önceki kapanış</dt><dd id="tdPrev">—</dd>
+          <dt>VWAP</dt><dd id="tdVwap">—</dd>
+          <dt>Hacim</dt><dd id="tdVol">—</dd>
+        </dl>
+      </section>
+      </div><!-- /sideInfo -->
+
+      <!-- Alt bilgi -->
+      <div class="tv-foot">
+        <button class="tv-add" id="btnFootAdd" title="Sembol ekle">
+          <svg viewBox="0 0 24 24" width="13" height="13"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          Sembol ekle
+        </button>
+        <span class="tv-count" id="wlCount">0</span>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script src="vendor/lightweight-charts.standalone.production.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

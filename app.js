@@ -1,0 +1,6057 @@
+/* ============================================================
+   BIST Terminal - istemci uygulamasi
+   Lightweight Charts v5 + saf JS
+   ============================================================ */
+(function () {
+  "use strict";
+
+  const LWC = window.LightweightCharts;
+  if (!LWC) {
+    document.body.innerHTML =
+      '<div style="padding:40px;font-family:sans-serif;color:#d1d4dc">' +
+      "Grafik kutuphanesi yuklenemedi (vendor/lightweight-charts...js bulunamadi).</div>";
+    return;
+  }
+
+  let API = "";   // online surumde Worker adresi (connInit ayarlar)
+
+  // ============================================================
+  // Mum / zaman araliklari
+  // ============================================================
+  const INTERVALS = [
+    { id: "1m", label: "1 dk" },
+    { id: "2m", label: "2 dk" },
+    { id: "5m", label: "5 dk" },
+    { id: "10m", label: "10 dk" },
+    { id: "15m", label: "15 dk" },
+    { id: "30m", label: "30 dk" },
+    { id: "1h", label: "1 saat" },
+    { id: "2h", label: "2 saat" },
+    { id: "4h", label: "4 saat" },
+    { id: "1d", label: "Günlük" },
+    { id: "1wk", label: "Haftalık" },
+    { id: "1mo", label: "Aylık" },
+  ];
+
+  // Çubukta sürekli görünenler; diğerleri "Diğer" menüsünde
+  const MAIN_INTERVALS = ["1m", "5m", "15m", "1h", "1d"];
+  const MAIN_RANGES = ["1d", "5d", "1mo", "3mo", "1y"];
+
+  const RANGES = [
+    { id: "1d", label: "1G" },
+    { id: "5d", label: "5G" },
+    { id: "1mo", label: "1A" },
+    { id: "3mo", label: "3A" },
+    { id: "6mo", label: "6A" },
+    { id: "1y", label: "1Y" },
+    { id: "5y", label: "5Y" },
+    { id: "max", label: "Tümü" },
+  ];
+
+  // ============================================================
+  // GOSTERGE TANIMLARI
+  // ============================================================
+  // params: ayarlanabilir sayisal alanlar. def = varsayilan.
+  // overlay: true -> ana grafik uzerinde, false/undefined -> alt panel
+  // lines: cizgi sayisi (renkleri sirayla kullanilir)
+  const IND_GROUPS = [
+    { id: "ma", label: "Hareketli Ortalamalar" },
+    { id: "band", label: "Bantlar, Kanallar, Hacim" },
+    { id: "pane", label: "Alt Paneller" },
+  ];
+
+  const P = (key, label, def, min, max, step) => ({ key, label, def, min: min || 1, max: max || 500, step: step || 1 });
+
+  const IND_DEFS = {
+    // --- SMA (periyot ayarlanabilir) ---
+    sma21:  { label: "SMA",  grp: "ma", overlay: true, fn: "sma", color: "#ff9800", params: [P("period", "Periyot", 21)] },
+    sma50:  { label: "SMA",  grp: "ma", overlay: true, fn: "sma", color: "#2962ff", params: [P("period", "Periyot", 50)] },
+    sma100: { label: "SMA",  grp: "ma", overlay: true, fn: "sma", color: "#e91e63", params: [P("period", "Periyot", 100)] },
+    sma200: { label: "SMA",  grp: "ma", overlay: true, fn: "sma", color: "#9c27b0", params: [P("period", "Periyot", 200)] },
+    // --- EMA (periyot ayarlanabilir) ---
+    ema9:   { label: "EMA",  grp: "ma", overlay: true, fn: "ema", color: "#00bcd4", params: [P("period", "Periyot", 9)] },
+    ema21:  { label: "EMA",  grp: "ma", overlay: true, fn: "ema", color: "#4caf50", params: [P("period", "Periyot", 21)] },
+    ema50:  { label: "EMA",  grp: "ma", overlay: true, fn: "ema", color: "#ffc107", params: [P("period", "Periyot", 50)] },
+    ema100: { label: "EMA",  grp: "ma", overlay: true, fn: "ema", color: "#8bc34a", params: [P("period", "Periyot", 100)] },
+    ema200: { label: "EMA",  grp: "ma", overlay: true, fn: "ema", color: "#ff5722", params: [P("period", "Periyot", 200)] },
+
+    // --- Bantlar / kanallar ---
+    boll:   { label: "Bollinger", grp: "band", overlay: true, special: "boll", color: "#9c6ade", lines: 3,
+              params: [P("period", "Periyot", 20), P("mult", "Std.Carpan", 2, 0.5, 5, 0.1)] },
+    ichimoku: { label: "Ichimoku", grp: "band", overlay: true, special: "ichimoku", color: "#2962ff", lines: 4,
+              params: [P("tenkan", "Tenkan", 9), P("kijun", "Kijun", 26), P("senkou", "Senkou B", 52)] },
+    supertrend: { label: "Supertrend", grp: "band", overlay: true, special: "supertrend", color: "#26a69a", lines: 1,
+              params: [P("period", "ATR Periyot", 10), P("mult", "Carpan", 3, 0.5, 10, 0.5)] },
+    psar:   { label: "Parabolic SAR", grp: "band", overlay: true, special: "psar", color: "#ff9800", lines: 1,
+              params: [P("step", "Adim", 0.02, 0.001, 0.2, 0.001), P("max", "Maks", 0.2, 0.01, 1, 0.01)] },
+    vwap:   { label: "VWAP", grp: "band", overlay: true, special: "vwap", color: "#ff9800", lines: 1, params: [] },
+    volume: { label: "Hacim", grp: "band", overlay: true, special: "volume", color: "#26a69a", lines: 0, params: [] },
+
+    // --- Alt paneller ---
+    rsi:    { label: "RSI", grp: "pane", special: "rsi", color: "#7e57c2", height: 110, lines: 1,
+              params: [P("period", "Periyot", 14)] },
+    macd:   { label: "MACD", grp: "pane", special: "macd", color: "#2962ff", height: 125, lines: 3,
+              params: [P("fast", "Hizli", 12), P("slow", "Yavas", 26), P("signal", "Sinyal", 9)] },
+    stoch:  { label: "Stokastik", grp: "pane", special: "stoch", color: "#00bcd4", height: 110, lines: 2,
+              params: [P("period", "Periyot", 14), P("smooth", "Yumusatma", 3)] },
+    atr:    { label: "ATR", grp: "pane", special: "atr", color: "#ff9800", height: 95, lines: 1,
+              params: [P("period", "Periyot", 14)] },
+    adx:    { label: "ADX / DMI", grp: "pane", special: "adx", color: "#2962ff", height: 120, lines: 3,
+              params: [P("period", "Periyot", 14)] },
+    obv:    { label: "OBV", grp: "pane", special: "obv", color: "#26a69a", height: 95, lines: 1, params: [] },
+    cci:    { label: "CCI", grp: "pane", special: "cci", color: "#ff9800", height: 100, lines: 1,
+              params: [P("period", "Periyot", 20)] },
+    mfi:    { label: "MFI", grp: "pane", special: "mfi", color: "#e91e63", height: 100, lines: 1,
+              params: [P("period", "Periyot", 14)] },
+    willr:  { label: "Williams %R", grp: "pane", special: "willr", color: "#00bcd4", height: 95, lines: 1,
+              params: [P("period", "Periyot", 14)] },
+  };
+
+  // Her gosterge icin cizgi renkleri (sirayla)
+  const IND_LINE_COLORS = {
+    boll: ["#9c6ade", "rgba(156,106,222,0.5)", "rgba(156,106,222,0.5)"],
+    ichimoku: ["#2962ff", "#e91e63", "rgba(38,166,154,0.85)", "rgba(239,83,80,0.85)"],
+    supertrend: ["#26a69a", "#ef5350"],
+    psar: ["#ff9800"],
+    adx: ["#2962ff", "#26a69a", "#ef5350"],
+    macd: ["#2962ff", "#ff9800", "#26a69a"],
+    stoch: ["#00bcd4", "#ff9800"],
+  };
+
+  const COLORS = {
+    up: "#2fc4a5",
+    down: "#ff6b70",
+    macdSignal: "#ff9800",
+    volUp: "rgba(47, 196, 165, 0.45)",
+    volDown: "rgba(255, 107, 112, 0.45)",
+  };
+
+  const STORE_KEY = "bistTerminal.v1";
+  const MAX_RECENT = 12;
+
+  const CHART_TYPES = [
+    { id: "candle", label: "Mum", icon: "▮" },
+    { id: "line", label: "Çizgi", icon: "〰" },
+    { id: "area", label: "Alan", icon: "◭" },
+    { id: "bar", label: "Çubuk", icon: "‖" },
+  ];
+
+  // Karşılaştırma çizgileri için renk paleti
+  const CMP_COLORS = ["#2962ff", "#ff9800", "#9c27b0", "#00bcd4", "#e91e63", "#4caf50"];
+
+  // Sektör adlarının Türkçe karşılıkları
+  const SECTOR_TR = {
+    "Finance": "Finans",
+    "Process Industries": "İşlenmiş Ürünler",
+    "Producer Manufacturing": "Üretim / İmalat",
+    "Consumer Non-Durables": "Tüketim (Dayanıksız)",
+    "Non-Energy Minerals": "Madenler",
+    "Utilities": "Enerji / Altyapı",
+    "Consumer Services": "Tüketici Hizmetleri",
+    "Consumer Durables": "Tüketim (Dayanıklı)",
+    "Technology Services": "Teknoloji Hizmetleri",
+    "Distribution Services": "Dağıtım",
+    "Retail Trade": "Perakende",
+    "Electronic Technology": "Elektronik",
+    "Health Technology": "Sağlık Teknolojisi",
+    "Health Services": "Sağlık Hizmetleri",
+    "Transportation": "Ulaştırma",
+    "Communications": "İletişim",
+    "Energy Minerals": "Enerji Madenleri",
+    "Commercial Services": "Ticari Hizmetler",
+    "Industrial Services": "Endüstriyel Hizmetler",
+    "Miscellaneous": "Diğer",
+  };
+
+  // ============================================================
+  // Durum
+  // ============================================================
+  const state = {
+    symbols: [],
+    symbolMap: {},
+    groups: {},
+    symbol: "",
+    code: "",
+    name: "",
+    sector: "",
+    interval: "1d",
+    range: "1y",
+    bars: [],
+    warmup: [],
+    quote: {},
+    meta: {},
+    favorites: [],
+    recent: [],
+    quotes: {},
+    indicators: { volume: true, sma50: true },
+    indParams: {},        // { sma50: { period: 50 }, ... } kullanici ayarlari
+    logScale: false,
+    adjust: false,        // temettu duzeltmesi (adjclose)
+    volumeUnavailable: false, // secili sembol/interval icin hacim verisi yok
+    theme: "dark",
+    sidebar: true,
+    loading: false,
+    searchIdx: -1,
+    searchList: [],
+    reqSeq: 0,
+    listMode: "fav", // "fav" | "recent" | "all" | "portfolio"
+    allGroup: "hisse",
+    filter: "",
+    sectorFilter: "",
+
+    // yeni özellikler
+    chartType: "candle",
+    fullscreen: false,
+
+    compare: [],          // [{ s, code, color, bars, pct }]
+    compareLoading: false,
+
+    alerts: [],           // [{ id, s, code, price, dir, active, triggered }]
+    alertsFired: [],
+
+    portfolio: [],        // [{ id, s, code, qty, cost }]
+    pfPrices: {},
+
+    drawings: [],         // [{ id, type, points:[], color }]
+    drawTool: "none",
+    drawDraft: null,
+    drawVisible: true,
+    showHandles: true,     // çizim tutamaçlarını göster
+
+    replay: { on: false, playing: false, pos: 0, speed: 1, timer: null, savedBars: null },
+  };
+
+  // ============================================================
+  // DOM
+  // ============================================================
+  const $ = (id) => document.getElementById(id);
+  const el = {};
+
+  function cacheDom() {
+    [
+      "searchInput", "searchResults", "symCode", "symName", "quotePrice", "quoteChange",
+      "btnFavCurrent", "favCurrentIcon", "btnShot",
+      "oOpen", "oHigh", "oLow", "oClose", "oVol",
+      "intervalGroup", "rangeGroup", "indicatorMenu", "btnIndicators",
+      "btnScale", "btnRefresh", "btnTheme", "btnSidebar", "btnPanelClose", "btnAdjust",
+      "btnChartType", "chartTypeIcon", "chartTypeLabel", "typeMenu",
+      "btnCompare", "compareMenu", "compareChips",
+      "btnExport", "exportMenu", "backupFile",
+      "btnAlerts", "alertsMenu", "alertDot",
+      "btnFullscreen",
+      "drawBar", "drawHint", "btnDrawUndo", "btnDrawClear", "btnDrawToggle",
+      "sidebar", "sideFilter", "btnFilterClear", "sectorRow", "sectorSelect",
+      "btnWlSelect", "wlSelectStar", "wlSelectName", "wlDropdown",
+      "btnAddSymbol", "btnWlMenu", "wlMenuDropdown",
+      "watchRows", "wlCount", "btnFootAdd", "sideFooterBar",
+      "chartWrap", "chart", "legend", "notice", "loader", "errorBox",
+      "dataBadge", "liveBadge",
+      "btnPortfolio", "ratingBox", "rtLabel", "rtMark", "rtMa", "rtOsc", "rtAll", "todayBox", "tdLow", "tdHigh", "tdMark",
+      "tvRatingBox", "tvTechLabel", "tvTechMark", "tvTechMa", "tvTechOsc",
+      "tvAnalystLabel", "tvAnalystCount", "tvTargetAvg", "tvTargetRange", "tvUpside",
+      "tdOpen", "tdMax", "tdMin", "tdPrev", "tdVwap", "tdVol",
+      "btnHeatmap", "heatmapOverlay", "heatmapBody", "heatmapFoot", "btnHeatmapClose", "btnHeatmapBack",
+      "btnRisk", "riskOverlay", "riskTitle", "riskCapital", "riskPct", "riskEntry", "riskStop", "riskTarget", "riskComm", "riskResult", "btnRiskClose", "btnRiskBack",
+      "btnDetail", "detailOverlay", "detailTitle", "detailBody", "detailFoot", "detailNewest", "btnDetailClose", "btnDetailBack",
+      "btnScanner", "scannerOverlay", "scannerBody", "scannerFoot", "scannerTabs", "scannerHideRisen",
+      "btnScannerRefresh", "btnScannerClose", "btnScannerBack",
+      "btnReplay", "replayBar", "drawLayer",
+      "btnGrid", "gridOverlay", "gridBody", "gridLayout", "btnGridClose", "btnGridBack",
+    ].forEach((id) => (el[id] = $(id)));
+  }
+
+  // Bars API adresi (adjust parametresi dahil)
+  function barsUrl(symbol, interval, range) {
+    return API + "/api/bars?symbol=" + encodeURIComponent(symbol) +
+      "&interval=" + encodeURIComponent(interval) +
+      "&range=" + encodeURIComponent(range) +
+      (state.adjust ? "&adjust=1" : "");
+  }
+
+  // ============================================================
+  // Yardımcılar
+  // ============================================================
+  const NF = new Intl.NumberFormat("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const NF0 = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 0 });
+
+  function fmtPrice(v) {
+    if (v === null || v === undefined || !isFinite(v)) return "—";
+    if (v === 0) return "0.00";
+    const a = Math.abs(v);
+    if (a >= 10000) return NF0.format(v);
+    if (a >= 1000) return NF.format(v);
+    if (a >= 1) return v.toFixed(2);
+    if (a >= 0.01) return v.toFixed(3);
+    return v.toFixed(5);
+  }
+
+  function fmtCompact(v) {
+    if (v === null || v === undefined || !isFinite(v)) return "—";
+    const a = Math.abs(v);
+    if (a >= 1e9) return (v / 1e9).toFixed(2) + " Mr";
+    if (a >= 1e6) return (v / 1e6).toFixed(2) + " Mn";
+    if (a >= 1e3) return (v / 1e3).toFixed(1) + " B";
+    return NF0.format(v);
+  }
+
+  function fmtPct(v) {
+    if (v === null || v === undefined || !isFinite(v)) return "—";
+    return (v > 0 ? "+" : "") + v.toFixed(2) + "%";
+  }
+
+  function fmtSigned(v) {
+    if (v === null || v === undefined || !isFinite(v)) return "—";
+    return (v > 0 ? "+" : "") + fmtPrice(v);
+  }
+
+  function dirClass(v) {
+    if (!isFinite(v) || v === 0) return "flat";
+    return v > 0 ? "up" : "down";
+  }
+
+  function debounce(fn, ms) {
+    let t = null;
+    return function () {
+      // `this` ve argumanlari koru (arrow function KULLANMA)
+      const self = this;
+      const args = arguments;
+      clearTimeout(t);
+      t = setTimeout(() => fn.apply(self, args), ms);
+    };
+  }
+
+  function store(key, val) {
+    try {
+      const raw = localStorage.getItem(STORE_KEY);
+      let d = {};
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        // Bozuk veri: dizi, sayi, null gibi durumlarda temiz baslangic
+        d = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+      }
+      if (val === undefined) return d[key];
+      d[key] = val;
+      localStorage.setItem(STORE_KEY, JSON.stringify(d));
+      syncTouch(key);
+      return val;
+    } catch (e) {
+      // Bozuksa temizle, uygulama calismaya devam etsin
+      try { localStorage.removeItem(STORE_KEY); } catch (e2) { /* yoksay */ }
+      return null;
+    }
+  }
+
+  function esc(s) {
+    return String(s === null || s === undefined ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  // localStorage'dan gelen deger dizi degilse (eski surum kalintisi,
+  // bozulmus veri) uygulamanin cokmesini engeller.
+  function asArray(v) {
+    return Array.isArray(v) ? v : [];
+  }
+
+  // Sadece gecerli elemanlari birak
+  function cleanStrArray(v) {
+    return asArray(v).filter(function (x) {
+      return typeof x === "string" && x.length > 0 && x.length < 40;
+    });
+  }
+
+  // ============================================================
+  // Gösterge matematiği
+  // ============================================================
+  function sma(values, period) {
+    const out = new Array(values.length).fill(null);
+    let sum = 0;
+    for (let i = 0; i < values.length; i++) {
+      sum += values[i];
+      if (i >= period) sum -= values[i - period];
+      if (i >= period - 1) out[i] = sum / period;
+    }
+    return out;
+  }
+
+  function ema(values, period) {
+    const out = new Array(values.length).fill(null);
+    if (values.length < period) return out;
+    const k = 2 / (period + 1);
+    let prev = 0;
+    for (let i = 0; i < period; i++) prev += values[i];
+    prev /= period;
+    out[period - 1] = prev;
+    for (let i = period; i < values.length; i++) {
+      prev = values[i] * k + prev * (1 - k);
+      out[i] = prev;
+    }
+    return out;
+  }
+
+  function stdev(values, period, means) {
+    const out = new Array(values.length).fill(null);
+    for (let i = period - 1; i < values.length; i++) {
+      let s = 0;
+      for (let j = i - period + 1; j <= i; j++) s += Math.pow(values[j] - means[i], 2);
+      out[i] = Math.sqrt(s / period);
+    }
+    return out;
+  }
+
+  function rsi(values, period) {
+    const out = new Array(values.length).fill(null);
+    if (values.length < period + 1) return out;
+    let gain = 0;
+    let loss = 0;
+    for (let i = 1; i <= period; i++) {
+      const d = values[i] - values[i - 1];
+      if (d >= 0) gain += d;
+      else loss -= d;
+    }
+    let ag = gain / period;
+    let al = loss / period;
+    out[period] = al === 0 ? 100 : 100 - 100 / (1 + ag / al);
+    for (let i = period + 1; i < values.length; i++) {
+      const d = values[i] - values[i - 1];
+      const g = d > 0 ? d : 0;
+      const l = d < 0 ? -d : 0;
+      ag = (ag * (period - 1) + g) / period;
+      al = (al * (period - 1) + l) / period;
+      out[i] = al === 0 ? 100 : 100 - 100 / (1 + ag / al);
+    }
+    return out;
+  }
+
+  function macd(values, fast, slow, signal) {
+    const ef = ema(values, fast);
+    const es = ema(values, slow);
+    const line = values.map((_, i) => (ef[i] !== null && es[i] !== null ? ef[i] - es[i] : null));
+    const valid = line.filter((v) => v !== null);
+    const start = line.findIndex((v) => v !== null);
+    const sig = new Array(values.length).fill(null);
+    if (valid.length >= signal) {
+      const e = ema(valid, signal);
+      for (let i = 0; i < e.length; i++) sig[start + i] = e[i];
+    }
+    const hist = line.map((v, i) => (v !== null && sig[i] !== null ? v - sig[i] : null));
+    return { line, signal: sig, hist };
+  }
+
+  function stochastic(bars, period, dPeriod) {
+    const k = new Array(bars.length).fill(null);
+    for (let i = period - 1; i < bars.length; i++) {
+      let hh = -Infinity;
+      let ll = Infinity;
+      for (let j = i - period + 1; j <= i; j++) {
+        if (bars[j][2] > hh) hh = bars[j][2];
+        if (bars[j][3] < ll) ll = bars[j][3];
+      }
+      k[i] = hh === ll ? 50 : ((bars[i][4] - ll) / (hh - ll)) * 100;
+    }
+    const dRaw = sma(k.map((v) => (v === null ? 0 : v)), dPeriod);
+    const kOut = k.map((v, i) => (v === null || dRaw[i] === null ? null : v));
+    const dOut = k.map((v, i) => (v === null ? null : dRaw[i]));
+    return { k: kOut, d: dOut };
+  }
+
+  // Wilder ATR: ilk deger basit ortalama, sonrasi yumusatma
+  function atr(bars, period) {
+    const res = new Array(bars.length).fill(null);
+    if (bars.length <= period) return res;
+
+    const trueRange = (i) => {
+      const h = bars[i][2];
+      const l = bars[i][3];
+      const pc = bars[i - 1][4];
+      return Math.max(h - l, Math.abs(h - pc), Math.abs(l - pc));
+    };
+
+    let s = 0;
+    for (let i = 1; i <= period; i++) s += trueRange(i);
+    res[period] = s / period;
+
+    for (let i = period + 1; i < bars.length; i++) {
+      res[i] = (res[i - 1] * (period - 1) + trueRange(i)) / period;
+    }
+    return res;
+  }
+
+  // VWAP capasi: intraday'de gun, gunluk mumda hafta, haftalikta ay, aylikta yil.
+  // Mumlarin kendi periyodu capa olamaz; yoksa her mum kendi gunune sifirlanir ve
+  // VWAP = o mumun tipik fiyati olur (duz cizgi gorunumu).
+  const VWAP_ANCHOR = { "1d": "week", "1wk": "month", "1mo": "year" };
+
+  function vwapAnchorKey(t, interval) {
+    // BIST yerel saatiyle gun siniri (UTC degil)
+    // Gunluk ve ustu mumlarda zaman "YYYY-MM-DD" metnidir
+    const d = typeof t === "string"
+      ? new Date(+t.slice(0, 4), +t.slice(5, 7) - 1, +t.slice(8, 10))
+      // Sunucu gun ici zamana tzOffset ekler; yerel alanlar okunmadan once geri al
+      : new Date((t - ((typeof state !== "undefined" && state.meta && state.meta.tzOffset) || 0)) * 1000);
+    const p = (n) => (n < 10 ? "0" + n : "" + n);
+    const y = d.getFullYear();
+    const m = d.getMonth() + 1;
+    const anchor = VWAP_ANCHOR[interval] || "day";
+
+    if (anchor === "year") return y + "";
+    if (anchor === "month") return y + "-" + p(m);
+    if (anchor === "week") {
+      const wd = (d.getDay() + 6) % 7;              // 0 = pazartesi
+      const mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() - wd);
+      return mon.getFullYear() + "-" + p(mon.getMonth() + 1) + "-" + p(mon.getDate());
+    }
+    return y + "-" + p(m) + "-" + p(d.getDate());
+  }
+
+  function vwapSeries(bars, interval) {
+    const out = new Array(bars.length).fill(null);
+    let pv = 0;
+    let vol = 0;
+    let curKey = null;
+    for (let i = 0; i < bars.length; i++) {
+      const b = bars[i];
+      const key = vwapAnchorKey(b[0], interval);
+      if (key !== curKey) {
+        curKey = key;
+        pv = 0;
+        vol = 0;
+      }
+      const tp = (b[2] + b[3] + b[4]) / 3;
+      const v = b[5] || 0;
+      pv += tp * v;
+      vol += v;
+      out[i] = vol > 0 ? pv / vol : tp;
+    }
+    return out;
+  }
+
+  function zip(bars, values) {
+    const out = [];
+    for (let i = 0; i < bars.length; i++) {
+      const v = values[i];
+      if (v === null || v === undefined || !isFinite(v)) continue;
+      out.push({ time: bars[i][0], value: v });
+    }
+    return out;
+  }
+
+  // ============================================================
+  // Ek gosterge matematigi
+  // ============================================================
+  function highest(bars, i, period, field) {
+    let h = -Infinity;
+    for (let j = Math.max(0, i - period + 1); j <= i; j++) {
+      if (bars[j][field] > h) h = bars[j][field];
+    }
+    return h === -Infinity ? null : h;
+  }
+
+  function lowest(bars, i, period, field) {
+    let l = Infinity;
+    for (let j = Math.max(0, i - period + 1); j <= i; j++) {
+      if (bars[j][field] < l) l = bars[j][field];
+    }
+    return l === Infinity ? null : l;
+  }
+
+  // Ichimoku: Tenkan, Kijun, Senkou A/B
+  // Senkou A/B, geleneksel olarak kijun periyodu kadar ILERI kaydirilir.
+  // Kaydirma bir indeks islemi oldugu icin veri zamanindan bagimsizdir; bu yuzden
+  // noktalari dizi olarak donduruyoruz: [{ time, value }].
+  function ichimoku(bars, tenkan, kijun, senkouB) {
+    const n = bars.length;
+    const tk = new Array(n).fill(null);
+    const kj = new Array(n).fill(null);
+    const sa = new Array(n).fill(null);
+    const sb = new Array(n).fill(null);
+
+    for (let i = 0; i < n; i++) {
+      if (i >= tenkan - 1) {
+        const h = highest(bars, i, tenkan, 2);
+        const l = lowest(bars, i, tenkan, 3);
+        if (h !== null && l !== null) tk[i] = (h + l) / 2;
+      }
+      if (i >= kijun - 1) {
+        const h = highest(bars, i, kijun, 2);
+        const l = lowest(bars, i, kijun, 3);
+        if (h !== null && l !== null) kj[i] = (h + l) / 2;
+      }
+      if (i >= senkouB - 1) {
+        const h = highest(bars, i, senkouB, 2);
+        const l = lowest(bars, i, senkouB, 3);
+        if (h !== null && l !== null) sb[i] = (h + l) / 2;
+      }
+      if (tk[i] !== null && kj[i] !== null) sa[i] = (tk[i] + kj[i]) / 2;
+    }
+
+    // Senkou A/B: kijun kadar ileri kaydir. Grafik zaman ekseni gecmis mumlardan
+    // olustugu icin son mumun otesine tasan noktalar atilir (ayni zaman iki kez
+    // yazilamaz; LWC tekrarli/azalan zaman kabul etmez).
+    const shift = Math.max(0, Math.round(kijun));
+    const shifted = (arr) => {
+      const out = [];
+      for (let i = 0; i < n; i++) {
+        if (arr[i] === null) continue;
+        const j = i + shift;
+        if (j >= n) break;                      // ileri tasan kisim gosterilemez
+        out.push({ time: bars[j][0], value: arr[i] });
+      }
+      return out;
+    };
+
+    // Tenkan/Kijun ham dizi olarak donuyor (zip() ile eslestirilecek)
+    return { tenkan: tk, kijun: kj, senkouA: shifted(sa), senkouB: shifted(sb) };
+  }
+
+  // Parabolic SAR
+  function psar(bars, step, maxStep) {
+    const n = bars.length;
+    const out = new Array(n).fill(null);
+    if (n < 3) return out;
+
+    let isUp = bars[1][4] > bars[0][4];
+    let af = step;
+    let ep = isUp ? bars[1][2] : bars[1][3];
+    let sar = isUp ? bars[0][3] : bars[0][2];
+    out[0] = sar;
+    out[1] = sar;
+
+    for (let i = 2; i < n; i++) {
+      sar = sar + af * (ep - sar);
+      const h = bars[i][2];
+      const l = bars[i][3];
+      const ph = bars[i - 1][2];
+      const pl = bars[i - 1][3];
+
+      if (isUp) {
+        if (l < sar) {
+          isUp = false;
+          sar = ep;
+          ep = l;
+          af = step;
+        } else {
+          if (h > ep) { ep = h; af = Math.min(af + step, maxStep); }
+          if (sar > pl) sar = pl;
+        }
+      } else {
+        if (h > sar) {
+          isUp = true;
+          sar = ep;
+          ep = h;
+          af = step;
+        } else {
+          if (l < ep) { ep = l; af = Math.min(af + step, maxStep); }
+          if (sar < ph) sar = ph;
+        }
+      }
+      out[i] = sar;
+    }
+    return out;
+  }
+
+  // Supertrend: TEK seri olarak dondurur. Eskiden up/down diye iki seri vardi;
+  // her biri digerinin bos oldugu noktalarda null oldugu icin cizgi surekli
+  // kopuyordu (trend degisiminde gorunur bosluklar). Simdi deger her barda
+  // dolu, yon rengi ise nokta bazinda veriliyor.
+  function supertrend(bars, period, mult) {
+    const n = bars.length;
+    const atrArr = atr(bars, period);
+    const line = new Array(n).fill(null);
+    const dirArr = new Array(n).fill(1);
+
+    let prevUpper = null;
+    let prevLower = null;
+    let lastDir = 1;
+
+    for (let i = 0; i < n; i++) {
+      const a = atrArr[i];
+      if (a === null || !isFinite(a)) continue;
+      const mid = (bars[i][2] + bars[i][3]) / 2;
+      let upper = mid + mult * a;
+      let lower = mid - mult * a;
+
+      if (prevUpper !== null && bars[i - 1][4] <= prevUpper) upper = Math.min(upper, prevUpper);
+      if (prevLower !== null && bars[i - 1][4] >= prevLower) lower = Math.max(lower, prevLower);
+
+      prevUpper = upper;
+      prevLower = lower;
+
+      const close = bars[i][4];
+      let dir = lastDir;
+      if (lastDir === 1 && close < lower) dir = -1;
+      else if (lastDir === -1 && close > upper) dir = 1;
+
+      lastDir = dir;
+      dirArr[i] = dir;
+      // Tek seri: yon neyse o taraftaki bant degeri yazilir
+      line[i] = dir === 1 ? lower : upper;
+    }
+    return { line, dir: dirArr };
+  }
+
+  // ADX / +DI / -DI
+  function adxCalc(bars, period) {
+    const n = bars.length;
+    const plusDI = new Array(n).fill(null);
+    const minusDI = new Array(n).fill(null);
+    const adxArr = new Array(n).fill(null);
+
+    const trs = new Array(n).fill(0);
+    const pdm = new Array(n).fill(0);
+    const ndm = new Array(n).fill(0);
+
+    for (let i = 1; i < n; i++) {
+      const h = bars[i][2], l = bars[i][3];
+      const ph = bars[i - 1][2], pl = bars[i - 1][3], pc = bars[i - 1][4];
+      trs[i] = Math.max(h - l, Math.abs(h - pc), Math.abs(l - pc));
+      const upMove = h - ph;
+      const downMove = pl - l;
+      pdm[i] = upMove > downMove && upMove > 0 ? upMove : 0;
+      ndm[i] = downMove > upMove && downMove > 0 ? downMove : 0;
+    }
+
+    let trSum = 0, pSum = 0, nSum = 0;
+    for (let i = 1; i <= period && i < n; i++) {
+      trSum += trs[i]; pSum += pdm[i]; nSum += ndm[i];
+    }
+    if (n <= period) return { adx: adxArr, plusDI, minusDI };
+
+    let dxSum = 0;
+    let dxCount = 0;
+
+    for (let i = period; i < n; i++) {
+      if (i > period) {
+        trSum = trSum - trSum / period + trs[i];
+        pSum = pSum - pSum / period + pdm[i];
+        nSum = nSum - nSum / period + ndm[i];
+      }
+      const pdi = trSum > 0 ? (pSum / trSum) * 100 : 0;
+      const ndi = trSum > 0 ? (nSum / trSum) * 100 : 0;
+      plusDI[i] = pdi;
+      minusDI[i] = ndi;
+      const sum = pdi + ndi;
+      const dx = sum > 0 ? (Math.abs(pdi - ndi) / sum) * 100 : 0;
+      dxSum += dx;
+      dxCount++;
+      if (dxCount === period) {
+        adxArr[i] = dxSum / period;
+      } else if (dxCount > period && adxArr[i - 1] !== null) {
+        adxArr[i] = (adxArr[i - 1] * (period - 1) + dx) / period;
+      }
+    }
+    return { adx: adxArr, plusDI, minusDI };
+  }
+
+  // On Balance Volume
+  function obvCalc(bars) {
+    const out = new Array(bars.length).fill(null);
+    let v = 0;
+    out[0] = 0;
+    for (let i = 1; i < bars.length; i++) {
+      const c = bars[i][4], pc = bars[i - 1][4];
+      const vol = bars[i][5] || 0;
+      if (c > pc) v += vol;
+      else if (c < pc) v -= vol;
+      out[i] = v;
+    }
+    return out;
+  }
+
+  // Commodity Channel Index
+  function cciCalc(bars, period) {
+    const n = bars.length;
+    const out = new Array(n).fill(null);
+    const tp = bars.map((b) => (b[2] + b[3] + b[4]) / 3);
+    for (let i = period - 1; i < n; i++) {
+      let sum = 0;
+      for (let j = i - period + 1; j <= i; j++) sum += tp[j];
+      const ma = sum / period;
+      let dev = 0;
+      for (let j = i - period + 1; j <= i; j++) dev += Math.abs(tp[j] - ma);
+      const md = dev / period;
+      out[i] = md === 0 ? 0 : (tp[i] - ma) / (0.015 * md);
+    }
+    return out;
+  }
+
+  // Teknik derecelendirme: 5 ortalama + 5 osilatör oy verir (al +1, nötr 0, sat -1).
+  // Skor = (al - sat) / oy sayısı. Yeterli mum yoksa o gösterge oy vermez.
+  function ratingLabel(score) {
+    if (score >= 0.5) return "Güçlü Al";
+    if (score > 0.1) return "Al";
+    if (score >= -0.1) return "Nötr";
+    if (score > -0.5) return "Sat";
+    return "Güçlü Sat";
+  }
+
+  function technicalRating(bars) {
+    if (!bars || bars.length < 20) return null;
+    const n = bars.length;
+    const closes = bars.map((b) => b[4]);
+    const last = closes[n - 1];
+    const items = [];
+    const add = (group, name, vote) => items.push({ group, name, vote });
+    const side = (a, b) => (a > b ? "buy" : a < b ? "sell" : "neutral");
+
+    [10, 20, 50, 100, 200].forEach((p) => {
+      const v = ema(closes, p)[n - 1];
+      if (v !== null) add("ma", "EMA" + p, side(last, v));
+    });
+
+    const r = rsi(closes, 14)[n - 1];
+    if (r !== null) add("osc", "RSI", r < 30 ? "buy" : r > 70 ? "sell" : "neutral");
+
+    const m = macd(closes, 12, 26, 9);
+    if (m.line[n - 1] !== null && m.signal[n - 1] !== null) add("osc", "MACD", side(m.line[n - 1], m.signal[n - 1]));
+
+    const st = stochastic(bars, 14, 3).k[n - 1];
+    if (st !== null) add("osc", "Stokastik", st < 20 ? "buy" : st > 80 ? "sell" : "neutral");
+
+    const c = cciCalc(bars, 20)[n - 1];
+    if (c !== null) add("osc", "CCI", c < -100 ? "buy" : c > 100 ? "sell" : "neutral");
+
+    if (n > 10) add("osc", "Momentum", side(last, closes[n - 11]));
+
+    const count = (list, v) => list.filter((x) => x.vote === v).length;
+    const ma = items.filter((x) => x.group === "ma");
+    const osc = items.filter((x) => x.group === "osc");
+    const buy = count(items, "buy");
+    const sell = count(items, "sell");
+    const score = items.length ? (buy - sell) / items.length : 0;
+    return {
+      score, label: ratingLabel(score), votes: items.length,
+      buy, sell, neutral: items.length - buy - sell,
+      ma: { buy: count(ma, "buy"), neutral: count(ma, "neutral"), sell: count(ma, "sell") },
+      osc: { buy: count(osc, "buy"), neutral: count(osc, "neutral"), sell: count(osc, "sell") },
+      items,
+    };
+  }
+
+  // ============================================================
+  // Scanner: günlük mumlardan erken yükseliş sinyalleri
+  // ============================================================
+  // Yaş = sinyalin kaç mum önce başladığı (0 = son mum). Mumlar: [t, o, h, l, c, v].
+  // Gruplar: yeni (EMA20 yukarı kesti + MACD/RSI onayı), hacim (hacimli sakin başlangıç),
+  // sikisma (Bollinger bandı çok dar), dip (RSI dipten dönüş). Eşikler başlangıç değeridir.
+  function scanSignals(bars) {
+    if (!bars || bars.length < 60) return null;
+    const n = bars.length;
+    const last = n - 1;
+    const closes = bars.map((b) => b[4]);
+    const close = closes[last];
+    const e20 = ema(closes, 20);
+    const rs = rsi(closes, 14);
+    const mc = macd(closes, 12, 26, 9);
+    const has = (...a) => a.every((x) => x !== null && x !== undefined);
+
+    const changePct = closes[last - 1] ? (close / closes[last - 1] - 1) * 100 : 0;
+    const ret5 = closes[last - 5] ? (close / closes[last - 5] - 1) * 100 : 0;
+
+    let volSum = 0;
+    let volN = 0;
+    for (let i = last - 20; i < last; i++) {
+      if (typeof bars[i][5] === "number") { volSum += bars[i][5]; volN++; }
+    }
+    const volAvg = volN ? volSum / volN : 0;
+    const lastVol = bars[last][5];
+    const volX = volAvg > 0 && typeof lastVol === "number" ? lastVol / volAvg : null;
+
+    let hi = -Infinity;
+    for (let i = Math.max(0, n - 252); i < n; i++) if (bars[i][2] > hi) hi = bars[i][2];
+    const fromHigh = hi > 0 ? (close / hi - 1) * 100 : null;
+
+    const above20 = has(e20[last]) && close > e20[last];
+
+    // 1) Yeni başlayan yükseliş
+    const emaX = (i) => has(e20[i], e20[i - 1]) && closes[i] > e20[i] && closes[i - 1] <= e20[i - 1];
+    const macdX = (i) => has(mc.line[i], mc.signal[i], mc.line[i - 1], mc.signal[i - 1]) &&
+      mc.line[i] > mc.signal[i] && mc.line[i - 1] <= mc.signal[i - 1];
+    const rsiX = (i) => has(rs[i], rs[i - 1]) && rs[i] > 50 && rs[i - 1] <= 50;
+    let k = -1;
+    let j = -1;
+    for (let a = 0; a < 3; a++) {
+      if (k < 0 && emaX(last - a)) k = a;
+      if (j < 0 && (macdX(last - a) || rsiX(last - a))) j = a;
+    }
+    const yeni = k >= 0 && j >= 0 && above20 ? { age: Math.min(k, j) } : null;
+
+    // 2) Hacimli başlangıç
+    const eps = 1e-9;
+    const hacim = volX !== null && volX > 2 && changePct >= 0 && changePct <= 3 + eps && above20
+      ? { age: 0 } : null;
+
+    // 3) Sıkışma: bant genişliği son 100 günün en dar %10'unda, kapanış orta bandın üstünde
+    const m20 = sma(closes, 20);
+    const sd = stdev(closes, 20, m20);
+    const width = closes.map((_, i) => (m20[i] ? (4 * sd[i]) / m20[i] : null));
+    const squeezeAt = (i) => {
+      if (i < 118 || !has(m20[i]) || !(closes[i] > m20[i])) return false;
+      let smaller = 0;
+      for (let q = i - 99; q <= i; q++) {
+        if (width[q] === null) return false;
+        if (width[q] < width[i]) smaller++;
+      }
+      return smaller < 10;
+    };
+    let sikisma = null;
+    if (squeezeAt(last)) {
+      let age = 0;
+      while (age < 60 && squeezeAt(last - age - 1)) age++;
+      sikisma = { age };
+    }
+
+    // 4) Dip dönüşü: RSI son 10 mumda 35 altına indi, dipten son 1-3 mumda döndü, zirveden >= %15 aşağıda
+    let m = -1;
+    let mv = Infinity;
+    for (let i = Math.max(0, last - 9); i <= last; i++) {
+      if (rs[i] !== null && rs[i] <= mv) { mv = rs[i]; m = i; }
+    }
+    let dip = null;
+    if (m >= 0 && mv < 35 && last - m >= 1 && last - m <= 3 && rs[last] > rs[m] && rs[last] > rs[last - 1] &&
+        hi > 0 && close <= hi * 0.85) {
+      dip = { age: last - m };
+    }
+
+    return {
+      close,
+      changePct,
+      ret5,
+      rsi: rs[last],
+      volX,
+      fromHigh,
+      groups: { yeni, hacim, sikisma, dip },
+    };
+  }
+
+  // Sekmeye göre satırları süz ve sırala: önce en taze sinyal, sonra grup sayısı, sonra kod.
+  function scanVisible(rows, tab, hideRisen) {
+    const keys = ["yeni", "hacim", "sikisma", "dip"];
+    const out = [];
+    rows.forEach((r) => {
+      const sig = r.sig;
+      if (!sig) return;
+      if (hideRisen && sig.ret5 > 5 + 1e-9) return;
+      const ages = (tab === "hepsi" ? keys : [tab])
+        .map((key) => sig.groups[key])
+        .filter(Boolean)
+        .map((x) => x.age);
+      if (!ages.length) return;
+      out.push({ row: r, age: Math.min(...ages), count: keys.filter((key) => sig.groups[key]).length });
+    });
+    out.sort((a, b) => a.age - b.age || b.count - a.count || (a.row.code < b.row.code ? -1 : 1));
+    return out.map((x) => x.row);
+  }
+
+  // Money Flow Index
+  function mfiCalc(bars, period) {
+    const n = bars.length;
+    const out = new Array(n).fill(null);
+    const tp = bars.map((b) => (b[2] + b[3] + b[4]) / 3);
+    const mf = bars.map((b, i) => tp[i] * (b[5] || 0));
+
+    for (let i = period; i < n; i++) {
+      let pos = 0, neg = 0;
+      for (let j = i - period + 1; j <= i; j++) {
+        if (tp[j] > tp[j - 1]) pos += mf[j];
+        else if (tp[j] < tp[j - 1]) neg += mf[j];
+      }
+      out[i] = neg === 0 ? 100 : 100 - 100 / (1 + pos / neg);
+    }
+    return out;
+  }
+
+  // Williams %R
+  function willrCalc(bars, period) {
+    const n = bars.length;
+    const out = new Array(n).fill(null);
+    for (let i = period - 1; i < n; i++) {
+      const hh = highest(bars, i, period, 2);
+      const ll = lowest(bars, i, period, 3);
+      if (hh === null || ll === null || hh === ll) { out[i] = -50; continue; }
+      out[i] = ((hh - bars[i][4]) / (hh - ll)) * -100;
+    }
+    return out;
+  }
+
+  // ============================================================
+  // Grafik
+  // ============================================================
+  let chart = null;
+  let sMain = null;
+  let sVolume = null;
+  let cmpSeries = [];
+  let drawSeries = [];
+  let overlayLines = [];
+  let overlayPanes = [];
+  let ro = null;
+  let lastSize = { w: 0, h: 0 };
+
+  function isDark() {
+    return state.theme === "dark";
+  }
+
+  // Hacim verisi var mi? Endekslerin intraday mumlarinda ve doviz ciftlerinde
+  // hacim alani tamamen 0 gelir. Bu durumda histogram sifir yukseklikte bir
+  // seri cizip ekranda YATAY DUZ BIR CIZGI gibi gorunuyordu; seriyi kapatip
+  // efsanede "veri yok" yazmak dogru davranis.
+  function hasVolume(bars) {
+    if (!bars || !bars.length) return false;
+    for (let i = 0; i < bars.length; i++) {
+      if ((bars[i][5] || 0) > 0) return true;
+    }
+    return false;
+  }
+
+  function chartOptions() {
+    const dark = isDark();
+    return {
+      layout: {
+        background: { type: "solid", color: dark ? "#0c1016" : "#ffffff" },
+        textColor: dark ? "#8f99aa" : "#131722",
+        fontSize: 11,
+        fontFamily:
+          '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+      },
+      grid: {
+        vertLines: { color: dark ? "#161c25" : "#eef0f4" },
+        horzLines: { color: dark ? "#161c25" : "#eef0f4" },
+      },
+      crosshair: {
+        mode: LWC.CrosshairMode.Normal,
+        vertLine: {
+          color: dark ? "#758696" : "#9598a1", width: 1,
+          style: LWC.LineStyle.Dashed,
+          labelBackgroundColor: dark ? "#363a45" : "#131722",
+        },
+        horzLine: {
+          color: dark ? "#758696" : "#9598a1", width: 1,
+          style: LWC.LineStyle.Dashed,
+          labelBackgroundColor: dark ? "#363a45" : "#131722",
+        },
+      },
+      rightPriceScale: {
+        borderColor: dark ? "#202732" : "#e0e3eb",
+        scaleMargins: { top: 0.08, bottom: 0.08 },
+        mode: state.logScale ? LWC.PriceScaleMode.Logarithmic : LWC.PriceScaleMode.Normal,
+      },
+      timeScale: {
+        borderColor: dark ? "#202732" : "#e0e3eb",
+        timeVisible: true, secondsVisible: false,
+        rightOffset: 5, barSpacing: 8, minBarSpacing: 0.5,
+      },
+      localization: {
+        locale: "tr-TR",
+        priceFormatter: (p) => fmtPrice(p),
+        timeFormatter: (t) => {
+          if (typeof t === "number") {
+            return new Date(t * 1000).toLocaleString("tr-TR", {
+              day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "UTC",
+            });
+          }
+          return t;
+        },
+      },
+      handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
+      handleScale: { axisPressedMouseMove: true, mouseWheel: true, pinch: true },
+      width: Math.max(1, el.chartWrap.clientWidth),
+      height: Math.max(1, el.chartWrap.clientHeight),
+    };
+  }
+
+  // Tema/olcek degisiminde kullanilir: zaman ekseni olcegi (barSpacing, rightOffset) ve boyut
+  // yeniden uygulanmaz, aksi halde kullanicinin yakinlastirmasi sifirlanir.
+  function chartUpdateOptions() {
+    const o = chartOptions();
+    delete o.width;
+    delete o.height;
+    o.timeScale = { borderColor: o.timeScale.borderColor };
+    return o;
+  }
+
+  function buildChart() {
+    overlayLines = [];
+    overlayPanes = [];
+    cmpSeries = [];
+
+    chart = LWC.createChart(el.chart, chartOptions());
+
+    buildMainSeries();
+
+    sVolume = chart.addSeries(LWC.HistogramSeries, {
+      // Ozel bicimleyici: 0 -> "0", buyuk hacimler kisa (10.10 Mn); fiyat bicimine dusmez
+      priceFormat: { type: "custom", formatter: fmtCompact, minMove: 1 },
+      priceScaleId: "vol",
+      // Sag tarafta son hacim degeri etiket olarak yazilsin
+      lastValueVisible: true,
+      priceLineVisible: false,
+      crosshairMarkerVisible: false,
+    });
+    // Hacim ekseni gorunur: cubuklarin degeri sagda okunabilsin.
+    chart.priceScale("vol").applyOptions({
+      scaleMargins: { top: 0.82, bottom: 0 },
+      visible: true,
+      borderVisible: false,
+      entireTextOnly: true,
+      minimumWidth: 0,
+    });
+
+    chart.subscribeCrosshairMove(onCrosshair);
+    chart.subscribeClick(onChartClick);
+
+    if (ro) ro.disconnect();
+    if (window.ResizeObserver) {
+      ro = new ResizeObserver(() => sizeChart());
+      ro.observe(el.chartWrap);
+    }
+    window.addEventListener("resize", sizeChart);
+    sizeChart();
+
+    requestAnimationFrame(sizeChart);
+    setTimeout(sizeChart, 60);
+    setTimeout(sizeChart, 220);
+    setTimeout(sizeChart, 600);
+  }
+
+  // Ana fiyat serisini secilen tipe gore olustur (mum / cizgi / alan / cubuk)
+  function buildMainSeries() {
+    if (sMain) {
+      try { chart.removeSeries(sMain); } catch (e) { /* yoksay */ }
+      sMain = null;
+    }
+
+    const base = {
+      priceLineVisible: true,
+      priceLineWidth: 1,
+      priceLineStyle: LWC.LineStyle.Dotted,
+      lastValueVisible: true,
+    };
+
+    switch (state.chartType) {
+      case "line":
+        sMain = chart.addSeries(LWC.LineSeries, {
+          ...base, color: "#2962ff", lineWidth: 2,
+          crosshairMarkerVisible: true, crosshairMarkerRadius: 3,
+        });
+        break;
+      case "area":
+        sMain = chart.addSeries(LWC.AreaSeries, {
+          ...base, lineColor: "#2962ff", lineWidth: 2,
+          topColor: "rgba(41, 98, 255, 0.30)",
+          bottomColor: "rgba(41, 98, 255, 0.02)",
+          crosshairMarkerVisible: true,
+        });
+        break;
+      case "bar":
+        sMain = chart.addSeries(LWC.BarSeries, {
+          ...base,
+          upColor: COLORS.up, downColor: COLORS.down,
+          thinBars: false,
+        });
+        break;
+      default:
+        sMain = chart.addSeries(LWC.CandlestickSeries, {
+          ...base,
+          upColor: COLORS.up, downColor: COLORS.down,
+          borderUpColor: COLORS.up, borderDownColor: COLORS.down,
+          wickUpColor: COLORS.up, wickDownColor: COLORS.down,
+        });
+    }
+  }
+
+  function setChartType(id) {
+    if (state.chartType === id) return;
+    state.chartType = id;
+    store("chartType", id);
+
+    clearIndicators();
+    buildMainSeries();
+    setupIndicators();
+    applyData();
+    renderTypeMenu();
+  }
+
+  function sizeChart() {
+    if (!chart) return;
+    const w = Math.round(el.chartWrap.clientWidth);
+    const h = Math.round(el.chartWrap.clientHeight);
+    if (w <= 0 || h <= 0) return;
+    if (w === lastSize.w && h === lastSize.h) return;
+    lastSize = { w: w, h: h };
+    try { chart.resize(w, h); } catch (e) { /* yoksay */ }
+  }
+
+  // ============================================================
+  // Göstergeleri kur / ver
+  // ============================================================
+  function clearIndicators() {
+    overlayLines.forEach((ln) => {
+      try { chart.removeSeries(ln.series); } catch (e) { /* yoksay */ }
+    });
+    try {
+      const panes = chart.panes();
+      for (let i = panes.length - 1; i >= 1; i--) {
+        try { chart.removePane(i); } catch (e) { /* yoksay */ }
+      }
+    } catch (e) { /* yoksay */ }
+    overlayLines = [];
+    overlayPanes = [];
+  }
+
+  function lineOpts(color, width) {
+    return {
+      color: color, lineWidth: width || 1,
+      priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
+    };
+  }
+
+  // Gosterge parametrelerini al (kaydedilmis veya varsayilan)
+  function indParams(id) {
+    const def = IND_DEFS[id];
+    const p = {};
+    if (!def || !def.params) return p;
+    const saved = (state.indParams && state.indParams[id]) || {};
+    def.params.forEach((prm) => {
+      const v = saved[prm.key];
+      p[prm.key] = typeof v === "number" && isFinite(v) ? v : prm.def;
+    });
+    return p;
+  }
+
+  // Gostergenin gorunen etiketi: "SMA 21" gibi
+  function indLabel(id) {
+    const def = IND_DEFS[id];
+    if (!def) return id;
+    const p = indParams(id);
+    const vals = Object.keys(p).map((k) => p[k]);
+    if (!vals.length) return def.label;
+    // SMA/EMA icin periyot, digerlerinde parantez icinde
+    if (def.fn === "sma" || def.fn === "ema") return def.label + " " + vals[0];
+    return def.label + " (" + vals.join(", ") + ")";
+  }
+
+  // Gostergenin cizgi sayisi
+  function indLineCount(id) {
+    const def = IND_DEFS[id];
+    if (!def) return 1;
+    return def.lines === undefined ? 1 : def.lines;
+  }
+
+  function setupIndicators() {
+    if (!chart) return;
+    clearIndicators();
+    const ind = state.indicators;
+
+    // --- Ana grafik üzerindekiler ---
+    Object.keys(ind).forEach((id) => {
+      const def = IND_DEFS[id];
+      if (!ind[id] || !def || def.grp === "pane" || id === "volume") return;
+
+      const nLines = indLineCount(id);
+      const colors = IND_LINE_COLORS[id] || [];
+
+      if (nLines <= 1) {
+        overlayLines.push({
+          series: chart.addSeries(LWC.LineSeries, lineOpts(def.color, 2)),
+          id: id, def: def, lineIdx: 0,
+        });
+        return;
+      }
+
+      for (let i = 0; i < nLines; i++) {
+        const col = colors[i] || def.color;
+        const w = (id === "supertrend" || id === "psar") ? 2 : 1;
+        overlayLines.push({
+          series: chart.addSeries(LWC.LineSeries, lineOpts(col, w)),
+          id: id, def: def, lineIdx: i,
+        });
+      }
+    });
+
+    // --- Alt paneller ---
+    Object.keys(ind).forEach((id) => {
+      const def = IND_DEFS[id];
+      if (!ind[id] || !def || def.grp !== "pane") return;
+
+      const pane = chart.addPane();
+      const idx = pane.paneIndex();
+      try { pane.setHeight(def.height || 110); } catch (e) { /* yoksay */ }
+
+      const nLines = indLineCount(id);
+      const colors = IND_LINE_COLORS[id] || [];
+      const series = [];
+
+      for (let i = 0; i < nLines; i++) {
+        if (id === "macd" && i === 2) {
+          series.push(chart.addSeries(LWC.HistogramSeries, {
+            priceLineVisible: false, lastValueVisible: false,
+          }, idx));
+        } else {
+          const col = colors[i] || def.color;
+          const w = i === 0 ? 2 : 1;
+          series.push(chart.addSeries(LWC.LineSeries, {
+            ...lineOpts(col, w),
+            lastValueVisible: i === 0,
+          }, idx));
+        }
+      }
+      overlayPanes.push({ index: idx, id: id, def: def, series: series });
+    });
+  }
+
+  // Bir gostergenin seri verilerini hesapla -> dizi listesi dondurur
+  function computeIndicator(id, bars, closes) {
+    const p = indParams(id);
+    const def = IND_DEFS[id];
+
+    // Hareketli ortalamalar
+    if (def.fn === "sma") return [zip(bars, sma(closes, p.period))];
+    if (def.fn === "ema") return [zip(bars, ema(closes, p.period))];
+
+    switch (id) {
+      case "vwap":
+        return [zip(bars, vwapSeries(bars, state.interval))];
+
+      case "boll": {
+        const m = sma(closes, p.period);
+        const sd = stdev(closes, p.period, m);
+        return [
+          zip(bars, m),
+          zip(bars, m.map((v, i) => (v !== null ? v + p.mult * sd[i] : null))),
+          zip(bars, m.map((v, i) => (v !== null ? v - p.mult * sd[i] : null))),
+        ];
+      }
+
+      case "ichimoku": {
+        const ic = ichimoku(bars, p.tenkan, p.kijun, p.senkou);
+        // Senkou A/B ileri kaydirilmis noktalar dondurur; Tenkan/Kijun ham dizi
+        return [
+          zip(bars, ic.tenkan), zip(bars, ic.kijun),
+          ic.senkouA, ic.senkouB,
+        ];
+      }
+
+      case "supertrend": {
+        const st = supertrend(bars, p.period, p.mult);
+        // Tek seri: deger her barda dolu, yon ayri donduruluyor
+        return [zip(bars, st.line), st.dir];
+      }
+
+      case "psar":
+        return [zip(bars, psar(bars, p.step, p.max))];
+
+      case "rsi":
+        return [zip(bars, rsi(closes, p.period))];
+
+      case "atr":
+        return [zip(bars, atr(bars, p.period))];
+
+      case "stoch": {
+        const st = stochastic(bars, p.period, p.smooth);
+        return [zip(bars, st.k), zip(bars, st.d)];
+      }
+
+      case "macd": {
+        const m = macd(closes, p.fast, p.slow, p.signal);
+        return [
+          zip(bars, m.line),
+          zip(bars, m.signal),
+          bars.map((b, i) => ({
+            time: b[0],
+            value: m.hist[i] === null ? 0 : m.hist[i],
+            color: m.hist[i] >= 0 ? COLORS.volUp : COLORS.volDown,
+          })),
+        ];
+      }
+
+      case "adx": {
+        const a = adxCalc(bars, p.period);
+        return [zip(bars, a.adx), zip(bars, a.plusDI), zip(bars, a.minusDI)];
+      }
+
+      case "obv":
+        return [zip(bars, obvCalc(bars))];
+
+      case "cci":
+        return [zip(bars, cciCalc(bars, p.period))];
+
+      case "mfi":
+        return [zip(bars, mfiCalc(bars, p.period))];
+
+      case "willr":
+        return [zip(bars, willrCalc(bars, p.period))];
+    }
+    return [];
+  }
+
+  // Göstergeler görünen mumlardan önceki mumlarla da hesaplanır (state.warmup);
+  // ekrana yalnız görünen aralık verilir.
+  function visibleIndicator(id, bars) {
+    const warm = state.warmup || [];
+    const all = warm.length ? warm.concat(bars) : bars;
+    const sets = computeIndicator(id, all, all.map((b) => b[4]));
+    if (!warm.length || !bars.length) return sets;
+    const from = bars[0][0];
+    return sets.map((s) => (s.length && typeof s[0] === "object"
+      ? s.filter((p) => p.time >= from)
+      : s.slice(warm.length)));
+  }
+
+  function applyData(opts) {
+    const bars = state.bars;
+    if (!chart || !bars.length || !sMain) return;
+
+    // Ana seriyi tipine gore besle
+    // Mum / cubuk OHLC bekler; cizgi / alan sadece kapanis degeri ister.
+    if (state.chartType === "line" || state.chartType === "area") {
+      sMain.setData(bars.map((b) => ({ time: b[0], value: b[4] })));
+    } else {
+      sMain.setData(bars.map((b) => ({ time: b[0], open: b[1], high: b[2], low: b[3], close: b[4] })));
+    }
+
+    // Hacim: veri yoksa (endeks intraday, doviz) bos bir 1px serit cizmek yerine
+    // seriyi tamamen kapat. Aksi halde "yatay duz cizgi" gorunumu olusuyor.
+    if (state.indicators.volume && hasVolume(bars)) {
+      state.volumeUnavailable = false;
+      sVolume.setData(bars.map((b) => ({
+        time: b[0], value: b[5] || 0,
+        color: b[4] >= b[1] ? COLORS.volUp : COLORS.volDown,
+      })));
+      chart.priceScale("vol").applyOptions({
+        scaleMargins: { top: 0.82, bottom: 0 },
+        visible: true,
+        borderVisible: false,
+        entireTextOnly: true,
+      });
+    } else {
+      state.volumeUnavailable = !!(state.indicators.volume && !hasVolume(bars));
+      sVolume.setData([]);
+      chart.priceScale("vol").applyOptions({ visible: false });
+    }
+
+    // Ana grafik cizgileri: her seri kendi gostergesinin ilgili cizgisini alir
+    const overlayCache = {};
+    overlayLines.forEach((ln) => {
+      if (!overlayCache[ln.id]) overlayCache[ln.id] = visibleIndicator(ln.id, bars);
+      const data = overlayCache[ln.id][ln.lineIdx];
+      if (data) ln.series.setData(data);
+    });
+
+    // Alt paneller
+    const paneCache = {};
+    overlayPanes.forEach((p) => {
+      if (!paneCache[p.id]) paneCache[p.id] = visibleIndicator(p.id, bars);
+      const sets = paneCache[p.id];
+      p.series.forEach((s, i) => {
+        if (sets[i]) s.setData(sets[i]);
+      });
+    });
+
+    if (!(opts && opts.keepView)) fitView();
+    renderLegend();
+    renderDrawings();
+    if (state.compare.length) drawCompare();
+    sizeChart();
+    updateToday();
+    // Gosterge/tema degisimi Replay sirasinda gelecek mumlari acmasin
+    if (state.replay.on) applyReplaySlice();
+  }
+
+  function fitView() {
+    if (!chart || !state.bars.length) return;
+    const n = state.bars.length;
+    const visible = Math.min(n, 180);
+    chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - visible), to: n + 2 });
+  }
+
+  // ============================================================
+  // Efsane
+  // ============================================================
+  function renderLegend(activeBar) {
+    const parts = [];
+    // Fare bir muma geliyorsa onu, gelmiyorsa son mumu kullan
+    const bar = activeBar || state.bars[state.bars.length - 1];
+
+    parts.push(
+      '<div class="lg-row"><span class="lg-title">' + esc(state.code) + "</span>" +
+      '<span class="lg-sep">·</span><span class="lg-sub">' +
+      esc((INTERVALS.find((i) => i.id === state.interval) || {}).label) + "</span></div>"
+    );
+
+    // Ana grafik gostergeleri: her gosterge icin tek satir (ilk cizginin degeri)
+    const seen = {};
+    overlayLines.forEach((ln) => {
+      if (seen[ln.id] || ln.lineIdx > 0) return;
+      seen[ln.id] = true;
+      const v = legendValue(ln.id, bar);
+      parts.push(
+        '<div class="lg-row"><span class="lg-swatch" style="background:' + ln.def.color + '"></span>' +
+        "<span>" + esc(indLabel(ln.id)) + "</span>" +
+        (v === null ? "" : '<span class="lg-val">' + v + "</span>") + "</div>"
+      );
+    });
+
+    if (state.indicators.volume) {
+      if (state.volumeUnavailable) {
+        // Sembolde hacim verisi yok (endeks intraday / doviz)
+        parts.push(
+          '<div class="lg-row"><span class="lg-swatch" style="background:' + COLORS.up + ';opacity:.35"></span>' +
+          '<span style="opacity:.6">Hacim</span><span class="lg-sub" style="opacity:.65">— veri yok</span></div>'
+        );
+      } else {
+        // Son bar henuz olusmamis olabilir (hacmi 0). O durumda efsanede 0
+        // yazip "hacim yok" izlenimi vermek yerine son dolu bari goster.
+        let volBar = bar;
+        if (!volBar || !(volBar[5] > 0)) {
+          for (let i = state.bars.length - 1; i >= 0; i--) {
+            if ((state.bars[i][5] || 0) > 0) { volBar = state.bars[i]; break; }
+          }
+        }
+        const volRaw = volBar ? volBar[5] : null;
+        const volShort = fmtCompact(volRaw);
+        const volFull = volRaw === null || volRaw === undefined ? "" : NF0.format(volRaw);
+        parts.push(
+          '<div class="lg-row"><span class="lg-swatch" style="background:' + COLORS.up + '"></span>' +
+          '<span>Hacim</span><span class="lg-val">' + volShort + "</span>" +
+          (volFull && volFull !== volShort
+            ? '<span class="lg-sub" style="margin-left:6px;opacity:.75">(' + volFull + ")</span>"
+            : "") +
+          "</div>"
+        );
+      }
+    }
+
+    if (state.meta && state.meta.rangeInfo && state.meta.rangeInfo.trimmed) {
+      parts.push('<div class="lg-sub">' + state.bars.length + " mum</div>");
+    }
+
+    el.legend.innerHTML = parts.join("");
+  }
+
+  // Aktif mumdaki gosterge degeri (efsane icin)
+  function legendValue(id, bar) {
+    const bars = state.bars;
+    if (!bars.length || !bar) return null;
+    const idx = bars.indexOf(bar);
+    if (idx < 0) return null;
+
+    let sets;
+    try {
+      sets = visibleIndicator(id, bars);
+    } catch (e) {
+      return null;
+    }
+    if (!sets || !sets[0] || !sets[0].length) return null;
+
+    // Seri zip() ile sikistirildigi icin zaman eslesmesi gerekir
+    const target = bar[0];
+    const item = sets[0].find ? sets[0].find((p) => p.time === target) : null;
+    const v = item ? item.value : sets[0][sets[0].length - 1].value;
+    if (v === null || v === undefined || !isFinite(v)) return null;
+
+    // Pane gostergeleri tam sayi, fiyat gostergeleri fiyat formatinda
+    const def = IND_DEFS[id];
+    if (def && def.grp === "pane") return NF.format(v);
+    return fmtPrice(v);
+  }
+
+  // ============================================================
+  // Crosshair / OHLC
+  // ============================================================
+  function timeKey(t) {
+    if (typeof t === "number") return t;
+    if (typeof t === "string") return t;
+    if (t && typeof t === "object" && t.year !== undefined) {
+      const p = (n) => (n < 10 ? "0" + n : "" + n);
+      return t.year + "-" + p(t.month) + "-" + p(t.day);
+    }
+    return null;
+  }
+
+  function onCrosshair(param) {
+    if (!param || param.time === undefined || !state.bars.length) {
+      setOHLC(state.bars[state.bars.length - 1]);
+      return;
+    }
+    const key = timeKey(param.time);
+    let bar = null;
+    for (let i = state.bars.length - 1; i >= 0; i--) {
+      if (state.bars[i][0] === key) { bar = state.bars[i]; break; }
+    }
+    setOHLC(bar || state.bars[state.bars.length - 1]);
+  }
+
+  function setOHLC(bar) {
+    if (!bar) return;
+    el.oOpen.textContent = fmtPrice(bar[1]);
+    el.oHigh.textContent = fmtPrice(bar[2]);
+    el.oLow.textContent = fmtPrice(bar[3]);
+    el.oClose.textContent = fmtPrice(bar[4]);
+
+    // Hacim: kisa gosterim + tam sayi (ipucu)
+    const v = bar[5];
+    if (v === null || v === undefined) {
+      el.oVol.textContent = "—";
+      el.oVol.removeAttribute("title");
+    } else {
+      el.oVol.textContent = fmtCompact(v);
+      el.oVol.title = NF0.format(v);
+    }
+
+    const chg = bar[1] ? ((bar[4] - bar[1]) / bar[1]) * 100 : 0;
+    el.oClose.className = dirClass(chg);
+
+    // Efsane de ayni mumu gostersin
+    renderLegend(bar);
+  }
+
+  // ============================================================
+  // Başlık
+  // ============================================================
+  // ============================================================
+  // "Bugün" kutusu ve önceki kapanış çizgisi
+  // ============================================================
+  // Gün içi mumlarda son günün, günlükte son mumun özeti; haftalık/aylıkta yok.
+  // Gün içi zamanlar sunucuda İstanbul saatine kaydırıldığı için gün = t / 86400.
+  function dayStats(bars, interval, quote) {
+    if (!bars || !bars.length || interval === "1wk" || interval === "1mo") return null;
+    const last = bars[bars.length - 1];
+    const intraday = interval !== "1d";
+    const day = intraday
+      ? bars.filter((b) => Math.floor(b[0] / 86400) === Math.floor(last[0] / 86400))
+      : [last];
+    let high = -Infinity, low = Infinity, volume = 0, pv = 0;
+    day.forEach((b) => {
+      high = Math.max(high, b[2]);
+      low = Math.min(low, b[3]);
+      volume += b[5] || 0;
+      pv += ((b[2] + b[3] + b[4]) / 3) * (b[5] || 0);
+    });
+    const prev = quote && quote.prevClose;
+    return {
+      open: day[0][1], high: high, low: low, last: last[4], intraday: intraday,
+      prevClose: prev === undefined || prev === null ? null : prev,
+      volume: volume > 0 ? volume : null,
+      vwap: intraday && volume > 0 ? pv / volume : null,
+    };
+  }
+
+  let prevLine = null, prevLineSeries = null;
+
+  function updatePrevLine(price) {
+    // Grafik tipi değişince seri yeniden kurulur; eski çizgi onunla gider
+    if (prevLineSeries !== sMain) prevLine = null;
+    if (prevLine) {
+      sMain.removePriceLine(prevLine);
+      prevLine = null;
+    }
+    prevLineSeries = sMain;
+    if (price === null || !sMain) return;
+    prevLine = sMain.createPriceLine({
+      price: price, color: "#8f99aa", lineWidth: 1, lineStyle: LWC.LineStyle.Dashed,
+      axisLabelVisible: true, title: "Önceki",
+    });
+  }
+
+  // ---- TradingView derecelendirmesi (teknik + analist) ----
+  // Sunucudan tüm BIST için tek seferde gelir; sembol değişince yalnız tablodan
+  // okunur, yeni istek atılmaz.
+  const TV_CLIENT_TTL = 10 * 60 * 1000;  // tablo ve hisse ayrıntısı en çok bu kadar eski kalır
+  const TV_RETRY_MS = 60 * 1000;         // hata sonrası yeniden deneme beklemesi
+  const tvState = { table: null, at: 0, loading: false, retryAt: 0 };  // toplu tablo { "ASELS.IS": {...} }
+  const tvDetail = {};  // sembol -> { at, data, pending, retryAt } (hedef fiyat dahil tekil yanıt)
+
+  async function loadTvRatings() {
+    const now = Date.now();
+    if (tvState.loading || now < tvState.retryAt) return;
+    if (tvState.table && now - tvState.at < TV_CLIENT_TTL) return;
+    tvState.loading = true;
+    try {
+      const r = await apiFetch(API + "/api/ratings");
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const d = await r.json();
+      const table = d.ratings || {};
+      // Sunucu TradingView'e ulaşamazsa boş tablo döner: bunu başarı sayma, eskisini koru
+      if (!Object.keys(table).length) throw new Error("bos tablo");
+      tvState.table = table;
+      tvState.at = now;
+      tvState.retryAt = 0;
+    } catch (e) {
+      tvState.retryAt = Date.now() + TV_RETRY_MS;
+    }
+    tvState.loading = false;
+    renderTvRating();
+  }
+
+  async function fetchTvDetail(sym) {
+    const now = Date.now();
+    const cur = tvDetail[sym];
+    if (cur && (cur.pending || now < cur.retryAt || (cur.at && now - cur.at < TV_CLIENT_TTL))) return;
+    const rec = cur || (tvDetail[sym] = { at: 0, data: null, pending: false, retryAt: 0 });
+    rec.pending = true;
+    try {
+      const r = await apiFetch(API + "/api/ratings?symbol=" + encodeURIComponent(sym));
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const d = await r.json();
+      rec.data = d.rating || null;
+      rec.at = now;
+      rec.retryAt = 0;
+    } catch (e) {
+      rec.retryAt = Date.now() + TV_RETRY_MS;   // eski ayrıntı varsa gösterilmeye devam eder
+    }
+    rec.pending = false;
+    if (state.symbol === sym) renderTvRating();
+  }
+
+  // -1..1 skoru yüzde konumuna çevirir
+  function ratingPos(score) {
+    const s = typeof score === "number" && isFinite(score) ? score : 0;
+    return Math.max(0, Math.min(1, (s + 1) / 2)) * 100;
+  }
+
+  function ratingClass(score) {
+    if (typeof score !== "number" || !isFinite(score)) return "";
+    if (score >= 0.1) return "buy";
+    if (score <= -0.1) return "sell";
+    return "";
+  }
+
+  function renderTvRatingFor(sym) {
+    if (!el.tvRatingBox) return;
+    // Replay sırasında gelecek bilgi göstermemek için gizle
+    if (state.replay.on || !sym) {
+      el.tvRatingBox.classList.add("hidden");
+      return;
+    }
+
+    // Önce eldeki veriyle çiz; tablo/ayrıntı eskiyse veya yoksa arka planda yenilenir
+    // (hepsi kendi içinde sınırlı: TTL, hata sonrası bekleme, tek istek).
+    loadTvRatings();
+    fetchTvDetail(sym);
+    const base = tvState.table ? tvState.table[sym] : null;
+    const detail = (tvDetail[sym] || {}).data;
+    const r = (detail && base) ? { ...base, ...detail } : (detail || base);
+    const show = !!r;
+    el.tvRatingBox.classList.toggle("hidden", !show);
+    if (!show) return;
+
+    // --- Teknik ---
+    const tech = r.technicalAll;
+    el.tvTechLabel.textContent = r.technicalLabel || "—";
+    el.tvTechLabel.className = "rt-label tv-rt-label" + (ratingClass(tech) ? " " + ratingClass(tech) : "");
+    el.tvTechMark.style.left = ratingPos(tech) + "%";
+
+    const asVote = (v) => {
+      if (typeof v !== "number" || !isFinite(v)) return "—";
+      if (v >= 0.1) return "Al (" + v.toFixed(2) + ")";
+      if (v <= -0.1) return "Sat (" + v.toFixed(2) + ")";
+      return "Nötr (" + v.toFixed(2) + ")";
+    };
+    el.tvTechMa.textContent = asVote(r.technicalMa);
+    el.tvTechOsc.textContent = asVote(r.technicalOsc);
+
+    // --- Analist ---
+    const aLabel = r.analystLabel;
+    if (aLabel) {
+      el.tvAnalystLabel.textContent = aLabel;
+      const mark = r.analystMark;
+      const cls = (typeof mark === "number") ? (mark <= 2 ? " buy" : mark >= 4 ? " sell" : "") : "";
+      el.tvAnalystLabel.className = "rt-label tv-rt-label" + cls;
+    } else {
+      el.tvAnalystLabel.textContent = "Analist yok";
+      el.tvAnalystLabel.className = "rt-label tv-rt-label";
+    }
+
+    el.tvAnalystCount.textContent = r.analystCount ? String(r.analystCount) : "—";
+
+    const avg = r.targetAvg;
+    el.tvTargetAvg.textContent = typeof avg === "number" && isFinite(avg) ? fmtPrice(avg) : "—";
+
+    const lo = r.targetLow, hi = r.targetHigh;
+    el.tvTargetRange.textContent =
+      (typeof lo === "number" && typeof hi === "number" && isFinite(lo) && isFinite(hi))
+        ? fmtPrice(lo) + " – " + fmtPrice(hi)
+        : "—";
+
+    // Potansiyel: hedef ortalama / son fiyat - 1
+    const price = (state.quote && state.quote.price) || (state.bars.length ? state.bars[state.bars.length - 1][4] : null);
+    const upCell = el.tvUpside;
+    if (typeof avg === "number" && isFinite(avg) && avg > 0 && price) {
+      const pct = (avg / price - 1) * 100;
+      upCell.textContent = fmtPct(pct);
+      upCell.className = pct > 0 ? "up" : pct < 0 ? "down" : "";
+    } else {
+      upCell.textContent = "—";
+      upCell.className = "";
+    }
+  }
+
+  function renderTvRating() {
+    return renderTvRatingFor(state.symbol);
+  }
+
+  function renderRating() {
+    const warm = state.warmup || [];
+    const r = state.replay.on ? null : technicalRating(warm.length ? warm.concat(state.bars) : state.bars);
+    el.ratingBox.classList.toggle("hidden", !r);
+    if (!r) return;
+    el.rtLabel.textContent = r.label;
+    el.rtLabel.className = "rt-label" + (r.score > 0.1 ? " buy" : r.score < -0.1 ? " sell" : "");
+    el.rtMark.style.left = ((r.score + 1) / 2) * 100 + "%";
+    const fmt = (x) => x.buy + " al · " + x.neutral + " nötr · " + x.sell + " sat";
+    el.rtMa.textContent = fmt(r.ma);
+    el.rtOsc.textContent = fmt(r.osc);
+    el.rtAll.textContent = r.votes + " oy";
+  }
+
+  function updateToday() {
+    renderRating();
+    renderTvRating();
+    // Replay sırasında gösterilmez: gelecekteki değerler görünmemeli
+    const d = state.replay.on ? null : dayStats(state.bars, state.interval, state.quote);
+    updatePrevLine(d && d.intraday ? d.prevClose : null);
+    el.todayBox.classList.toggle("hidden", !d);
+    if (!d) return;
+    el.tdLow.textContent = fmtPrice(d.low);
+    el.tdHigh.textContent = fmtPrice(d.high);
+    const pos = d.high > d.low ? (d.last - d.low) / (d.high - d.low) : 0.5;
+    el.tdMark.style.left = Math.max(0, Math.min(1, pos)) * 100 + "%";
+    el.tdOpen.textContent = fmtPrice(d.open);
+    el.tdMax.textContent = fmtPrice(d.high);
+    el.tdMin.textContent = fmtPrice(d.low);
+    el.tdPrev.textContent = fmtPrice(d.prevClose);
+    el.tdVwap.textContent = fmtPrice(d.vwap);
+    el.tdVol.textContent = fmtCompact(d.volume);
+  }
+
+  // Replay'de oynatilan mumun fiyati ve onceki kapanisa gore degisimi
+  function replayQuote(bars, pos) {
+    if (!bars || !bars.length) return null;
+    const i = Math.max(0, Math.min(pos, bars.length - 1));
+    const price = bars[i][4];
+    const prev = i > 0 ? bars[i - 1][4] : null;
+    if (!prev) return { price: price, change: 0, changePct: 0 };
+    return { price: price, change: price - prev, changePct: (price / prev - 1) * 100 };
+  }
+
+  // Ust cubuktaki fiyat: Replay'de oynatilan mum, aksi halde guncel fiyat
+  function renderQuotePrice() {
+    const q = (state.replay && state.replay.on ? replayQuote(state.bars, state.replay.pos) : state.quote) || {};
+    if (q.price !== undefined && q.price !== null) {
+      el.quotePrice.textContent = fmtPrice(q.price);
+      const cls = dirClass(q.change);
+      el.quotePrice.className = cls === "flat" ? "" : cls;
+      el.quoteChange.textContent = fmtSigned(q.change) + "  (" + fmtPct(q.changePct) + ")";
+      el.quoteChange.className = cls;
+    } else {
+      el.quotePrice.textContent = "—";
+      el.quoteChange.textContent = "—";
+    }
+  }
+
+  function renderQuote() {
+    el.symCode.textContent = state.code;
+    el.symName.textContent = state.name || "";
+    renderFavCurrent();
+    renderQuotePrice();
+
+    const ri = (state.meta || {}).rangeInfo;
+    if (ri && ri.clamped && ri.maxDaysForInterval) {
+      showNotice(
+        "Bu mum aralığı için ücretsiz kaynak en fazla " + ri.maxDaysForInterval +
+        " günlük geçmiş veriyor. Daha geriye gitmek için daha büyük bir mum aralığı seç."
+      );
+    } else hideNotice();
+
+    if (state.meta && state.meta.cached) {
+      el.dataBadge.className = "badge info";
+      el.dataBadge.textContent = "önbellek";
+    } else el.dataBadge.className = "badge info hidden";
+
+    renderFreshness();
+    updateToday();
+  }
+
+  // Verinin gerçek yasini goster: "canlı", "3 dk gecikmeli", "piyasa kapalı"
+  function renderFreshness() {
+    const badge = el.liveBadge;
+    if (!badge) return;
+
+    const mt = state.quote && state.quote.marketTime;
+    if (!mt) {
+      badge.className = "badge live hidden";
+      return;
+    }
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const ageSec = nowSec - mt;
+    const ageMin = Math.floor(ageSec / 60);
+
+    // BIST seansi: 09:55 - 18:10 (Istanbul, UTC+3)
+    // +3 saat eklenip UTC alanlari okunur: bilgisayarin saat diliminden bagimsiz
+    const trNow = new Date(Date.now() + 3 * 3600 * 1000);
+    const dow = trNow.getUTCDay();
+    const mins = trNow.getUTCHours() * 60 + trNow.getUTCMinutes();
+    const weekday = dow >= 1 && dow <= 5;
+    const inSession = weekday && mins >= (9 * 60 + 55) && mins <= (18 * 60 + 15);
+    // Kaynak ~15 dk gecikmeli; 45 dk'ya kadar seans verisi sayilir
+    const marketOpen = inSession && ageSec < 45 * 60;
+
+    let label, cls, title;
+
+    if (marketOpen && ageSec <= 90) {
+      label = "canlı";
+      cls = "badge live";
+      title = "Veri akıyor · son güncelleme " + ageSec + " sn önce";
+    } else if (marketOpen) {
+      label = ageMin < 1 ? "canlı" : ageMin + " dk gecikmeli";
+      cls = ageMin >= 15 ? "badge delay" : "badge live";
+      title = "Kaynak gecikmesi · son veri " + ageMin + " dk önce";
+    } else if (weekday && mins > (18 * 60 + 15) && ageSec < 8 * 3600) {
+      label = "piyasa kapalı";
+      cls = "badge closed";
+      title = "Son kapanış verisi";
+    } else if (!weekday) {
+      label = "hafta sonu";
+      cls = "badge closed";
+      title = "Borsa hafta sonu kapalı";
+    } else {
+      label = "kapalı";
+      cls = "badge closed";
+      title = "Piyasa kapalı · son veri " + ageMin + " dk önce";
+    }
+
+    badge.className = cls;
+    badge.innerHTML = "<i></i>" + label;
+    badge.title = title;
+    badge.classList.remove("hidden");
+  }
+
+  function showNotice(msg) {
+    el.notice.innerHTML = "<span>" + esc(msg) + '</span><button type="button" id="noticeClose" title="Kapat">×</button>';
+    el.notice.classList.remove("hidden");
+    const btn = $("noticeClose");
+    if (btn) btn.onclick = () => el.notice.classList.add("hidden");
+  }
+
+  function hideNotice() {
+    el.notice.classList.add("hidden");
+  }
+
+  // ============================================================
+  // Sunucu
+  // ============================================================
+  async function loadSymbols() {
+    // online: sembol listesi sayfa ile birlikte gelen statik dosya; yerel: sunucudan
+    const r = await (conn.online ? fetch("data/symbols.json") : fetch(API + "/api/symbols"));
+    if (!r.ok) throw new Error("Sembol listesi alinamadi");
+    const d = await r.json();
+    state.groups = {};
+    state.symbols = [];
+    state.symbolMap = {};
+    (d.groups || []).forEach((g) => {
+      state.groups[g.id] = g;
+      g.items.forEach((it) => {
+        const item = { ...it, group: g.id };
+        state.symbols.push(item);
+        state.symbolMap[it.s] = item;
+      });
+    });
+  }
+
+  async function loadBars() {
+    // Sembol/aralik degisince Replay kapanir
+    if (state.replay.on) endReplay();
+    const seq = ++state.reqSeq;
+    state.loading = true;
+    el.loader.classList.remove("hidden");
+    el.errorBox.classList.add("hidden");
+
+    try {
+      const url =
+        barsUrl(state.symbol, state.interval, state.range);
+      const r = await apiFetch(url);
+      if (!r.ok) {
+        let msg = "Veri alinamadi (" + r.status + ")";
+        try {
+          const e = await r.json();
+          if (e && e.error) msg = e.error;
+        } catch (e2) { /* yoksay */ }
+        throw new Error(msg);
+      }
+      const d = await r.json();
+      if (seq !== state.reqSeq) return;
+
+      state.bars = d.bars || [];
+      state.warmup = d.warmup || [];
+      state.quote = d.quote || {};
+      state.meta = d.meta || {};
+
+      if (!state.bars.length) throw new Error("Bu sembol için seçilen aralıkta veri bulunamadı.");
+
+      applyData();
+      renderQuote();
+      setOHLC(state.bars[state.bars.length - 1]);
+      el.liveBadge.classList.remove("hidden");
+
+      // Karsilastirma serileri ayni interval/range/adjust ile yenilenmeli
+      if (state.compare.length) await loadCompareBars();
+    } catch (err) {
+      if (seq !== state.reqSeq) return;
+      showError(err.message || String(err));
+    } finally {
+      if (seq === state.reqSeq) {
+        state.loading = false;
+        el.loader.classList.add("hidden");
+      }
+    }
+  }
+
+  async function loadQuotes() {
+    const list = [];
+    (state.favorites || []).forEach((s) => list.push(s));
+    (state.recent || []).forEach((s) => { if (list.indexOf(s) < 0) list.push(s); });
+    if (!list.length) return;
+
+    try {
+      const r = await apiFetch(API + "/api/quotes?symbols=" + encodeURIComponent(list.slice(0, 40).join(",")));
+      if (!r.ok) return;
+      const d = await r.json();
+      (d.quotes || []).forEach((q) => {
+        if (q && q.s && !q.error) state.quotes[q.s] = q;
+      });
+      renderRows();
+    } catch (e) { /* sessiz */ }
+  }
+
+  function showError(msg) {
+    el.errorBox.innerHTML =
+      "<h3>Veri yüklenemedi</h3><p>" + esc(msg) +
+      "</p><p style='margin-top:10px;opacity:.7'>İnternet bağlantını kontrol edip yenile (F5) veya ↻ düğmesine bas.</p>";
+    el.errorBox.classList.remove("hidden");
+  }
+
+  // ============================================================
+  // Ekran görüntüsü
+  // ============================================================
+  function takeScreenshot() {
+    if (!chart || !state.bars.length) {
+      toast("Grafik henüz hazır değil.", true);
+      return;
+    }
+
+    let shot;
+    try {
+      // addTimeScale=true  -> alttaki zaman ölçeği de dahil
+      // disableCrosshair=true -> crosshair çizgileri görüntüde olmasın
+      shot = chart.takeScreenshot(true, true);
+    } catch (e) {
+      toast("Ekran görüntüsü alınamadı: " + e.message, true);
+      return;
+    }
+    if (!shot) {
+      toast("Ekran görüntüsü alınamadı.", true);
+      return;
+    }
+
+    // --- Üst bilgi şeridi + filigran için yeni tuval ---
+    const HEADER_H = Math.round(46 * (window.devicePixelRatio > 1 ? 2 : 1));
+    const dpr = Math.max(1, Math.round(shot.width / Math.max(1, el.chartWrap.clientWidth)));
+
+    const out = document.createElement("canvas");
+    out.width = shot.width;
+    out.height = shot.height + HEADER_H;
+    const ctx = out.getContext("2d");
+
+    const dark = isDark();
+    const bg = dark ? "#0c1016" : "#ffffff";
+    const fg = dark ? "#d1d4dc" : "#131722";
+    const dim = dark ? "#787b86" : "#707a8a";
+
+    // arka plan
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, out.width, out.height);
+
+    // grafik
+    ctx.drawImage(shot, 0, HEADER_H);
+
+    // --- başlık şeridi ---
+    const pad = Math.round(14 * dpr);
+    const big = Math.max(12, Math.round(15 * dpr));
+    const small = Math.max(9, Math.round(10.5 * dpr));
+
+    let x = pad;
+    const yBase = Math.round(HEADER_H * 0.62);
+
+    // sembol kodu
+    ctx.font = "bold " + big + "px -apple-system, 'Segoe UI', Roboto, Arial, sans-serif";
+    ctx.fillStyle = dark ? "#f0f3fa" : "#131722";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillText(state.code, x, yBase);
+    x += ctx.measureText(state.code).width + Math.round(12 * dpr);
+
+    // mum aralığı
+    const ivLabel = (INTERVALS.find((i) => i.id === state.interval) || {}).label || "";
+    ctx.font = small + "px -apple-system, 'Segoe UI', Roboto, Arial, sans-serif";
+    ctx.fillStyle = dim;
+    ctx.fillText(ivLabel, x, yBase);
+    x += ctx.measureText(ivLabel).width + Math.round(16 * dpr);
+
+    // fiyat + değişim
+    const q = state.quote || {};
+    if (q.price !== undefined && q.price !== null) {
+      const up = (q.change || 0) >= 0;
+      const col = up ? (dark ? "#26a69a" : "#089981") : dark ? "#ef5350" : "#f23645";
+      ctx.font = "bold " + big + "px -apple-system, 'Segoe UI', Roboto, Arial, sans-serif";
+      ctx.fillStyle = col;
+      const priceTxt = fmtPrice(q.price);
+      ctx.fillText(priceTxt, x, yBase);
+      x += ctx.measureText(priceTxt).width + Math.round(8 * dpr);
+
+      ctx.font = small + "px -apple-system, 'Segoe UI', Roboto, Arial, sans-serif";
+      const chgTxt = fmtSigned(q.change) + " (" + fmtPct(q.changePct) + ")";
+      ctx.fillText(chgTxt, x, yBase);
+      x += ctx.measureText(chgTxt).width + Math.round(16 * dpr);
+    }
+
+    // açık göstergeler (küçük, soluk)
+    const activeInd = Object.keys(state.indicators)
+      .filter((id) => state.indicators[id] && IND_DEFS[id])
+      .map((id) => IND_DEFS[id].label.split(" (")[0]);
+    if (activeInd.length) {
+      ctx.font = small + "px -apple-system, 'Segoe UI', Roboto, Arial, sans-serif";
+      ctx.fillStyle = dim;
+      const indTxt = activeInd.join(" · ");
+      const avail = out.width - x - pad - Math.round(150 * dpr);
+      if (ctx.measureText(indTxt).width < avail) ctx.fillText(indTxt, x, yBase);
+    }
+
+    // sağ üst: tarih/saat + kaynak
+    const now = new Date();
+    const stamp = now.toLocaleString("tr-TR", {
+      day: "2-digit", month: "2-digit", year: "numeric",
+      hour: "2-digit", minute: "2-digit",
+    });
+    ctx.textAlign = "right";
+    ctx.font = small + "px -apple-system, 'Segoe UI', Roboto, Arial, sans-serif";
+    ctx.fillStyle = dim;
+    ctx.fillText(stamp, out.width - pad, yBase);
+    ctx.font = "bold " + small + "px -apple-system, 'Segoe UI', Roboto, Arial, sans-serif";
+    ctx.fillText("BIST Terminal", out.width - pad, yBase - Math.round(14 * dpr));
+    ctx.textAlign = "left";
+
+    // ayırıcı çizgi
+    ctx.strokeStyle = dark ? "#2a2e39" : "#e0e3eb";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, HEADER_H - 0.5);
+    ctx.lineTo(out.width, HEADER_H - 0.5);
+    ctx.stroke();
+
+    // --- filigran (sağ alt, soluk) ---
+    ctx.save();
+    ctx.globalAlpha = dark ? 0.07 : 0.05;
+    ctx.font = "bold " + Math.round(30 * dpr) + "px -apple-system, 'Segoe UI', Roboto, Arial, sans-serif";
+    ctx.fillStyle = fg;
+    ctx.textAlign = "right";
+    ctx.textBaseline = "bottom";
+    ctx.fillText(state.code, out.width - Math.round(70 * dpr), out.height - Math.round(10 * dpr));
+    ctx.restore();
+
+    // --- indir ---
+    // Dosya adinda mum araliginin okunabilir karsiligi kullanilir.
+    const IV_FILE = {
+      "1m": "1dk", "2m": "2dk", "5m": "5dk", "10m": "10dk", "15m": "15dk", "30m": "30dk",
+      "1h": "1saat", "2h": "2saat", "4h": "4saat",
+      "1d": "gunluk", "1wk": "haftalik", "1mo": "aylik",
+    };
+    const fileIv = IV_FILE[state.interval] || state.interval;
+    const datePart = now.toISOString().slice(0, 10);
+    const filename = state.code + "_" + fileIv + "_" + datePart + ".png";
+
+    out.toBlob(function (blob) {
+      if (!blob) {
+        toast("Görüntü oluşturulamadı.", true);
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      toast("Grafik indirildi: " + filename);
+    }, "image/png");
+  }
+
+  let toastTimer = null;
+  function toast(msg, isError) {
+    let t = document.getElementById("toastBox");
+    if (!t) {
+      t = document.createElement("div");
+      t.id = "toastBox";
+      t.className = "toast";
+      document.body.appendChild(t);
+    }
+    t.textContent = msg;
+    t.className = "toast" + (isError ? " error" : "") + " show";
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("show"), 3200);
+  }
+
+  // ============================================================
+  // Grafik tipi menüsü
+  // ============================================================
+  function renderTypeMenu() {
+    el.typeMenu.innerHTML = CHART_TYPES.map((t) =>
+      '<div class="dd-item' + (state.chartType === t.id ? " on" : "") + '" data-type="' + t.id + '">' +
+      '<span class="dd-check">' + (state.chartType === t.id ? "✓" : "") + "</span>" +
+      '<span style="width:14px;text-align:center;opacity:.7">' + t.icon + "</span>" +
+      "<span>" + esc(t.label) + "</span></div>"
+    ).join("");
+
+    el.typeMenu.querySelectorAll("[data-type]").forEach((n) => {
+      n.onclick = (ev) => {
+        ev.stopPropagation();
+        setChartType(n.dataset.type);
+        el.typeMenu.classList.add("hidden");
+      };
+    });
+
+    const cur = CHART_TYPES.find((t) => t.id === state.chartType) || CHART_TYPES[0];
+    el.chartTypeIcon.textContent = cur.icon;
+    el.chartTypeLabel.textContent = cur.label;
+  }
+
+  // ============================================================
+  // Tam ekran
+  // ============================================================
+  function toggleFullscreen() {
+    const doc = document;
+    const target = document.documentElement;
+
+    if (!doc.fullscreenElement && !doc.webkitFullscreenElement) {
+      const req = target.requestFullscreen || target.webkitRequestFullscreen;
+      if (req) {
+        req.call(target).catch(() => {
+          // tarayici izin vermezse CSS tabanli tam ekran
+          setPseudoFullscreen(true);
+        });
+      } else setPseudoFullscreen(true);
+    } else {
+      const exit = doc.exitFullscreen || doc.webkitExitFullscreen;
+      if (exit) exit.call(doc).catch(() => setPseudoFullscreen(false));
+      else setPseudoFullscreen(false);
+    }
+  }
+
+  function setPseudoFullscreen(on) {
+    state.fullscreen = on;
+    document.body.classList.toggle("pseudo-fullscreen", on);
+    el.btnFullscreen.classList.toggle("active", on);
+    requestAnimationFrame(sizeChart);
+    setTimeout(sizeChart, 120);
+    setTimeout(sizeChart, 350);
+  }
+
+  function onFullscreenChange() {
+    const active = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    state.fullscreen = active;
+    el.btnFullscreen.classList.toggle("active", active);
+    document.body.classList.toggle("pseudo-fullscreen", active && !document.fullscreenElement);
+    requestAnimationFrame(sizeChart);
+    setTimeout(sizeChart, 120);
+    setTimeout(sizeChart, 350);
+  }
+
+  // ============================================================
+  // CSV dışa aktarma
+  // ============================================================
+  function renderExportMenu() {
+    el.exportMenu.innerHTML =
+      '<div class="dd-item" data-exp="csv">' +
+      '<span style="width:14px;text-align:center;opacity:.7">▤</span>' +
+      "<span>Grafik verisini CSV indir</span></div>" +
+      '<div class="dd-item" data-exp="csvall">' +
+      '<span style="width:14px;text-align:center;opacity:.7">☰</span>' +
+      "<span>Tüm favorilerin fiyatlarını CSV</span></div>" +
+      '<div class="dd-item" data-exp="backup">' +
+      '<span style="width:14px;text-align:center;opacity:.7">⇩</span>' +
+      "<span>Ayarları yedekle (JSON)</span></div>" +
+      '<div class="dd-item" data-exp="restore">' +
+      '<span style="width:14px;text-align:center;opacity:.7">⇧</span>' +
+      "<span>Yedekten geri yükle…</span></div>" +
+      '<div class="dd-hint">CSV Excel / Google Sheets ile açılır. Yedek: favori, alarm, portföy, çizim ve ayarlar.</div>';
+
+    el.exportMenu.querySelectorAll("[data-exp]").forEach((n) => {
+      n.onclick = (ev) => {
+        ev.stopPropagation();
+        el.exportMenu.classList.add("hidden");
+        if (n.dataset.exp === "csv") exportCsv();
+        else if (n.dataset.exp === "backup") exportBackup();
+        else if (n.dataset.exp === "restore") el.backupFile.click();
+        else exportQuotesCsv();
+      };
+    });
+  }
+
+  // ============================================================
+  // Bağlantı ve senkron (online sürüm: GitHub Pages + Cloudflare Worker + KV)
+  // Yerel sunucuda (127.0.0.1) hiçbiri devreye girmez.
+  // ============================================================
+  const CONN_KEY = "bistTerminal.conn";      // Worker adresi + parola + senkron sürümü (yedeğe ve KV'ye girmez)
+  const SYNC_LOCAL_KEYS = ["sidebar", "drawCollapsed"];   // cihaza özgü görünüm: senkronlanmaz
+  const SYNC_HARD_KEYS = ["favorites", "alerts", "portfolio", "drawings", "indicators", "indParams", "riskParams", "adjust"];
+  const SYNC_PUSH_DELAY = 8000;              // değişiklikten sonra toplu gönderme (KV günlük 1000 yazma sınırı)
+  const SYNC_TICK = 60000;                   // sekme açıkken sunucuyu yoklama
+  const conn = { online: false, url: "", pass: "", rev: 0, dirty: false };
+  let syncTimer = null;
+  let syncBusy = false;
+  let syncBadgeTimer = null;
+
+  function isLocalHost(h) {
+    return h === "localhost" || h === "127.0.0.1" || h === "[::1]" || h === "::1";
+  }
+
+  // "abc.workers.dev/" -> "https://abc.workers.dev"; geçersizse ""
+  function connNormalizeUrl(u) {
+    let s = String(u === null || u === undefined ? "" : u).trim();
+    if (!s) return "";
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) s = "https://" + s;
+    try {
+      const x = new URL(s);
+      if (x.protocol !== "https:" && !(x.protocol === "http:" && isLocalHost(x.hostname))) return "";
+      if (!x.hostname || (x.hostname.indexOf(".") < 0 && !isLocalHost(x.hostname))) return "";
+      return x.origin;
+    } catch (e) {
+      return "";
+    }
+  }
+
+  function syncIsLocalKey(k) { return SYNC_LOCAL_KEYS.indexOf(k) >= 0; }
+  function syncIsHardKey(k) { return SYNC_HARD_KEYS.indexOf(k) >= 0; }
+
+  // Sunucuya giden veri: cihaza özgü anahtarlar çıkarılır
+  function syncStrip(data) {
+    const o = {};
+    Object.keys(data || {}).forEach((k) => { if (!syncIsLocalKey(k)) o[k] = data[k]; });
+    return o;
+  }
+
+  // Sunucudan gelen veri bu cihazın yerel anahtarlarıyla birleştirilir
+  function syncApply(localData, remoteData) {
+    const o = syncStrip(remoteData);
+    SYNC_LOCAL_KEYS.forEach((k) => { if (localData && localData[k] !== undefined) o[k] = localData[k]; });
+    return o;
+  }
+
+  // Kullanıcı verisi (favori, alarm, portföy, çizim...) var mı?
+  function syncHasData(data) {
+    const d = data || {};
+    return SYNC_HARD_KEYS.some((k) => {
+      const v = d[k];
+      if (Array.isArray(v)) return v.length > 0;
+      if (v && typeof v === "object") return Object.keys(v).length > 0;
+      return false;
+    });
+  }
+
+  // local: { rev, dirty, hasData }, remote: { rev }  ->  none | same | push | pull | conflict
+  function syncDecide(local, remote) {
+    if (!remote || !(remote.rev > 0)) return local.hasData ? "push" : "none";
+    if (local.rev === 0) return local.hasData ? "conflict" : "pull";   // bu cihaz hiç senkronlanmadı
+    if (remote.rev === local.rev) return local.dirty ? "push" : "same";
+    if (remote.rev > local.rev) return local.dirty ? "conflict" : "pull";
+    return "conflict";
+  }
+
+  function connLoad() {
+    try {
+      const o = JSON.parse(localStorage.getItem(CONN_KEY) || "{}");
+      return o && typeof o === "object" && !Array.isArray(o) ? o : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function connSave() {
+    try {
+      localStorage.setItem(CONN_KEY, JSON.stringify({ url: conn.url, pass: conn.pass, rev: conn.rev, dirty: conn.dirty }));
+    } catch (e) { /* yoksay */ }
+  }
+
+  function syncLocalData() {
+    try {
+      const o = JSON.parse(localStorage.getItem(STORE_KEY) || "{}");
+      return o && typeof o === "object" && !Array.isArray(o) ? o : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function syncBadge(text, kind) {
+    let b = document.getElementById("syncBadge");
+    clearTimeout(syncBadgeTimer);
+    if (!text) {
+      if (b) b.remove();
+      return;
+    }
+    if (!b) {
+      b = document.createElement("div");
+      b.id = "syncBadge";
+      document.body.appendChild(b);
+    }
+    b.className = "sync-badge" + (kind ? " " + kind : "");
+    b.textContent = text;
+    if (kind === "ok") syncBadgeTimer = setTimeout(() => syncBadge(""), 2500);
+  }
+
+  // Tüm API istekleri bundan geçer: online'da parola başlığı eklenir
+  function apiFetch(url, opts) {
+    if (!conn.online) return fetch(url, opts);
+    const o = Object.assign({}, opts || {});
+    o.headers = Object.assign({}, o.headers || {}, { "X-Pass": conn.pass });
+    return fetch(url, o).then((r) => {
+      if (r.status === 401) {
+        // Parola geçersiz: silinir, sayfa yenilenince bağlantı penceresi açılır
+        conn.pass = "";
+        connSave();
+        location.reload();
+      }
+      return r;
+    });
+  }
+
+  function syncFetchState(init) {
+    const ctl = typeof AbortController === "function" ? new AbortController() : null;
+    const t = ctl ? setTimeout(() => ctl.abort(), 8000) : null;
+    const o = Object.assign({}, init || {}, ctl ? { signal: ctl.signal } : {});
+    o.headers = Object.assign({}, o.headers || {}, { "X-Pass": conn.pass });
+    return fetch(conn.url + "/api/state", o).finally(() => { if (t) clearTimeout(t); });
+  }
+
+  // Bağlantı denemesi: { ok, status, error }
+  async function connTest(url, pass) {
+    const ctl = typeof AbortController === "function" ? new AbortController() : null;
+    const t = ctl ? setTimeout(() => ctl.abort(), 8000) : null;
+    try {
+      const r = await fetch(url + "/api/state", { headers: { "X-Pass": pass }, signal: ctl ? ctl.signal : undefined });
+      if (r.ok) return { ok: true, status: r.status };
+      let msg = "HTTP " + r.status;
+      try { msg = (await r.json()).error || msg; } catch (e2) { /* yoksay */ }
+      return { ok: false, status: r.status, error: r.status === 401 ? "Parola hatalı." : msg };
+    } catch (e) {
+      return { ok: false, status: 0, error: "Worker'a ulaşılamadı. Adres doğru mu, Worker açık mı?" };
+    } finally {
+      if (t) clearTimeout(t);
+    }
+  }
+
+  // Worker adresi + parola penceresi; bağlantı doğrulanınca kapanır
+  function connDialog(prefillUrl, firstMessage) {
+    return new Promise((resolve) => {
+      const wrap = document.createElement("div");
+      wrap.className = "conn-overlay";
+      wrap.innerHTML =
+        '<form class="conn-box" autocomplete="off">' +
+        "<h2>Bağlantı</h2>" +
+        '<p class="conn-help">Cloudflare Worker adresini ve parolayı gir. Bu cihazda saklanır; yedeğe ve sunucuya yazılmaz.</p>' +
+        '<label>Worker adresi<input id="connUrl" type="url" placeholder="https://adin.hesap.workers.dev" spellcheck="false"></label>' +
+        '<label>Parola<input id="connPass" type="password" spellcheck="false"></label>' +
+        '<div class="conn-err" id="connErr"></div>' +
+        '<button type="submit" id="connGo">Bağlan</button>' +
+        "</form>";
+      document.body.appendChild(wrap);
+      const urlIn = wrap.querySelector("#connUrl");
+      const passIn = wrap.querySelector("#connPass");
+      const err = wrap.querySelector("#connErr");
+      const go = wrap.querySelector("#connGo");
+      urlIn.value = prefillUrl || "";
+      err.textContent = firstMessage || "";
+      (prefillUrl ? passIn : urlIn).focus();
+      wrap.querySelector("form").addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const url = connNormalizeUrl(urlIn.value);
+        if (!url) { err.textContent = "Geçerli bir https adresi gir (örnek: https://adin.hesap.workers.dev)."; return; }
+        if (!passIn.value) { err.textContent = "Parolayı gir."; return; }
+        go.disabled = true;
+        err.textContent = "Bağlanılıyor…";
+        const r = await connTest(url, passIn.value);
+        go.disabled = false;
+        if (!r.ok) { err.textContent = r.error || "Bağlanılamadı."; return; }
+        conn.url = url;
+        conn.pass = passIn.value;
+        connSave();
+        wrap.remove();
+        resolve();
+      });
+    });
+  }
+
+  function syncMarkDirty() {
+    if (!conn.online) return;
+    conn.dirty = true;
+    connSave();
+  }
+
+  // store() her yazışta çağırır: yalnız kullanıcı verisi değişince gönderme planlanır
+  function syncTouch(key) {
+    if (!conn.online || syncIsLocalKey(key) || !syncIsHardKey(key)) return;
+    syncMarkDirty();
+    syncBadge("↻ Senkron bekliyor", "wait");
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(syncFlush, SYNC_PUSH_DELAY);
+  }
+
+  // İki cihaz farklı: kullanıcıya sor. true = sunucudakini al
+  function syncAskConflict(localData, remote) {
+    const takeRemote = confirm(
+      "Bu cihazdaki ve sunucudaki ayarlar (favori, alarm, portföy, çizim) farklı.\n\n" +
+      "Tamam: sunucudaki alınır (bu cihazdakiler bist-yedek-onceki-....json olarak iner).\n" +
+      "İptal: bu cihazdaki sunucuya yazılır (sunucudakiler silinir)."
+    );
+    if (takeRemote && syncHasData(localData)) {
+      const now = new Date();
+      downloadBlob(backupBuild(localData, now.toISOString()), backupFileName(now, "onceki"), "application/json;charset=utf-8");
+    }
+    return takeRemote;
+  }
+
+  async function syncPush(baseRev) {
+    const data = syncStrip(syncLocalData());
+    const r = await syncFetchState({
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ baseRev: baseRev, data: data }),
+    });
+    let body = {};
+    try { body = await r.json(); } catch (e) { /* yoksay */ }
+    if (r.status === 409) return { conflict: true };
+    if (!r.ok) throw new Error(body.error || "HTTP " + r.status);
+    conn.rev = body.rev;
+    conn.dirty = false;
+    connSave();
+    return { conflict: false };
+  }
+
+  // Sunucu ile bu cihazı eşitler. atBoot: açılışta (sayfa yenilemeden uygular).
+  // Dönüş: none | same | pushed | pulled | skipped
+  async function syncReconcile(atBoot) {
+    const r = await syncFetchState();
+    if (r.status === 401) throw new Error("Parola hatalı.");
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const remote = await r.json();
+    const localData = syncLocalData();
+    let act = syncDecide({ rev: conn.rev, dirty: conn.dirty, hasData: syncHasData(localData) }, remote);
+    if (act === "conflict") act = syncAskConflict(localData, remote) ? "pull" : "force-push";
+    if (act === "pull") {
+      if (!atBoot && (state.drawDraft || (state.replay && state.replay.on))) return "skipped";  // çizim/Replay sürerken sayfa yenilenmez
+      localStorage.setItem(STORE_KEY, JSON.stringify(syncApply(localData, remote.data)));
+      conn.rev = remote.rev;
+      conn.dirty = false;
+      connSave();
+      if (!atBoot) location.reload();
+      return "pulled";
+    }
+    if (act === "push" || act === "force-push") {
+      const p = await syncPush(remote.rev);
+      if (p.conflict) throw new Error("Sunucu bu sırada değişti; tekrar denenecek.");
+      return "pushed";
+    }
+    return act;
+  }
+
+  async function syncFlush() {
+    if (!conn.online || syncBusy) return;
+    syncBusy = true;
+    clearTimeout(syncTimer);
+    try {
+      const res = await syncReconcile(false);
+      if (res === "pushed") syncBadge("✓ Senkron tamam", "ok");
+      else if (res === "skipped") syncBadge("↻ Başka cihazda değişiklik var", "wait");
+      else if (conn.dirty) syncBadge("↻ Senkron bekliyor", "wait");
+      else syncBadge("");
+    } catch (e) {
+      syncBadge("⚠ Senkron: " + (e.message || "hata"), "err");
+      if (conn.dirty) syncTimer = setTimeout(syncFlush, SYNC_TICK);
+    } finally {
+      syncBusy = false;
+    }
+  }
+
+  // Açılışta bir kez: bağlantıyı kur, sunucudaki veriyi al, dinleyicileri başlat
+  async function connInit() {
+    if (isLocalHost(location.hostname)) return;   // yerel sunucu: eskisi gibi
+    conn.online = true;
+    const cfg = window.BIST_CONFIG || {};
+    const saved = connLoad();
+    conn.url = connNormalizeUrl(saved.url || cfg.apiBase || "");
+    conn.pass = typeof saved.pass === "string" ? saved.pass : "";
+    conn.rev = Number.isInteger(saved.rev) ? saved.rev : 0;
+    conn.dirty = saved.dirty === true;
+    let msg = "";
+    if (conn.url && conn.pass) {
+      const t = await connTest(conn.url, conn.pass);
+      if (!t.ok && t.status === 401) { conn.pass = ""; msg = "Parola geçersiz. Yeniden gir."; }
+    }
+    if (!conn.url || !conn.pass) await connDialog(conn.url, msg);
+    API = conn.url;
+    try {
+      const res = await syncReconcile(true);
+      if (res === "pulled") syncBadge("✓ Ayarlar sunucudan alındı", "ok");
+      else if (res === "pushed") syncBadge("✓ Senkron tamam", "ok");
+    } catch (e) {
+      syncBadge("⚠ Senkron: " + (e.message || "hata"), "err");
+    }
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" || conn.dirty) syncFlush(); });
+    window.addEventListener("online", syncFlush);
+    window.addEventListener("pagehide", () => {
+      if (!conn.dirty) return;
+      try {
+        fetch(conn.url + "/api/state", {
+          method: "PUT", keepalive: true,
+          headers: { "X-Pass": conn.pass, "Content-Type": "application/json" },
+          body: JSON.stringify({ baseRev: conn.rev, data: syncStrip(syncLocalData()) }),
+        });
+      } catch (e) { /* en iyi çaba */ }
+    });
+    setInterval(() => { if (document.visibilityState === "visible") syncFlush(); }, SYNC_TICK);
+  }
+
+  // ============================================================
+  // Yedekle / geri yükle (tüm yerel ayarlar tek JSON dosyasında)
+  // ============================================================
+  const BACKUP_APP = "bist-terminal";
+  const BACKUP_VERSION = 1;
+  const BACKUP_MAX_CHARS = 5 * 1024 * 1024;
+
+  function backupFileName(d, tag) {
+    return "bist-yedek-" + (tag ? tag + "-" : "") + d.toISOString().slice(0, 10) + ".json";
+  }
+
+  function backupBuild(data, nowIso) {
+    return JSON.stringify({ app: BACKUP_APP, version: BACKUP_VERSION, savedAt: nowIso, data: data }, null, 1);
+  }
+
+  function backupParse(text) {
+    if (typeof text !== "string" || !text.trim()) return { ok: false, error: "Dosya boş." };
+    if (text.length > BACKUP_MAX_CHARS) return { ok: false, error: "Dosya çok büyük (5 MB üstü)." };
+    let o;
+    try { o = JSON.parse(text); } catch (e) { return { ok: false, error: "Dosya okunamadı (geçerli JSON değil)." }; }
+    if (!o || typeof o !== "object" || Array.isArray(o) || o.app !== BACKUP_APP) {
+      return { ok: false, error: "Bu bir BIST Terminal yedeği değil." };
+    }
+    if (typeof o.version !== "number" || o.version > BACKUP_VERSION) {
+      return { ok: false, error: "Yedek daha yeni bir sürümden; bu sürüm okuyamıyor." };
+    }
+    if (!o.data || typeof o.data !== "object" || Array.isArray(o.data)) {
+      return { ok: false, error: "Yedek verisi bozuk." };
+    }
+    const count = Object.keys(o.data).length;
+    if (!count) return { ok: false, error: "Yedek boş; mevcut ayarlar silinmesin diye yüklenmedi." };
+    return { ok: true, data: o.data, count: count, savedAt: o.savedAt || "" };
+  }
+
+  function backupSummary(data) {
+    const n = (v) => (Array.isArray(v) ? v.length : v && typeof v === "object" ? Object.keys(v).length : 0);
+    const d = data || {};
+    return n(d.favorites) + " favori, " + n(d.alerts) + " alarm, " + n(d.portfolio) + " portföy kaydı, " +
+      n(d.drawings) + " sembolde çizim";
+  }
+
+  function exportBackup() {
+    let data = {};
+    try { data = JSON.parse(localStorage.getItem(STORE_KEY) || "{}") || {}; } catch (e) { data = {}; }
+    if (!Object.keys(data).length) {
+      toast("Yedeklenecek ayar yok.", true);
+      return;
+    }
+    const now = new Date();
+    const name = backupFileName(now);
+    downloadBlob(backupBuild(data, now.toISOString()), name, "application/json;charset=utf-8");
+    toast("Yedek indirildi: " + name + " (" + backupSummary(data) + ")");
+  }
+
+  async function importBackup(file) {
+    if (!file) return;
+    let text = "";
+    try { text = await file.text(); } catch (e) { toast("Dosya okunamadı.", true); return; }
+    const r = backupParse(text);
+    if (!r.ok) {
+      toast(r.error, true);
+      return;
+    }
+    const when = r.savedAt ? " (" + r.savedAt.slice(0, 10) + ")" : "";
+    const ok = confirm(
+      "Yedek" + when + ": " + backupSummary(r.data) + ".\n\n" +
+      "Mevcut favoriler, alarmlar, portföy, çizimler ve ayarlar bununla DEĞİŞTİRİLECEK.\n" +
+      "Önceki durum otomatik olarak bist-yedek-onceki-....json diye indirilecek.\nDevam edilsin mi?"
+    );
+    if (!ok) return;
+    // Yanlis dosya secildiyse donus yolu: mevcut durumun otomatik yedegi
+    try {
+      const cur = JSON.parse(localStorage.getItem(STORE_KEY) || "{}") || {};
+      if (Object.keys(cur).length) {
+        const now = new Date();
+        downloadBlob(backupBuild(cur, now.toISOString()), backupFileName(now, "onceki"), "application/json;charset=utf-8");
+      }
+    } catch (e) { /* okunamadiysa geri yukleme yine de devam eder */ }
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(r.data));
+    } catch (e) {
+      toast("Yedek yazılamadı: " + e.message, true);
+      return;
+    }
+    syncMarkDirty();   // online: sayfa yenilenince sunucuya yazılır
+    location.reload();
+  }
+
+  function downloadBlob(content, filename, mime) {
+    const blob = new Blob([content], { type: mime || "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  function exportCsv() {
+    if (!state.bars.length) {
+      toast("Dışa aktarılacak veri yok.", true);
+      return;
+    }
+    const rows = [["Tarih", "Acilis", "Yuksek", "Dusuk", "Kapanis", "Hacim"]];
+    state.bars.forEach((b) => rows.push([b[0], b[1], b[2], b[3], b[4], b[5] === null ? "" : b[5]]));
+
+    // Turkce Excel icin noktali virgul ayirici + BOM
+    const csv = "\ufeff" + rows.map((r) => r.join(";")).join("\r\n");
+    const fileIv = { "1m": "1dk", "2m": "2dk", "5m": "5dk", "10m": "10dk", "15m": "15dk", "30m": "30dk",
+      "1h": "1saat", "2h": "2saat", "4h": "4saat", "1d": "gunluk", "1wk": "haftalik", "1mo": "aylik" }[state.interval] || state.interval;
+    const name = state.code + "_" + fileIv + "_" + new Date().toISOString().slice(0, 10) + ".csv";
+    downloadBlob(csv, name, "text/csv;charset=utf-8");
+    toast("CSV indirildi: " + name + " (" + state.bars.length + " satır)");
+  }
+
+  function exportQuotesCsv() {
+    if (!state.favorites.length) {
+      toast("Önce favorilere hisse ekle.", true);
+      return;
+    }
+    const rows = [["Sembol", "Unvan", "Fiyat", "Degisim", "Degisim%"]];
+    state.favorites.forEach((s) => {
+      const it = state.symbolMap[s] || { code: s, name: "" };
+      const q = state.quotes[s] || {};
+      rows.push([
+        it.code, (it.name || "").replace(/;/g, ","),
+        q.price === undefined ? "" : q.price,
+        q.change === undefined ? "" : q.change,
+        q.changePct === undefined ? "" : q.changePct,
+      ]);
+    });
+    const csv = "\ufeff" + rows.map((r) => r.join(";")).join("\r\n");
+    downloadBlob(csv, "favoriler_" + new Date().toISOString().slice(0, 10) + ".csv", "text/csv;charset=utf-8");
+    toast("Favori listesi CSV olarak indirildi.");
+  }
+
+  // ============================================================
+  // Çizim araçları
+  // ============================================================
+  const DRAW_TOOLS = {
+    none: null,
+    hline: { points: 1, label: "Fiyat seviyesine tıkla" },
+    trend: { points: 2, label: "Başlangıç ve bitiş noktasına tıkla" },
+    ray: { points: 2, label: "Işının başlangıcı ve yönüne tıkla" },
+    fib: { points: 2, label: "Fibonacci için dip ve tepe noktalarına tıkla" },
+    rect: { points: 2, label: "Bölgenin iki köşesine tıkla" },
+    measure: { points: 2, label: "Ölçüm için ilk ve ikinci muma tıkla" },
+  };
+
+  const DRAW_COLORS = {
+    hline: "#f0a800",
+    trend: "#2962ff",
+    ray: "#26a69a",
+    fib: "#9c6ade",
+    rect: "rgba(41, 98, 255, 0.85)",
+    measure: "#f0a800",
+  };
+
+  function setDrawTool(tool) {
+    state.drawTool = tool || "none";
+    state.drawDraft = null;
+
+    document.querySelectorAll(".draw-btn[data-tool]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.tool === state.drawTool && state.drawTool !== "none");
+    });
+
+    if (state.drawTool === "none") {
+      el.drawHint.classList.add("hidden");
+      el.chart.style.cursor = "";
+    } else {
+      const def = DRAW_TOOLS[state.drawTool];
+      el.drawHint.textContent = def ? def.label + " · iptal için Esc" : "";
+      el.drawHint.classList.remove("hidden");
+      el.chart.style.cursor = "crosshair";
+    }
+    renderDrawings();
+  }
+
+  // Grafik tıklaması: çizim aracı aktifse nokta ekle
+  function onChartClick(param) {
+    // Çizim aracı kapalıyken: bir çizime tıklandıysa seç, değilse seçimi kaldır
+    if (state.drawTool === "none") {
+      const hit = pickDrawingAt(param);
+      if (hit) {
+        drawSelId = hit;
+        setDrawEditable(true);
+        renderDrawHandles();
+      } else {
+        drawSelId = null;
+        renderDrawHandles();
+      }
+      return;
+    }
+
+    if (!param || !param.time) return;
+
+    const tool = state.drawTool;
+    const def = DRAW_TOOLS[tool];
+    if (!def) return;
+
+    const price = getPriceFromPoint(param);
+    if (price === null) return;
+
+    const t = timeKey(param.time);
+
+    if (!state.drawDraft) state.drawDraft = { type: tool, points: [] };
+    state.drawDraft.points.push({ time: t, price: price });
+
+    if (state.drawDraft.points.length >= def.points) {
+      state.drawings.push({
+        id: "d" + Date.now() + Math.random().toString(36).slice(2, 6),
+        type: tool,
+        points: state.drawDraft.points.slice(),
+        color: DRAW_COLORS[tool] || "#2962ff",
+      });
+      state.drawDraft = null;
+      store("drawings", state.drawings);
+      renderDrawings();
+
+      // Tek noktalık araçlarda araç açık kalsın, iki noktalıda imlece dön
+      if (def.points > 1) setDrawTool("none");
+    } else {
+      renderDrawings();
+    }
+  }
+
+  function getPriceFromPoint(param) {
+    // param.seriesData içinden ana serinin değerini al
+    try {
+      if (param.seriesData && sMain) {
+        const d = param.seriesData.get(sMain);
+        if (d) {
+          if (d.close !== undefined) return d.close;
+          if (d.value !== undefined) return d.value;
+        }
+      }
+      // yedek: crosshair fiyatı
+      if (param.point && chart) {
+        const ps = chart.priceScale("right");
+        if (ps && ps.coordinateToPrice) return ps.coordinateToPrice(param.point.y);
+      }
+    } catch (e) { /* yoksay */ }
+    return null;
+  }
+
+  // Çizimleri grafiğe uygula
+  function renderDrawings() {
+    if (!chart) return;
+
+    // Eski çizim serilerini kaldır
+    drawSeries.forEach((s) => {
+      try { chart.removeSeries(s); } catch (e) { /* yoksay */ }
+    });
+    drawSeries = [];
+
+    const all = state.drawings.slice();
+    if (state.drawDraft && state.drawDraft.points.length) {
+      all.push({ ...state.drawDraft, color: DRAW_COLORS[state.drawDraft.type] || "#2962ff", draft: true });
+    }
+
+    const bars = state.bars;
+    if (!bars.length) return;
+
+    const first = bars[0][0];
+    const last = bars[bars.length - 1][0];
+
+    all.forEach((d) => {
+      try {
+        if (d.type === "hline") {
+          renderHLine(d);
+        } else if (d.type === "trend" || d.type === "ray") {
+          renderTrendLine(d, d.type === "ray");
+        } else if (d.type === "rect") {
+          renderRect(d);
+        } else if (d.type === "fib") {
+          renderFib(d);
+        } else if (d.type === "measure") {
+          renderMeasure(d);
+        }
+      } catch (e) { /* tek çizim hatası diğerlerini bozmasın */ }
+    });
+
+    el.drawBar.classList.toggle("has-drawings", state.drawings.length > 0);
+
+    // Tutamacları senkronize et
+    try { renderDrawHandles(); } catch (e) { /* yoksay */ }
+  }
+
+  // Yatay çizgi: priceLine ile
+  function renderHLine(d) {
+    if (!d.points.length) return;
+    const p = d.points[0];
+    const line = chart.addSeries(LWC.LineSeries, {
+      color: d.color, lineWidth: 1, lineStyle: LWC.LineStyle.Dashed,
+      priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
+    });
+    // Gorunur araliga iki nokta koyarak yatay cizgi olustur
+    line.setData([
+      { time: firstTime(), value: p.price },
+      { time: lastTime(), value: p.price },
+    ]);
+    drawSeries.push(line);
+  }
+
+  function firstTime() { return state.bars[0][0]; }
+  function lastTime() { return state.bars[state.bars.length - 1][0]; }
+
+  // Trend çizgisi / ışın: iki nokta arasında düz çizgi
+  function renderTrendLine(d, isRay) {
+    if (d.points.length < 2) {
+      // sadece ilk nokta var: geçici bir işaret koy
+      renderPointMarker(d.points[0], d.color);
+      return;
+    }
+    const [p1, p2] = d.points;
+    const t1 = p1.time;
+    let t2 = p2.time;
+    let price2 = p2.price;
+
+    // Işın: çizgiyi son bara kadar uzat
+    if (isRay) {
+      const tmax = lastTime();
+      if (typeof t1 === "number" && typeof t2 === "number" && t2 !== t1) {
+        const slope = (p2.price - p1.price) / (t2 - t1);
+        const tgt = Math.max(tmax, t2);
+        price2 = p1.price + slope * (tgt - t1);
+        t2 = tgt;
+      }
+    }
+
+    const line = chart.addSeries(LWC.LineSeries, {
+      color: d.color, lineWidth: 2, priceLineVisible: false,
+      lastValueVisible: false, crosshairMarkerVisible: false,
+    });
+    const data = [{ time: t1, value: p1.price }, { time: t2, value: price2 }];
+    // zaman sirasi onemli
+    data.sort((a, b) => (a.time > b.time ? 1 : a.time < b.time ? -1 : 0));
+    line.setData(data);
+    drawSeries.push(line);
+
+    renderPointMarker(p1, d.color);
+    renderPointMarker(p2, d.color);
+  }
+
+  function renderPointMarker(p, color) {
+    const s = chart.addSeries(LWC.LineSeries, {
+      color: color, lineWidth: 1, pointMarkersVisible: true,
+      pointMarkersRadius: 3, priceLineVisible: false,
+      lastValueVisible: false, crosshairMarkerVisible: false,
+    });
+    s.setData([{ time: p.time, value: p.price }]);
+    drawSeries.push(s);
+  }
+
+  // Mum ölçümü: iki nokta arasındaki değişim (fiyat, %, mum sayısı)
+  function measureInfo(bars, p1, p2) {
+    if (!p1 || !p2 || !isFinite(p1.price) || !isFinite(p2.price) || !p1.price) return null;
+    const idx = (t) => {
+      for (let i = 0; i < bars.length; i++) if (bars[i][0] === t) return i;
+      return -1;
+    };
+    const i1 = idx(p1.time);
+    const i2 = idx(p2.time);
+    const change = p2.price - p1.price;
+    return {
+      change: change,
+      pct: (change / p1.price) * 100,
+      bars: i1 >= 0 && i2 >= 0 ? Math.abs(i2 - i1) : null,
+    };
+  }
+
+  function measureLabel(m) {
+    return fmtPct(m.pct) + " · " + fmtSigned(m.change) + (m.bars !== null ? " · " + m.bars + " mum" : "");
+  }
+
+  function renderMeasure(d) {
+    if (d.points.length < 2) {
+      renderPointMarker(d.points[0], d.color);
+      return;
+    }
+    const [p1, p2] = d.points;
+    const m = measureInfo(state.bars, p1, p2);
+    if (!m) return;
+    const color = m.change >= 0 ? "#26a69a" : "#ef5350";
+    if (p1.time === p2.time) {
+      renderPointMarker(p2, color);
+      return;
+    }
+    const line = chart.addSeries(LWC.LineSeries, {
+      color: color, lineWidth: 2, lineStyle: LWC.LineStyle.Dashed, priceLineVisible: false,
+      lastValueVisible: false, crosshairMarkerVisible: false,
+    });
+    const data = [{ time: p1.time, value: p1.price }, { time: p2.time, value: p2.price }];
+    data.sort((a, b) => (a.time > b.time ? 1 : a.time < b.time ? -1 : 0));
+    line.setData(data);
+    drawSeries.push(line);
+    renderPointMarker(p1, color);
+    try {
+      LWC.createSeriesMarkers(line, [{
+        time: p2.time,
+        position: m.change >= 0 ? "aboveBar" : "belowBar",
+        color: color, shape: "circle", text: measureLabel(m),
+      }]);
+    } catch (e) { /* etiket çizilemezse çizgi yine görünür */ }
+  }
+
+  // Dikdörtgen: iki yatay çizgi + iki dikey yaklaşımı (alan serisi ile)
+  function renderRect(d) {
+    if (d.points.length < 2) {
+      renderPointMarker(d.points[0], d.color);
+      return;
+    }
+    const [p1, p2] = d.points;
+    const hi = Math.max(p1.price, p2.price);
+    const lo = Math.min(p1.price, p2.price);
+    const t1 = p1.time;
+    const t2 = p2.time;
+
+    // Area serisi tek deger alir; dikdortgen icin iki yatay cizgi kullanilir.
+    const top = chart.addSeries(LWC.LineSeries, {
+      color: d.color, lineWidth: 1, priceLineVisible: false,
+      lastValueVisible: false, crosshairMarkerVisible: false,
+    });
+    const bot = chart.addSeries(LWC.LineSeries, {
+      color: d.color, lineWidth: 1, priceLineVisible: false,
+      lastValueVisible: false, crosshairMarkerVisible: false,
+    });
+    const sorted = [t1, t2].sort();
+    top.setData([{ time: sorted[0], value: hi }, { time: sorted[1], value: hi }]);
+    bot.setData([{ time: sorted[0], value: lo }, { time: sorted[1], value: lo }]);
+    drawSeries.push(top, bot);
+  }
+
+  // Fibonacci geri çekilme seviyeleri
+  const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+
+  function renderFib(d) {
+    if (d.points.length < 2) {
+      renderPointMarker(d.points[0], d.color);
+      return;
+    }
+    const [p1, p2] = d.points;
+    const t1 = p1.time;
+    const t2 = p2.time;
+    const sorted = [t1, t2].sort();
+    const hi = Math.max(p1.price, p2.price);
+    const lo = Math.min(p1.price, p2.price);
+    const span = hi - lo;
+
+    FIB_LEVELS.forEach((lv) => {
+      const price = hi - span * lv;
+      const isKey = lv === 0 || lv === 0.5 || lv === 1;
+      const line = chart.addSeries(LWC.LineSeries, {
+        color: lv === 0.618 ? "#ff9800" : d.color,
+        lineWidth: isKey ? 1.5 : 1,
+        lineStyle: lv === 0.618 ? LWC.LineStyle.Solid : LWC.LineStyle.Dashed,
+        priceLineVisible: false, lastValueVisible: true,
+        crosshairMarkerVisible: false,
+        title: (lv * 100).toFixed(1) + "%",
+      });
+      line.setData([
+        { time: sorted[0], value: price },
+        { time: sorted[1], value: price },
+      ]);
+      drawSeries.push(line);
+    });
+
+    renderPointMarker(p1, d.color);
+    renderPointMarker(p2, d.color);
+  }
+
+  function undoDrawing() {
+    if (state.drawDraft) {
+      state.drawDraft = null;
+      renderDrawings();
+      return;
+    }
+    if (!state.drawings.length) return;
+    state.drawings.pop();
+    store("drawings", state.drawings);
+    renderDrawings();
+  }
+
+  function clearDrawings() {
+    if (!state.drawings.length && !state.drawDraft) return;
+    if (!confirm("Tüm çizimler silinsin mi?")) return;
+    state.drawings = [];
+    state.drawDraft = null;
+    store("drawings", []);
+    renderDrawings();
+  }
+
+  // ============================================================
+  // Portföy takibi
+  // ============================================================
+  function pfSummary() {
+    let cost = 0;
+    let value = 0;
+    let dayChange = 0;
+
+    state.portfolio.forEach((h) => {
+      const q = state.pfPrices[h.s] || state.quotes[h.s] || {};
+      const price = q.price;
+      const c = h.qty * h.cost;
+      cost += c;
+      if (typeof price === "number") {
+        value += h.qty * price;
+        if (typeof q.change === "number") dayChange += h.qty * q.change;
+      } else {
+        value += c; // fiyat yoksa maliyeti say
+      }
+    });
+
+    const pl = value - cost;
+    const plPct = cost > 0 ? (pl / cost) * 100 : 0;
+    return { cost, value, pl, plPct, dayChange };
+  }
+
+  function renderPortfolio() {
+    const rows = state.portfolio;
+    if (!rows.length) {
+      el.watchRows.innerHTML =
+        '<div class="tv-empty">' +
+        '<svg viewBox="0 0 24 24" width="30" height="30"><path d="M4 19V9m5 10V5m5 14v-6m5 6V8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><br>' +
+        "Portföy boş.<br>Aşağıdaki <b>Hisse ekle</b> ile<br>aldığın hisseleri ve maliyetini gir." +
+        "</div>";
+      el.wlCount.textContent = "0";
+      updatePfSummaryBar();
+      return;
+    }
+
+    el.watchRows.innerHTML = rows.map((h) => {
+      const it = state.symbolMap[h.s] || { code: h.code || h.s, name: "" };
+      const q = state.pfPrices[h.s] || state.quotes[h.s] || {};
+      const price = q.price;
+      const cost = h.qty * h.cost;
+      const value = typeof price === "number" ? h.qty * price : cost;
+      const pl = value - cost;
+      const plPct = cost > 0 ? (pl / cost) * 100 : 0;
+      const cls = dirClass(pl);
+
+      return (
+        '<div class="tv-row pf" data-s="' + esc(h.s) + '">' +
+        '<span class="tv-row-sym">' +
+        '<span class="tv-row-star" style="opacity:1;color:' + (isFav(h.s) ? "var(--warn)" : "var(--text-dim)") +
+        '" data-fav="' + esc(h.s) + '">' + (isFav(h.s) ? "★" : "☆") + "</span>" +
+        '<span class="tv-row-code">' + esc(it.code) + "</span>" +
+        '<span class="tv-row-name">' + h.qty + " × " + fmtPrice(h.cost) + "</span>" +
+        "</span>" +
+        '<span class="tv-row-last">' + fmtPrice(price) + "</span>" +
+        '<span class="tv-row-chg ' + (q.changePct !== undefined ? dirClass(q.changePct) : "flat") + '">' +
+        (q.changePct !== undefined ? fmtPct(q.changePct) : "—") + "</span>" +
+        '<span class="pf-pl ' + cls + '">' + fmtSigned(pl) + "<small>" + fmtPct(plPct) + "</small></span>" +
+        '<span class="tv-row-del" data-del-pf="' + esc(h.id) + '" title="Portföyden çıkar">×</span>' +
+        "</div>"
+      );
+    }).join("");
+
+    el.watchRows.querySelectorAll(".tv-row").forEach((n) => {
+      n.onclick = (ev) => {
+        const star = ev.target.closest("[data-fav]");
+        if (star) { ev.stopPropagation(); toggleFavorite(star.dataset.fav); return; }
+        const del = ev.target.closest("[data-del-pf]");
+        if (del) { ev.stopPropagation(); removePortfolio(del.dataset.delPf); return; }
+        const s = n.dataset.s;
+        const item = state.symbolMap[s] || { s: s, code: s.replace(/\..*$/, ""), name: "" };
+        selectSymbol(item);
+      };
+    });
+
+    el.wlCount.textContent = rows.length + " hisse";
+    updatePfSummaryBar();
+  }
+
+  function updatePfSummaryBar() {
+    const sm = pfSummary();
+    if (!state.portfolio.length) {
+      el.sideFooterBar.innerHTML = '<span>Portföy boş</span>';
+      return;
+    }
+    const cls = dirClass(sm.pl);
+    el.sideFooterBar.innerHTML =
+      '<span>Maliyet ' + fmtPrice(sm.cost) + "</span>" +
+      '<span>Değer ' + fmtPrice(sm.value) + "</span>" +
+      '<span class="' + cls + '">' + fmtSigned(sm.pl) + " (" + fmtPct(sm.plPct) + ")</span>";
+  }
+
+  function addPortfolio(s, code, qty, cost) {
+    if (!s || !qty || !cost) return;
+    const existing = state.portfolio.find((h) => h.s === s);
+
+    if (existing) {
+      // Ortalama maliyet güncelle
+      const totalQty = existing.qty + qty;
+      existing.cost = (existing.qty * existing.cost + qty * cost) / totalQty;
+      existing.qty = totalQty;
+    } else {
+      state.portfolio.push({
+        id: "p" + Date.now() + Math.random().toString(36).slice(2, 6),
+        s: s, code: code, qty: qty, cost: cost,
+      });
+    }
+    store("portfolio", state.portfolio);
+    renderPortfolio();
+    loadPortfolioPrices();
+    toast("Portföye eklendi: " + code);
+  }
+
+  function removePortfolio(id) {
+    const i = state.portfolio.findIndex((h) => h.id === id);
+    if (i < 0) return;
+    const code = state.portfolio[i].code;
+    state.portfolio.splice(i, 1);
+    store("portfolio", state.portfolio);
+    renderPortfolio();
+    toast(code + " portföyden çıkarıldı.");
+  }
+
+  async function loadPortfolioPrices() {
+    const syms = state.portfolio.map((h) => h.s);
+    if (!syms.length) return;
+    try {
+      const r = await apiFetch(API + "/api/quotes?symbols=" + encodeURIComponent(syms.slice(0, 40).join(",")));
+      if (!r.ok) return;
+      const d = await r.json();
+      (d.quotes || []).forEach((q) => {
+        if (q && q.s && !q.error) state.pfPrices[q.s] = q;
+      });
+      if (state.listMode === "portfolio") renderPortfolio();
+    } catch (e) { /* sessiz */ }
+  }
+
+  function openPortfolioAdd() {
+    const code = prompt("Hisse kodu (örn. ASELS):", state.code || "");
+    if (!code) return;
+    const upper = String(code).trim().toUpperCase();
+    const item = state.symbolMap[upper + ".IS"] ||
+      state.symbols.find((x) => (x.code || "").toUpperCase() === upper);
+    if (!item) { toast("Sembol bulunamadı: " + upper, true); return; }
+
+    const qtyStr = prompt(item.code + " - Adet:", "100");
+    if (!qtyStr) return;
+    const qty = parseFloat(String(qtyStr).replace(",", "."));
+    if (!qty || qty <= 0) { toast("Geçersiz adet.", true); return; }
+
+    const cur = state.quotes[item.s] || state.pfPrices[item.s] || {};
+    const defCost = cur.price !== undefined ? cur.price : (item.last || "");
+    const costStr = prompt(item.code + " - Ortalama maliyet:", String(defCost));
+    if (!costStr) return;
+    const cost = parseFloat(String(costStr).replace(",", "."));
+    if (!cost || cost <= 0) { toast("Geçersiz maliyet.", true); return; }
+
+    addPortfolio(item.s, item.code, qty, cost);
+  }
+
+  // ============================================================
+  // Fiyat alarmları
+  // ============================================================
+  function renderAlerts() {
+    const active = state.alerts.filter((a) => a.active);
+    el.alertDot.classList.toggle("hidden", active.length === 0);
+
+    let html = "";
+    if (!state.alerts.length) {
+      html += '<div class="tv-empty" style="padding:16px 12px">Henüz alarm yok.<br>Aşağıdan ekle.</div>';
+    } else {
+      html += '<div class="dd-label">Alarmlar</div>';
+      state.alerts.forEach((a) => {
+        const q = state.quotes[a.s] || {};
+        const triggered = a.triggered && a.active;
+        html +=
+          '<div class="dd-item alarm-item' + (triggered ? " on" : "") + '" data-alert="' + a.id + '">' +
+          '<span style="width:12px;text-align:center;color:' + (a.active ? (triggered ? "var(--warn)" : "var(--up)") : "var(--text-dim)") + '">' +
+          (a.active ? (triggered ? "!" : "•") : "○") + "</span>" +
+          '<span style="flex:1;min-width:0">' +
+          '<b style="font-family:var(--font-mono)">' + esc(a.code) + "</b> " +
+          (a.dir === "above" ? "≥" : "≤") + " <span style='font-family:var(--font-mono)'>" + fmtPrice(a.price) + "</span>" +
+          (q.price !== undefined ? '<span style="color:var(--text-dim);font-size:10px"> (şu an ' + fmtPrice(q.price) + ")</span>" : "") +
+          "</span>" +
+          '<button class="tv-row-del" style="display:flex;position:static;transform:none" data-del-alert="' + a.id + '">×</button>' +
+          "</div>";
+      });
+    }
+
+    html +=
+      '<div class="dd-sep"></div>' +
+      '<div class="dd-item" data-new-alert="1">' +
+      '<span style="width:12px;text-align:center;color:var(--accent)">＋</span>' +
+      "<span>Yeni alarm ekle</span></div>" +
+      '<div class="dd-hint">Alarmlar 15 sn\'de bir kontrol edilir. Tarayıcı bildirimi de gönderilir.</div>';
+
+    el.alertsMenu.innerHTML = html;
+
+    el.alertsMenu.querySelectorAll("[data-del-alert]").forEach((n) => {
+      n.onclick = (ev) => {
+        ev.stopPropagation();
+        removeAlert(n.dataset.delAlert);
+      };
+    });
+
+    el.alertsMenu.querySelectorAll("[data-alert]").forEach((n) => {
+      n.onclick = (ev) => {
+        if (ev.target.closest("[data-del-alert]")) return;
+        const a = state.alerts.find((x) => x.id === n.dataset.alert);
+        if (!a) return;
+        a.active = !a.active;
+        if (a.active) a.triggered = false;
+        store("alerts", state.alerts);
+        renderAlerts();
+      };
+    });
+
+    const addBtn = el.alertsMenu.querySelector("[data-new-alert]");
+    if (addBtn) addBtn.onclick = (ev) => { ev.stopPropagation(); createAlert(); };
+  }
+
+  async function createAlert() {
+    const code = prompt("Alarm kurulacak hisse kodu:", state.code || "");
+    if (!code) return;
+    const upper = String(code).trim().toUpperCase();
+    const item = state.symbolMap[upper + ".IS"] ||
+      state.symbols.find((x) => (x.code || "").toUpperCase() === upper);
+    if (!item) { toast("Sembol bulunamadı: " + upper, true); return; }
+
+    // Yon belirlemek icin guncel fiyat sart; onbellekte yoksa cek
+    let q = state.quotes[item.s] || {};
+    if (q.price === undefined) {
+      try {
+        const r = await apiFetch(API + "/api/quotes?symbols=" + encodeURIComponent(item.s));
+        const d = r.ok ? await r.json() : null;
+        const found = d && (d.quotes || [])[0];
+        if (found && !found.error && found.price !== undefined) q = state.quotes[item.s] = found;
+      } catch (e) { /* asagida bildirilir */ }
+      if (q.price === undefined) { toast(item.code + ": fiyat alınamadı, alarm kurulmadı.", true); return; }
+    }
+    const defPrice = q.price !== undefined ? q.price : (item.last || "");
+    const priceStr = prompt(item.code + " - Fiyat seviyesi:", String(defPrice));
+    if (!priceStr) return;
+    const price = parseFloat(String(priceStr).replace(",", "."));
+    if (!price || price <= 0) { toast("Geçersiz fiyat.", true); return; }
+
+    const cur = q.price;
+    const dir = price < cur ? "below" : "above";
+
+    state.alerts.push({
+      id: "a" + Date.now() + Math.random().toString(36).slice(2, 6),
+      s: item.s, code: item.code, price: price, dir: dir,
+      active: true, triggered: false,
+    });
+    store("alerts", state.alerts);
+    renderAlerts();
+
+    // bildirim izni iste
+    if ("Notification" in window && Notification.permission === "default") {
+      Notification.requestPermission().catch(() => {});
+    }
+    toast("Alarm kuruldu: " + item.code + " " + (dir === "above" ? "≥" : "≤") + " " + fmtPrice(price));
+  }
+
+  function removeAlert(id) {
+    const i = state.alerts.findIndex((a) => a.id === id);
+    if (i < 0) return;
+    state.alerts.splice(i, 1);
+    store("alerts", state.alerts);
+    renderAlerts();
+  }
+
+  function checkAlerts() {
+    if (!state.alerts.length) return;
+
+    // Alarmlı sembollerin fiyatlarını çek
+    const syms = [...new Set(state.alerts.filter((a) => a.active).map((a) => a.s))];
+    if (!syms.length) return;
+
+    apiFetch(API + "/api/quotes?symbols=" + encodeURIComponent(syms.slice(0, 40).join(",")))
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!d || !d.quotes) return;
+        let changed = false;
+
+        d.quotes.forEach((q) => {
+          if (!q || q.error || q.price === undefined) return;
+          state.quotes[q.s] = q;
+
+          state.alerts.forEach((a) => {
+            if (!a.active || a.s !== q.s) return;
+            const hit = a.dir === "above" ? q.price >= a.price : q.price <= a.price;
+            if (hit && !a.triggered) {
+              a.triggered = true;
+              changed = true;
+              fireAlert(a, q.price);
+            }
+          });
+        });
+
+        if (changed) {
+          store("alerts", state.alerts);
+          renderAlerts();
+        }
+      })
+      .catch(() => {});
+  }
+
+  function fireAlert(a, price) {
+    const msg = a.code + " " + (a.dir === "above" ? "≥" : "≤") + " " + fmtPrice(a.price) + " (şu an " + fmtPrice(price) + ")";
+    toast("🔔 ALARM: " + msg);
+
+    // sesli uyarı (basit bip)
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) {
+        const ctx = new AC();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.frequency.value = 880;
+        osc.type = "sine";
+        gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.45);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.5);
+      }
+    } catch (e) { /* yoksay */ }
+
+    // tarayıcı bildirimi
+    try {
+      if ("Notification" in window && Notification.permission === "granted") {
+        new Notification("BIST Terminal Alarm", { body: msg, tag: a.id });
+      }
+    } catch (e) { /* yoksay */ }
+  }
+
+  // Tüm açılır menüleri kapat (istediğin menü hariç)
+  function closeAllMenus(except) {
+    [el.indicatorMenu, el.typeMenu, el.compareMenu, el.exportMenu, el.alertsMenu,
+     el.wlDropdown, el.wlMenuDropdown,
+     ...document.querySelectorAll(".more-menu")].forEach((m) => {
+      if (!m || m === except) return;
+      // Sabit konumlu menüler kapanırken konum/sınıf temizlenir
+      if (m.classList.contains("tv-dropdown-fixed")) hideFixedMenu(m);
+      else m.classList.add("hidden");
+    });
+  }
+
+  // Kaydırılabilir panel içindeki menü, panelin overflow'u yüzünden kırpılıyordu.
+  // Menüyü, açan düğmenin altına gövdeye sabitleyerek konumlandırırız.
+  function placeFixedMenu(menu, anchor, alignRight) {
+    if (!menu || !anchor) return;
+    menu.classList.add("tv-dropdown-fixed");
+    menu.classList.remove("hidden");
+
+    const a = anchor.getBoundingClientRect();
+    const m = menu.getBoundingClientRect();
+    const pad = 6;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+
+    // Yatay: düğmenin soluna hizala; sağa taşarsa içeri çek
+    let left = alignRight ? a.right - m.width : a.left;
+    left = Math.max(pad, Math.min(left, vw - m.width - pad));
+
+    // Dikey: düğmenin altına; aşağı taşarsa yukarı aç
+    let top = a.bottom + 4;
+    if (top + m.height > vh - pad) {
+      const above = a.top - m.height - 4;
+      top = above >= pad ? above : Math.max(pad, vh - m.height - pad);
+    }
+
+    menu.style.left = left + "px";
+    menu.style.top = top + "px";
+    menu.style.right = "auto";
+  }
+
+  // Fixed menüleri temizle (kapatırken konum sıfırlanır)
+  function hideFixedMenu(menu) {
+    if (!menu) return;
+    menu.classList.add("hidden");
+    menu.classList.remove("tv-dropdown-fixed");
+    menu.style.left = "";
+    menu.style.top = "";
+  }
+
+  // ============================================================
+  // Sembol karşılaştırma
+  // ============================================================
+  function renderCompareMenu() {
+    const max = 5;
+    const full = state.compare.length >= max;
+
+    let html = '<div class="dd-label">Karşılaştır (yüzde olarak)</div>';
+
+    html += state.compare.map((c) =>
+      '<div class="dd-item on" data-cmp-toggle="' + esc(c.s) + '">' +
+      '<span class="lg-swatch" style="background:' + c.color + '"></span>' +
+      "<span>" + esc(c.code) + "</span>" +
+      '<span class="tv-dd-count" style="color:var(--down)">kaldır</span></div>'
+    ).join("");
+
+    html += '<div class="dd-sep"></div>';
+
+    if (full) {
+      html += '<div class="dd-hint">En fazla ' + max + " sembol karşılaştırılabilir.</div>";
+    } else {
+      // Favorilerden hızlı seçim
+      const favs = state.favorites.filter((s) => !state.compare.some((c) => c.s === s));
+      if (favs.length) {
+        html += '<div class="dd-label">Favorilerden ekle</div>';
+        html += favs.slice(0, 8).map((s) => {
+          const it = state.symbolMap[s] || { code: s };
+          return '<div class="dd-item" data-cmp-add="' + esc(s) + '">' +
+            '<span style="width:12px;text-align:center;opacity:.6">＋</span>' +
+            "<span>" + esc(it.code) + "</span></div>";
+        }).join("");
+      }
+
+      // Endeksler (kıyas için en sık kullanılan)
+      const idx = ((state.groups["endeks"] || {}).items || []).slice(0, 5)
+        .filter((it) => !state.compare.some((c) => c.s === it.s));
+      if (idx.length) {
+        html += '<div class="dd-label">Endeksler</div>';
+        html += idx.map((it) =>
+          '<div class="dd-item" data-cmp-add="' + esc(it.s) + '">' +
+          '<span style="width:12px;text-align:center;opacity:.6">＋</span>' +
+          "<span>" + esc(it.code) + "</span></div>"
+        ).join("");
+      }
+
+      html += '<div class="dd-sep"></div>' +
+        '<div class="dd-item" data-cmp-add-prompt="1">' +
+        '<span style="width:12px;text-align:center;color:var(--accent)">＋</span>' +
+        "<span>Başka sembol ekle…</span></div>";
+    }
+
+    html += '<div class="dd-hint">Her sembol kendi başlangıç fiyatına göre % olarak çizilir.</div>';
+    el.compareMenu.innerHTML = html;
+
+    el.compareMenu.querySelectorAll("[data-cmp-toggle]").forEach((n) => {
+      n.onclick = (ev) => { ev.stopPropagation(); removeCompare(n.dataset.cmpToggle); };
+    });
+    el.compareMenu.querySelectorAll("[data-cmp-add]").forEach((n) => {
+      n.onclick = (ev) => { ev.stopPropagation(); addCompare(n.dataset.cmpAdd); };
+    });
+    const promptBtn = el.compareMenu.querySelector("[data-cmp-add-prompt]");
+    if (promptBtn) {
+      promptBtn.onclick = (ev) => {
+        ev.stopPropagation();
+        const v = prompt("Karşılaştırılacak sembol kodu (örn. XU100):", "");
+        if (!v) return;
+        const upper = String(v).trim().toUpperCase();
+        const item = state.symbolMap[upper + ".IS"] ||
+          state.symbols.find((x) => (x.code || "").toUpperCase() === upper);
+        if (item) addCompare(item.s);
+        else toast("Sembol bulunamadı: " + upper, true);
+      };
+    }
+  }
+
+  async function addCompare(s) {
+    if (!s || state.compare.length >= 5) return;
+    if (state.compare.some((c) => c.s === s)) return;
+
+    const it = state.symbolMap[s] || { s: s, code: s.replace(/\..*$/, "") };
+    const color = CMP_COLORS[state.compare.length % CMP_COLORS.length];
+
+    state.compare.push({ s: s, code: it.code, color: color, bars: [], pct: [] });
+    el.compareMenu.classList.add("hidden");
+    renderChips();
+    await loadCompareBars();
+  }
+
+  function removeCompare(s) {
+    const i = state.compare.findIndex((c) => c.s === s);
+    if (i < 0) return;
+    state.compare.splice(i, 1);
+    // renkleri yeniden ata
+    state.compare.forEach((c, idx) => { c.color = CMP_COLORS[idx % CMP_COLORS.length]; });
+    el.compareMenu.classList.add("hidden");
+    renderChips();
+    drawCompare();
+    renderCompareMenu();
+  }
+
+  async function loadCompareBars(silent) {
+    if (!state.compare.length) return;
+    const seq = state.reqSeq;
+    state.compareLoading = true;
+
+    await Promise.all(state.compare.map(async (c) => {
+      try {
+        const url = barsUrl(c.s, state.interval, state.range);
+        const r = await apiFetch(url);
+        if (!r.ok) return;
+        const d = await r.json();
+        if (seq === state.reqSeq) c.bars = d.bars || [];
+      } catch (e) { /* sessiz */ }
+    }));
+
+    state.compareLoading = false;
+    if (seq !== state.reqSeq || (silent && state.replay.on)) return;
+    drawCompare();
+    if (!silent) renderCompareMenu();
+  }
+
+  // Karsilastirma mumlarini verilen ana zamana kadar (dahil) kes; cut yoksa hepsi
+  function compareUpTo(bars, cut) {
+    if (cut === null || cut === undefined) return bars;
+    return bars.filter((b) => b[0] <= cut);
+  }
+
+  // Karşılaştırma çizgilerini çiz (yüzde normalize)
+  function drawCompare() {
+    if (!chart) return;
+
+    cmpSeries.forEach((s) => {
+      try { chart.removeSeries(s); } catch (e) { /* yoksay */ }
+    });
+    cmpSeries = [];
+
+    if (!state.compare.length || !state.bars.length) {
+      renderChips();
+      return;
+    }
+
+    // Ana sembolün ilk kapanışı referans
+    const baseClose = state.bars[0][4];
+    // Replay acikken gelecegi gostermesin: oynatilan muma kadar
+    const cut = state.replay && state.replay.on
+      ? state.bars[Math.min(state.replay.pos, state.bars.length - 1)][0]
+      : null;
+
+    state.compare.forEach((c) => {
+      if (!c.bars || !c.bars.length) return;
+      const cBase = c.bars[0][4];
+      if (!cBase) return;
+
+      const data = compareUpTo(c.bars, cut).map((b) => ({
+        time: b[0],
+        value: (b[4] / cBase) * 100, // 100 = başlangıç
+      }));
+
+      const s = chart.addSeries(LWC.LineSeries, {
+        color: c.color, lineWidth: 1.5,
+        priceScaleId: "left",          // sol eksende yüzde
+        priceLineVisible: false, lastValueVisible: true,
+        crosshairMarkerVisible: false,
+        title: c.code,
+      });
+      s.setData(data);
+      cmpSeries.push(s);
+    });
+
+    // Sol eksen görünür olsun (yüzde)
+    try {
+      chart.priceScale("left").applyOptions({
+        visible: true,
+        borderColor: "transparent",
+        scaleMargins: { top: 0.08, bottom: 0.22 },
+      });
+    } catch (e) { /* yoksay */ }
+
+    // Ana seri sağ eksende; sol ekseni gorunur yapinca cizim alanini kucultmesin
+    void baseClose;
+    renderChips();
+  }
+
+  function renderChips() {
+    if (!el.compareChips) return;
+    if (!state.compare.length) {
+      el.compareChips.innerHTML = "";
+      return;
+    }
+    el.compareChips.innerHTML = state.compare.map((c) =>
+      '<span class="cmp-chip"><span class="cmp-dot" style="background:' + c.color + '"></span>' +
+      esc(c.code) +
+      '<button class="cmp-x" data-cmp-rm="' + esc(c.s) + '" title="Kaldır">×</button></span>'
+    ).join("");
+
+    el.compareChips.querySelectorAll("[data-cmp-rm]").forEach((n) => {
+      n.onclick = (ev) => { ev.stopPropagation(); removeCompare(n.dataset.cmpRm); };
+    });
+  }
+
+  // ============================================================
+  // Çoklu grafik ızgarası
+  // ============================================================
+  let gridCharts = [];   // [{ cell, chart, series, symbol, code, name, bars }]
+  let gridCount = 4;
+
+  function gridSymbols() {
+    // Izgara için varsayılan semboller: favoriler + mevcut + birkaç endeks
+    const pool = [];
+    (state.favorites || []).forEach((s) => pool.push(s));
+    if (state.symbol) pool.push(state.symbol);
+    ["XU100.IS", "GARAN.IS", "THYAO.IS", "ASELS.IS", "XBANK.IS", "USDTRY=X"].forEach((s) => pool.push(s));
+
+    const uniq = [];
+    pool.forEach((s) => {
+      if (s && uniq.indexOf(s) < 0 && state.symbolMap[s]) uniq.push(s);
+    });
+    return uniq.slice(0, 8);
+  }
+
+  async function openGrid() {
+    el.gridOverlay.classList.remove("hidden");
+    await buildGrid(gridCount);
+  }
+
+  function closeGrid() {
+    el.gridOverlay.classList.add("hidden");
+    destroyGrid();
+  }
+
+  function destroyGrid() {
+    gridCharts.forEach((g) => {
+      try { g.chart.remove(); } catch (e) { /* yoksay */ }
+    });
+    gridCharts = [];
+    if (el.gridBody) el.gridBody.innerHTML = "";
+  }
+
+  async function buildGrid(count) {
+    gridCount = count;
+    destroyGrid();
+    el.gridBody.setAttribute("data-count", String(count));
+    el.gridBody.innerHTML = "";
+
+    const syms = gridSymbols();
+    if (!syms.length) {
+      el.gridBody.innerHTML = '<div class="tv-empty" style="padding:30px">Önce bir sembol aç veya favori ekle.</div>';
+      return;
+    }
+
+    // Hücre iskeletlerini kur
+    for (let i = 0; i < count; i++) {
+      const sym = syms[i % syms.length];
+      const it = state.symbolMap[sym] || { code: sym, name: "" };
+
+      const cell = document.createElement("div");
+      cell.className = "grid-cell";
+      cell.dataset.idx = String(i);
+      cell.innerHTML =
+        '<div class="grid-cell-head">' +
+        '<span class="grid-cell-code">' + esc(it.code) + "</span>" +
+        '<span class="grid-cell-price" data-gprice="' + i + '">—</span>' +
+        '<span class="grid-cell-chg" data-gchg="' + i + '">—</span>' +
+        "</div>" +
+        '<div class="grid-cell-body" data-gbody="' + i + '"></div>' +
+        '<div class="grid-cell-actions">' +
+        '<button class="grid-cell-btn" data-gchange="' + i + '" title="Sembol değiştir">⇄</button>' +
+        '<button class="grid-cell-btn" data-gfocus="' + i + '" title="Ana grafikte aç">⤢</button>' +
+        "</div>";
+
+      el.gridBody.appendChild(cell);
+
+      // Mini grafik
+      const bodyEl = cell.querySelector('[data-gbody="' + i + '"]');
+      let chart = null;
+      let series = null;
+      try {
+        chart = LWC.createChart(bodyEl, {
+          layout: {
+            background: { type: "solid", color: isDark() ? "#0c1016" : "#ffffff" },
+            textColor: isDark() ? "#d1d4dc" : "#131722",
+            fontSize: 9,
+            fontFamily: '-apple-system, "Segoe UI", Roboto, sans-serif',
+          },
+          grid: {
+            vertLines: { color: isDark() ? "#1a1e29" : "#f2f4f8" },
+            horzLines: { color: isDark() ? "#1a1e29" : "#f2f4f8" },
+          },
+          rightPriceScale: { borderColor: isDark() ? "#2a2e39" : "#e0e3eb", scaleMargins: { top: 0.18, bottom: 0.08 } },
+          timeScale: { borderColor: isDark() ? "#2a2e39" : "#e0e3eb", timeVisible: false, secondsVisible: false, visible: false },
+          crosshair: { mode: LWC.CrosshairMode.Normal },
+          handleScroll: false,
+          handleScale: false,
+          width: Math.max(1, bodyEl.clientWidth),
+          height: Math.max(1, bodyEl.clientHeight),
+        });
+
+        series = chart.addSeries(LWC.CandlestickSeries, {
+          upColor: COLORS.up, downColor: COLORS.down,
+          borderUpColor: COLORS.up, borderDownColor: COLORS.down,
+          wickUpColor: COLORS.up, wickDownColor: COLORS.down,
+          priceLineVisible: false, lastValueVisible: false,
+        });
+      } catch (e) {
+        chart = null;
+      }
+
+      gridCharts.push({
+        cell: cell, chart: chart, series: series, bodyEl: bodyEl,
+        symbol: sym, code: it.code, name: it.name || "", bars: [], quote: null,
+      });
+    }
+
+    // Boyutlandırma
+    requestAnimationFrame(resizeGrid);
+    setTimeout(resizeGrid, 120);
+    setTimeout(resizeGrid, 400);
+
+    // Verileri yükle
+    await Promise.all(gridCharts.map((g) => loadGridChart(g)));
+
+    bindGridEvents();
+  }
+
+  function resizeGrid() {
+    gridCharts.forEach((g) => {
+      if (!g.chart) return;
+      const w = g.bodyEl.clientWidth;
+      const h = g.bodyEl.clientHeight;
+      if (w > 0 && h > 0) {
+        try { g.chart.resize(w, h); } catch (e) { /* yoksay */ }
+      }
+    });
+  }
+
+  async function loadGridChart(g, silent) {
+    if (!g.chart || !g.series) return;
+    const symbol = g.symbol;
+    try {
+      const url =
+        barsUrl(g.symbol, state.interval, state.range);
+      const r = await apiFetch(url);
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const d = await r.json();
+      // Beklerken kutu kapandiysa veya sembolu degistiyse yaniti at
+      if (g.symbol !== symbol || gridCharts.indexOf(g) < 0) return;
+      g.bars = d.bars || [];
+      g.quote = d.quote || {};
+
+      g.series.setData(g.bars.map((b) => ({ time: b[0], open: b[1], high: b[2], low: b[3], close: b[4] })));
+      if (!silent) g.chart.timeScale().fitContent();
+
+      // Başlıkta fiyat/değişim
+      const pEl = document.querySelector('[data-gprice="' + g.cell.dataset.idx + '"]');
+      const cEl = document.querySelector('[data-gchg="' + g.cell.dataset.idx + '"]');
+      if (pEl) pEl.textContent = fmtPrice(g.quote.price);
+      if (cEl) {
+        cEl.textContent = fmtPct(g.quote.changePct);
+        cEl.className = "grid-cell-chg " + dirClass(g.quote.change);
+      }
+    } catch (e) {
+      if (silent) return;
+      const bodyEl = g.bodyEl;
+      if (bodyEl) bodyEl.innerHTML = '<div class="tv-empty" style="padding:20px;font-size:10px">yüklenemedi</div>';
+    }
+  }
+
+  function bindGridEvents() {
+    // Hücreye tıkla -> ana grafiğe geç
+    el.gridBody.querySelectorAll(".grid-cell").forEach((cell) => {
+      cell.onclick = (ev) => {
+        if (ev.target.closest("[data-gchange]") || ev.target.closest("[data-gfocus]")) return;
+        const i = parseInt(cell.dataset.idx, 10);
+        const g = gridCharts[i];
+        if (!g) return;
+        closeGrid();
+        selectSymbolByCode(g.code);
+      };
+    });
+
+    // Sembol değiştir
+    el.gridBody.querySelectorAll("[data-gchange]").forEach((b) => {
+      b.onclick = (ev) => {
+        ev.stopPropagation();
+        const i = parseInt(b.dataset.gchange, 10);
+        const g = gridCharts[i];
+        if (!g) return;
+        const v = prompt("Yeni sembol kodu:", g.code);
+        if (!v) return;
+        const upper = String(v).trim().toUpperCase();
+        const item = state.symbolMap[upper + ".IS"] ||
+          state.symbols.find((x) => (x.code || "").toUpperCase() === upper);
+        if (!item) { toast("Sembol bulunamadı: " + upper, true); return; }
+        changeGridSymbol(i, item);
+      };
+    });
+
+    // Ana grafikte aç
+    el.gridBody.querySelectorAll("[data-gfocus]").forEach((b) => {
+      b.onclick = (ev) => {
+        ev.stopPropagation();
+        const i = parseInt(b.dataset.gfocus, 10);
+        const g = gridCharts[i];
+        if (!g) return;
+        closeGrid();
+        selectSymbolByCode(g.code);
+      };
+    });
+
+    // Pencere boyutu değişince
+    if (window.ResizeObserver && el.gridBody) {
+      if (gridRO) gridRO.disconnect();
+      gridRO = new ResizeObserver(() => resizeGrid());
+      gridRO.observe(el.gridBody);
+    }
+  }
+
+  let gridRO = null;
+
+  async function changeGridSymbol(idx, item) {
+    const g = gridCharts[idx];
+    if (!g || !g.chart) return;
+
+    g.symbol = item.s;
+    g.code = item.code;
+    g.name = item.name || "";
+
+    const codeEl = g.cell.querySelector(".grid-cell-code");
+    if (codeEl) codeEl.textContent = item.code;
+
+    await loadGridChart(g);
+  }
+
+  let heatmapData = null;                 // ekrandaki seçimin verisi
+  let heatmapIndex = "XU030";             // XU030 | XU100 | all
+  const heatmapCache = {};
+  const heatmapLoading = {};
+
+  async function openHeatmap() {
+    el.heatmapOverlay.classList.remove("hidden");
+    syncHeatmapTabs();
+    if (!heatmapData) {
+      await loadHeatmap();
+    } else {
+      renderHeatmap();
+      loadHeatmap(true);
+    }
+  }
+
+  function closeHeatmap() {
+    el.heatmapOverlay.classList.add("hidden");
+  }
+
+  function syncHeatmapTabs() {
+    document.querySelectorAll("[data-hm-index]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.hmIndex === heatmapIndex);
+    });
+  }
+
+  function setHeatmapIndex(id) {
+    if (id === heatmapIndex) return;
+    heatmapIndex = id;
+    store("heatmapIndex", id);
+    syncHeatmapTabs();
+    heatmapData = heatmapCache[id] || null;
+    el.heatmapBody.scrollTop = 0;
+    if (el.heatmapFoot) el.heatmapFoot.innerHTML = "";
+    if (heatmapData) {
+      renderHeatmap();
+      loadHeatmap(true);
+    } else {
+      loadHeatmap();
+    }
+  }
+
+  async function loadHeatmap(silent) {
+    const index = heatmapIndex;
+    if (!silent) el.heatmapBody.innerHTML = '<div class="tv-empty">Yükleniyor…</div>';
+    if (heatmapLoading[index]) return;
+    heatmapLoading[index] = true;
+    try {
+      const r = await apiFetch(API + "/api/heatmap?index=" + index);
+      if (!r.ok) {
+        let msg = "HTTP " + r.status;
+        try { msg = (await r.json()).error || msg; } catch (e2) { /* yoksay */ }
+        throw new Error(msg);
+      }
+      heatmapCache[index] = await r.json();
+    } catch (e) {
+      // Seçim bu arada değiştiyse hata yeni ekrana yazılmaz
+      if (!silent && index === heatmapIndex) {
+        el.heatmapBody.innerHTML = '<div class="tv-empty">Isı haritası yüklenemedi: ' + esc(e.message) + "</div>";
+      }
+      return;
+    } finally {
+      heatmapLoading[index] = false;
+    }
+    if (index !== heatmapIndex) return;
+    heatmapData = heatmapCache[index];
+    const top = el.heatmapBody.scrollTop;
+    renderHeatmap();
+    el.heatmapBody.scrollTop = top;
+  }
+
+  // Değişim yüzdesine göre renk (TradingView tonları)
+  function heatColor(chg) {
+    if (chg === null || chg === undefined || !isFinite(chg)) return "#3a3f4b";
+    // -5% ve altı koyu kırmızı, +5% ve üstü koyu yeşil
+    const c = Math.max(-5, Math.min(5, chg)) / 5; // -1..1
+    if (c >= 0) {
+      // gri -> yesil
+      const t = c;
+      const r = Math.round(30 + (15 - 30) * t);
+      const g = Math.round(38 + (122 - 38) * t);
+      const b = Math.round(52 + (77 - 52) * t);
+      return "rgb(" + r + "," + g + "," + b + ")";
+    }
+    const t = -c;
+    const r = Math.round(30 + (178 - 30) * t);
+    const g = Math.round(38 + (40 - 38) * t);
+    const b = Math.round(52 + (51 - 52) * t);
+    return "rgb(" + r + "," + g + "," + b + ")";
+  }
+
+  function renderHeatmap() {
+    if (!heatmapData || !heatmapData.items) return;
+
+    // Sektöre göre grupla
+    const bySector = {};
+    let total = 0;
+    let sumChg = 0;
+    let upCount = 0;
+    let downCount = 0;
+
+    heatmapData.items.forEach((it) => {
+      if (it.change === null || it.change === undefined) return;
+      const s = it.sector || "Diğer";
+      if (!bySector[s]) bySector[s] = { items: [], sum: 0, count: 0 };
+      bySector[s].items.push(it);
+      bySector[s].sum += it.change;
+      bySector[s].count++;
+      total++;
+      sumChg += it.change;
+      if (it.change > 0) upCount++;
+      else if (it.change < 0) downCount++;
+    });
+
+    // Sektörleri ortalama değişime göre sırala (en güçlü üstte)
+    const sectors = Object.keys(bySector).map((name) => {
+      const g = bySector[name];
+      return {
+        name: name,
+        items: g.items.sort((a, b) => (b.mcap || 0) - (a.mcap || 0)),
+        avg: g.sum / g.count,
+        count: g.count,
+      };
+    }).sort((a, b) => b.avg - a.avg);
+
+    el.heatmapBody.innerHTML = sectors.map((sec) => {
+      const avgCls = dirClass(sec.avg);
+      return (
+        '<div class="hm-sector">' +
+        '<div class="hm-sector-head">' +
+        '<span style="width:7px;height:7px;border-radius:2px;background:' + heatColor(sec.avg) + '"></span>' +
+        '<span>' + esc(SECTOR_TR[sec.name] || sec.name) + "</span>" +
+        '<span class="hm-cnt">' + sec.count + " hisse</span>" +
+        '<span class="hm-avg ' + avgCls + '">' + fmtPct(sec.avg) + "</span>" +
+        "</div>" +
+        '<div class="hm-tiles">' +
+        sec.items.map((it) =>
+          '<button class="hm-tile" data-hm="' + esc(it.code) + '" ' +
+          'style="background:' + heatColor(it.change) + '" ' +
+          'title="' + esc(it.name) + " — " + fmtPrice(it.price) + " (" + fmtPct(it.change) + ')">' +
+          '<span class="hm-code">' + esc(it.code) + "</span>" +
+          '<span class="hm-chg">' + fmtPct(it.change) + "</span>" +
+          "</button>"
+        ).join("") +
+        "</div></div>"
+      );
+    }).join("");
+
+    // Kutucuğa tıklayınca hisseyi aç
+    el.heatmapBody.querySelectorAll("[data-hm]").forEach((b) => {
+      b.onclick = () => {
+        closeHeatmap();
+        selectSymbolByCode(b.dataset.hm);
+      };
+    });
+
+    el.heatmapFoot.innerHTML =
+      "<span>" + total + " hisse · " + sectors.length + " sektör</span>" +
+      '<span style="color:var(--up)">' + upCount + " yükselen</span>" +
+      '<span style="color:var(--down)">' + downCount + " düşen</span>" +
+      "<span>Ortalama " + fmtPct(total ? sumChg / total : 0) + "</span>" +
+      "<span>" + new Date(heatmapData.updated * 1000).toLocaleTimeString("tr-TR") + "</span>" +
+      (heatmapData.missing ? "<span>" + heatmapData.missing + " hisse alınamadı</span>" : "") +
+      "<span>Kaynak: Yahoo (gecikmeli), " + heatmapData.seconds + " sn'de alındı</span>";
+  }
+
+  // ============================================================
+  // Risk hesaplayıcı: stop mesafesine göre kaç lot
+  // ============================================================
+  // Virgüllü ("62,4") veya noktalı yazılmış negatif olmayan sayı; geçersizse null.
+  function parseRiskNum(str) {
+    if (typeof str === "number") return isFinite(str) && str >= 0 ? str : null;
+    const t = String(str === null || str === undefined ? "" : str).trim().replace(",", ".");
+    if (!/^\d+(\.\d+)?$/.test(t)) return null;
+    return parseFloat(t);
+  }
+
+  // Risk = sermaye * risk%. Hisse başı risk = |giriş - stop| + komisyon (giriş ve çıkış bacağı).
+  // Stop girişin altındaysa long, üstündeyse short. Lot aşağı yuvarlanır.
+  function riskCalc(p) {
+    const num = (v) => typeof v === "number" && isFinite(v);
+    if (!num(p.entry) || p.entry <= 0) return { ok: false, error: "Giriş fiyatı gerekli." };
+    if (!num(p.stop) || p.stop <= 0) return { ok: false, error: "Stop fiyatı gerekli." };
+    if (p.stop === p.entry) return { ok: false, error: "Stop, girişten farklı olmalı." };
+    if (!num(p.capital) || p.capital <= 0) return { ok: false, error: "Sermaye gerekli." };
+    if (!num(p.riskPct) || p.riskPct <= 0 || p.riskPct > 100) return { ok: false, error: "Risk %, 0 ile 100 arasında olmalı." };
+    const commPct = p.commissionPct === null || p.commissionPct === undefined ? 0 : p.commissionPct;
+    if (!num(commPct) || commPct < 0) return { ok: false, error: "Komisyon negatif olamaz." };
+    const comm = commPct / 100;
+
+    const side = p.stop < p.entry ? "long" : "short";
+    const perShareRisk = Math.abs(p.entry - p.stop) + comm * (p.entry + p.stop);
+    const riskAmount = (p.capital * p.riskPct) / 100;
+    const shares = Math.floor(riskAmount / perShareRisk + 1e-9);
+    const affordable = Math.floor(p.capital / p.entry + 1e-9);
+    const positionValue = shares * p.entry;
+
+    let rr = null;
+    let potentialProfit = null;
+    let targetWrongSide = false;
+    if (num(p.target) && p.target > 0) {
+      targetWrongSide = side === "long" ? p.target <= p.entry : p.target >= p.entry;
+      if (!targetWrongSide) {
+        const reward = Math.abs(p.target - p.entry) - comm * (p.entry + p.target);
+        rr = reward / perShareRisk;
+        potentialProfit = shares * reward;
+      }
+    }
+
+    return {
+      ok: true,
+      side,
+      riskAmount,
+      perShareRisk,
+      shares,
+      positionValue,
+      positionPct: (positionValue / p.capital) * 100,
+      actualRisk: shares * perShareRisk,
+      affordable,
+      exceedsCapital: shares > affordable,
+      rr,
+      potentialProfit,
+      targetWrongSide,
+    };
+  }
+
+  let riskSymbol = "";
+
+  function openRisk() {
+    el.riskOverlay.classList.remove("hidden");
+    const saved = store("riskParams") || {};
+    if (!el.riskCapital.value) el.riskCapital.value = saved.capital || "";
+    if (!el.riskPct.value) el.riskPct.value = saved.riskPct || "1";
+    if (!el.riskComm.value) el.riskComm.value = saved.comm || "0";
+    const price = (state.quote && state.quote.price) || (state.bars.length ? state.bars[state.bars.length - 1][4] : null);
+    if (riskSymbol !== state.code) {
+      riskSymbol = state.code;
+      el.riskStop.value = "";
+      el.riskTarget.value = "";
+      el.riskEntry.value = price ? String(price).replace(".", ",") : "";
+    }
+    el.riskTitle.textContent = "Risk hesaplayıcı · " + (state.code || "");
+    renderRisk();
+  }
+
+  function closeRisk() {
+    el.riskOverlay.classList.add("hidden");
+  }
+
+  function renderRisk() {
+    const val = {
+      capital: parseRiskNum(el.riskCapital.value),
+      riskPct: parseRiskNum(el.riskPct.value),
+      entry: parseRiskNum(el.riskEntry.value),
+      stop: parseRiskNum(el.riskStop.value),
+      target: parseRiskNum(el.riskTarget.value),
+      commissionPct: parseRiskNum(el.riskComm.value),
+    };
+    store("riskParams", { capital: el.riskCapital.value, riskPct: el.riskPct.value, comm: el.riskComm.value });
+    const r = riskCalc(val);
+    if (!r.ok) {
+      el.riskResult.innerHTML = '<div class="sc-empty">' + esc(r.error) + "</div>";
+      return;
+    }
+    const money = (v) => NF.format(v) + " ₺";
+    const row = (k, v, cls) => '<div class="rk-row"><span>' + k + '</span><b class="' + (cls || "") + '">' + v + "</b></div>";
+    let html =
+      row("Yön", r.side === "long" ? "Long (alış)" : "Short (açığa satış)") +
+      row("Lot", NF0.format(r.shares), "rk-big") +
+      row("Pozisyon değeri", money(r.positionValue) + " (sermayenin %" + r.positionPct.toFixed(1) + "'i)") +
+      row("Risk tutarı", money(r.actualRisk) + " (hedef " + money(r.riskAmount) + ")") +
+      row("Hisse başı risk", fmtPrice(r.perShareRisk) + " ₺");
+    if (r.rr !== null) {
+      html += row("Risk / ödül", "1 : " + r.rr.toFixed(2), r.rr >= 2 ? "up" : r.rr < 1 ? "down" : "");
+      html += row("Hedefte kâr", money(r.potentialProfit), "up");
+    }
+    if (r.targetWrongSide) html += '<div class="rk-warn">Hedef, stopun ters tarafında; R:R hesaplanmadı.</div>';
+    if (r.shares === 0) html += '<div class="rk-warn">Risk tutarı bir lota bile yetmiyor; riski artır veya stopu yakınlaştır.</div>';
+    if (r.exceedsCapital) {
+      html += '<div class="rk-warn">Bu lot sermayeyi aşıyor (en fazla ' + NF0.format(r.affordable) +
+        " lot alınabilir). Kaldıraç gerekir veya stop mesafesini artır.</div>";
+    }
+    el.riskResult.innerHTML = html;
+  }
+
+  function setRiskStopPct(pct) {
+    const entry = parseRiskNum(el.riskEntry.value);
+    if (!entry) return;
+    el.riskStop.value = (entry * (1 - pct / 100)).toFixed(2).replace(".", ",");
+    renderRisk();
+  }
+
+  // ============================================================
+  // Mum detayı: ekrandaki her mum satır satır
+  // ============================================================
+  function pad2(n) {
+    return (n < 10 ? "0" : "") + n;
+  }
+
+  // Gün içi zaman: İstanbul saatine kaydırılmış UTC saniyesi; günlük+: "YYYY-MM-DD"
+  function detailTime(t) {
+    if (typeof t === "string") return "";
+    const d = new Date(t * 1000);
+    return pad2(d.getUTCHours()) + "." + pad2(d.getUTCMinutes());
+  }
+
+  function detailDate(t) {
+    if (typeof t === "string") {
+      const p = t.split("-");
+      return p[2] + "." + p[1] + "." + p[0];
+    }
+    const d = new Date(t * 1000);
+    return pad2(d.getUTCDate()) + "." + pad2(d.getUTCMonth() + 1) + "." + d.getUTCFullYear();
+  }
+
+  // bars: [t, o, h, l, c, v]. Değişim: önceki mumun kapanışına göre (ilk mumda yok).
+  function detailRows(bars, newestFirst) {
+    const rows = bars.map((b, i) => ({
+      date: detailDate(b[0]),
+      time: detailTime(b[0]),
+      open: b[1],
+      close: b[4],
+      high: b[2],
+      low: b[3],
+      volume: b[5] === undefined ? null : b[5],
+      changePct: i > 0 && bars[i - 1][4] ? (b[4] / bars[i - 1][4] - 1) * 100 : null,
+    }));
+    rows.multiDay = rows.some((r) => r.date !== rows[0].date);
+    if (newestFirst) {
+      const md = rows.multiDay;
+      rows.reverse();
+      rows.multiDay = md;
+    }
+    return rows;
+  }
+
+  let detailNewestFirst = false;
+
+  function detailOpen() {
+    return el.detailOverlay && !el.detailOverlay.classList.contains("hidden");
+  }
+
+  function openDetail() {
+    el.detailOverlay.classList.remove("hidden");
+    el.detailNewest.checked = detailNewestFirst;
+    renderDetail();
+  }
+
+  function closeDetail() {
+    el.detailOverlay.classList.add("hidden");
+  }
+
+  function renderDetail() {
+    if (!detailOpen()) return;
+    const ivLabel = (INTERVALS.find((i) => i.id === state.interval) || {}).label || state.interval;
+    const bars = state.bars || [];
+    el.detailTitle.textContent = "Mum detayı · " + (state.code || "") + " · " + ivLabel + " · " + bars.length + " mum";
+    if (!bars.length) {
+      el.detailBody.innerHTML = '<div class="sc-empty">Gösterilecek mum yok.</div>';
+      return;
+    }
+    const rows = detailRows(bars, detailNewestFirst);
+    const showDate = rows.multiDay || !rows[0].time;
+    const showTime = !!rows[0].time;
+    el.detailBody.innerHTML =
+      '<table class="sc-table"><thead><tr>' +
+      (showDate ? '<th class="sc-left">Tarih</th>' : "") +
+      (showTime ? '<th class="sc-left">Saat</th>' : "") +
+      "<th>Açılış</th><th>Kapanış</th><th>En yüksek</th><th>En düşük</th><th>Hacim</th><th>Değişim</th></tr></thead><tbody>" +
+      rows.map((r) =>
+        "<tr>" +
+        (showDate ? '<td class="sc-left">' + r.date + "</td>" : "") +
+        (showTime ? '<td class="sc-left">' + r.time + "</td>" : "") +
+        "<td>" + fmtPrice(r.open) + "</td>" +
+        '<td class="' + dirClass(r.close - r.open) + '">' + fmtPrice(r.close) + "</td>" +
+        "<td>" + fmtPrice(r.high) + "</td>" +
+        "<td>" + fmtPrice(r.low) + "</td>" +
+        "<td>" + (r.volume === null ? "—" : NF0.format(r.volume)) + "</td>" +
+        '<td class="' + (r.changePct === null ? "flat" : dirClass(r.changePct)) + '">' + fmtPct(r.changePct) + "</td>" +
+        "</tr>"
+      ).join("") +
+      "</tbody></table>";
+    el.detailFoot.innerHTML =
+      "<span>" + bars.length + " mum · ekrandaki dönem</span>" +
+      "<span>Değişim: önceki mumun kapanışına göre</span>";
+  }
+
+  // ============================================================
+  // Scanner sayfası
+  // ============================================================
+  const SCAN_GROUPS = [
+    ["yeni", "Yeni başlayan yükseliş"],
+    ["hacim", "Hacimli başlangıç"],
+    ["sikisma", "Sıkışma"],
+    ["dip", "Dip dönüşü"],
+  ];
+  const SCAN_STALE_MS = 2 * 60 * 1000;
+  const scanner = { data: null, rows: [], at: 0, loading: false, tab: "hepsi", hideRisen: true, error: "" };
+
+  function scanAgeText(age) {
+    return age === 0 ? "bugün" : age + " mum önce";
+  }
+
+  async function openScanner() {
+    el.scannerOverlay.classList.remove("hidden");
+    syncScannerControls();
+    if (!scanner.data) renderScanner();
+    if (!scanner.data || Date.now() - scanner.at > SCAN_STALE_MS) loadScanner();
+  }
+
+  function closeScanner() {
+    el.scannerOverlay.classList.add("hidden");
+  }
+
+  function syncScannerControls() {
+    el.scannerTabs.querySelectorAll("[data-sc-tab]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.scTab === scanner.tab);
+    });
+    el.scannerHideRisen.checked = scanner.hideRisen;
+  }
+
+  function setScannerTab(tab) {
+    scanner.tab = tab;
+    store("scannerTab", tab);
+    syncScannerControls();
+    renderScanner();
+  }
+
+  async function loadScanner() {
+    if (scanner.loading) return;
+    scanner.loading = true;
+    scanner.error = "";
+    renderScanner();
+    try {
+      const r = await apiFetch(API + "/api/scan?index=XU100");
+      if (!r.ok) {
+        let msg = "HTTP " + r.status;
+        try { msg = (await r.json()).error || msg; } catch (e2) { /* yoksay */ }
+        throw new Error(msg);
+      }
+      const data = await r.json();
+      scanner.data = data;
+      scanner.rows = (data.items || []).map((it) => ({ code: it.code, name: it.name, sig: scanSignals(it.bars) }));
+      scanner.at = Date.now();
+    } catch (e) {
+      scanner.error = e.message || "bilinmeyen hata";
+    } finally {
+      scanner.loading = false;
+    }
+    renderScanner();
+  }
+
+  function renderScanner() {
+    if (!el.scannerBody) return;
+    if (scanner.loading && !scanner.data) {
+      el.scannerBody.innerHTML = '<div class="sc-empty">Taranıyor… (ilk seferde 100 hissenin günlük verisi indirilir)</div>';
+      el.scannerFoot.innerHTML = "";
+      return;
+    }
+    if (!scanner.data) {
+      el.scannerBody.innerHTML = '<div class="sc-empty">Scanner yüklenemedi: ' + esc(scanner.error || "veri yok") + "</div>";
+      el.scannerFoot.innerHTML = "";
+      return;
+    }
+
+    const visible = scanVisible(scanner.rows, scanner.tab, scanner.hideRisen);
+    const keys = scanner.tab === "hepsi" ? SCAN_GROUPS.map((g) => g[0]) : [scanner.tab];
+    const label = {};
+    SCAN_GROUPS.forEach((g) => (label[g[0]] = g[1]));
+
+    if (!visible.length) {
+      el.scannerBody.innerHTML = '<div class="sc-empty">Bu koşulları şu an sağlayan hisse yok.</div>';
+    } else {
+      el.scannerBody.innerHTML =
+        '<table class="sc-table"><thead><tr>' +
+        '<th class="sc-left">Sembol</th><th>Fiyat</th><th>Gün %</th><th class="sc-left">Sinyal</th>' +
+        "<th>Sinyal yaşı</th><th>RSI</th><th>Hacim</th><th>Zirveden</th></tr></thead><tbody>" +
+        visible.map((r) => {
+          const s = r.sig;
+          const shown = keys.filter((k) => s.groups[k]);
+          const age = Math.min.apply(null, shown.map((k) => s.groups[k].age));
+          return (
+            '<tr data-sc="' + esc(r.code) + '">' +
+            '<td><span class="sc-code">' + esc(r.code) + '</span><span class="sc-name">' + esc(r.name) + "</span></td>" +
+            "<td>" + fmtPrice(s.close) + "</td>" +
+            '<td class="' + dirClass(s.changePct) + '">' + fmtPct(s.changePct) + "</td>" +
+            '<td class="sc-left">' + shown.map((k) => '<span class="sc-chip">' + esc(label[k]) + "</span>").join("") + "</td>" +
+            "<td>" + scanAgeText(age) + "</td>" +
+            "<td>" + (s.rsi === null || s.rsi === undefined ? "—" : s.rsi.toFixed(0)) + "</td>" +
+            "<td>" + (s.volX === null ? "—" : s.volX.toFixed(1) + "x") + "</td>" +
+            "<td>" + fmtPct(s.fromHigh) + "</td>" +
+            "</tr>"
+          );
+        }).join("") +
+        "</tbody></table>";
+      el.scannerBody.querySelectorAll("[data-sc]").forEach((tr) => {
+        tr.onclick = () => {
+          closeScanner();
+          selectSymbolByCode(tr.dataset.sc);
+        };
+      });
+    }
+
+    const d = scanner.data;
+    const counts = SCAN_GROUPS.map((g) => g[1] + " " + scanVisible(scanner.rows, g[0], scanner.hideRisen).length);
+    el.scannerFoot.innerHTML =
+      "<span>BIST 100 · günlük · " + visible.length + " sonuç · " + d.count + " hisse tarandı</span>" +
+      "<span>" + counts.join(" · ") + "</span>" +
+      "<span>" + new Date(d.updated * 1000).toLocaleTimeString("tr-TR") + "</span>" +
+      (d.missing ? "<span>" + d.missing + " hisse alınamadı</span>" : "") +
+      (scanner.loading ? "<span>Yenileniyor…</span>" : "") +
+      (scanner.error ? "<span>Yenilenemedi: " + esc(scanner.error) + "</span>" : "") +
+      '<span class="sc-foot-note">Günlük mum, Yahoo (gecikmeli). Sinyal yatırım tavsiyesi değildir; eşikler başlangıç değeridir.</span>';
+  }
+
+  // ============================================================
+  // Bar Replay (geçmişi adım adım oynatma)
+  // ============================================================
+  function toggleReplay() {
+    if (state.replay.on) {
+      stopReplay();
+      return;
+    }
+    if (!state.bars.length) {
+      toast("Replay için önce bir grafik aç.", true);
+      return;
+    }
+    state.replay.on = true;
+    state.replay.pos = Math.max(20, Math.floor(state.bars.length * 0.3));
+    state.replay.playing = false;
+    el.replayBar.classList.remove("hidden");
+    renderReplayBar();
+    applyReplaySlice();
+  }
+
+  // Replay durumunu kapatir, grafigi yeniden boyamaz
+  function endReplay() {
+    state.replay.on = false;
+    state.replay.playing = false;
+    if (state.replay.timer) {
+      clearInterval(state.replay.timer);
+      state.replay.timer = null;
+    }
+    el.replayBar.classList.add("hidden");
+    el.btnReplay.classList.remove("active");
+  }
+
+  function stopReplay() {
+    endReplay();
+    // Tam veriyi geri yükle
+    applyData();
+    renderQuotePrice();
+  }
+
+  // Replay etiketi: gunlukte "07.12.2026", gun iciinde "07.12.2026 09.55"
+  function replayDateLabel(t) {
+    if (t === null || t === undefined) return "-";
+    const d = detailDate(t);
+    const h = detailTime(t);
+    return h ? d + " " + h : d;
+  }
+
+  function renderReplayBar() {
+    const total = state.bars.length;
+    const pos = state.replay.pos;
+    const bar = state.bars[Math.min(pos, total - 1)];
+    const dateStr = replayDateLabel(bar ? bar[0] : null);
+
+    el.replayBar.innerHTML =
+      '<span class="rp-title" title="Geçmişi adım adım oynat">⏵ REPLAY</span>' +
+      '<button class="rp-btn" id="rpPrev" title="Bir mum geri">◀</button>' +
+      '<button class="rp-btn' + (state.replay.playing ? " playing" : "") + '" id="rpPlay" title="Oynat / Duraklat">' +
+      (state.replay.playing ? "❚❚" : "▶") + "</button>" +
+      '<button class="rp-btn" id="rpNext" title="Bir mum ileri">▶</button>' +
+      '<div class="rp-sep"></div>' +
+      '<input type="range" class="rp-slider" id="rpRange" min="20" max="' + (total - 1) + '" value="' + pos + '" title="İstediğin muma atla">' +
+      '<span class="rp-label">' + esc(dateStr) + " · " + (pos + 1) + "/" + total + "</span>" +
+      '<select class="rp-speed" id="rpSpeed" title="Oynatma hızı">' +
+      [1, 2, 4, 8].map((s) => '<option value="' + s + '"' + (state.replay.speed === s ? " selected" : "") + ">" + s + "×</option>").join("") +
+      "</select>" +
+      '<div class="rp-sep"></div>' +
+      '<button class="rp-btn rp-close-btn" id="rpClose" title="Replay\'i kapat, tam grafiğe dön (Esc)">✕ Kapat</button>';
+
+    const $id = (x) => document.getElementById(x);
+
+    $id("rpPrev").onclick = () => stepReplay(-1);
+    $id("rpNext").onclick = () => stepReplay(1);
+    $id("rpPlay").onclick = toggleReplayPlay;
+    $id("rpClose").onclick = stopReplay;
+
+    const range = $id("rpRange");
+    range.oninput = () => {
+      state.replay.pos = parseInt(range.value, 10);
+      applyReplaySlice();
+      renderReplayBar();
+    };
+
+    $id("rpSpeed").onchange = function () {
+      state.replay.speed = parseInt(this.value, 10) || 1;
+      if (state.replay.playing) {
+        startReplayTimer();
+      }
+    };
+  }
+
+  function toggleReplayPlay() {
+    state.replay.playing = !state.replay.playing;
+    if (state.replay.playing) {
+      // Sona geldiyse baştan başlat
+      if (state.replay.pos >= state.bars.length - 1) state.replay.pos = 20;
+      startReplayTimer();
+    } else if (state.replay.timer) {
+      clearInterval(state.replay.timer);
+      state.replay.timer = null;
+    }
+    renderReplayBar();
+  }
+
+  function startReplayTimer() {
+    if (state.replay.timer) clearInterval(state.replay.timer);
+    const delay = Math.max(60, 600 / (state.replay.speed || 1));
+    state.replay.timer = setInterval(() => {
+      if (!state.replay.on) return;
+      if (state.replay.pos >= state.bars.length - 1) {
+        state.replay.playing = false;
+        if (state.replay.timer) clearInterval(state.replay.timer);
+        state.replay.timer = null;
+        renderReplayBar();
+        return;
+      }
+      state.replay.pos++;
+      applyReplaySlice();
+      renderReplayBar();
+    }, delay);
+  }
+
+  function stepReplay(delta) {
+    if (!state.replay.on) return;
+    state.replay.pos = Math.max(20, Math.min(state.bars.length - 1, state.replay.pos + delta));
+    applyReplaySlice();
+    renderReplayBar();
+  }
+
+  // Replay: grafiği sadece pozisyona kadar olan mumlarla besle
+  function applyReplaySlice() {
+    if (!state.replay.on || !chart || !state.bars.length) return;
+
+    updateToday();
+    const upto = state.replay.pos + 1;
+    const full = state.bars;
+    state.bars = full.slice(0, upto);
+
+    try {
+      paintBars();          // sadece seri verilerini boya (fitView haric)
+      renderLegend(state.bars[state.bars.length - 1]);
+      setOHLC(state.bars[state.bars.length - 1]);
+      renderDrawings();
+      if (state.compare.length) drawCompare();
+      renderQuotePrice();
+
+      // Sağ kenarı sabitle
+      chart.timeScale().scrollToRealTime();
+    } finally {
+      state.bars = full;
+    }
+  }
+
+  // Sadece seri verilerini boya (applyData'nın fitView'siz hali)
+  function paintBars() {
+    const bars = state.bars;
+    if (!chart || !bars.length || !sMain) return;
+
+    if (state.chartType === "line" || state.chartType === "area") {
+      sMain.setData(bars.map((b) => ({ time: b[0], value: b[4] })));
+    } else {
+      sMain.setData(bars.map((b) => ({ time: b[0], open: b[1], high: b[2], low: b[3], close: b[4] })));
+    }
+
+    if (state.indicators.volume && hasVolume(bars)) {
+      sVolume.setData(bars.map((b) => ({
+        time: b[0], value: b[5] || 0,
+        color: b[4] >= b[1] ? COLORS.volUp : COLORS.volDown,
+      })));
+    } else {
+      sVolume.setData([]);
+    }
+
+    const cache = {};
+    overlayLines.forEach((ln) => {
+      if (!cache[ln.id]) cache[ln.id] = visibleIndicator(ln.id, bars);
+      const d = cache[ln.id][ln.lineIdx];
+      if (d) ln.series.setData(d);
+    });
+    const pcache = {};
+    overlayPanes.forEach((p) => {
+      if (!pcache[p.id]) pcache[p.id] = visibleIndicator(p.id, bars);
+      const sets = pcache[p.id];
+      p.series.forEach((s, i) => { if (sets[i]) s.setData(sets[i]); });
+    });
+  }
+
+  // ============================================================
+  // Çizim etkileşimi (tutamaçlar, sürükleme, seçim)
+  // ============================================================
+  let drawDrag = null;      // { id, pointIdx, startX, startY, origTime, origPrice }
+  let drawSelId = null;     // seçili çizim
+
+  function setDrawEditable(on) {
+    if (!el.drawLayer) return;
+    el.drawLayer.classList.toggle("editable", !!on);
+  }
+
+  // Fiyat -> Y pikseli
+  function priceToY(price) {
+    try {
+      const ps = chart.priceScale("right");
+      if (ps && ps.priceToCoordinate) {
+        const y = ps.priceToCoordinate(price);
+        if (y !== null && isFinite(y)) return y;
+      }
+      // yedek: ana serinin koordinatı
+      if (sMain && sMain.priceToCoordinate) return sMain.priceToCoordinate(price);
+    } catch (e) { /* yoksay */ }
+    return null;
+  }
+
+  // Y pikseli -> fiyat
+  function yToPrice(y) {
+    try {
+      const ps = chart.priceScale("right");
+      if (ps && ps.coordinateToPrice) {
+        const p = ps.coordinateToPrice(y);
+        if (p !== null && isFinite(p)) return p;
+      }
+      if (sMain && sMain.coordinateToPrice) return sMain.coordinateToPrice(y);
+    } catch (e) { /* yoksay */ }
+    return null;
+  }
+
+  // Zaman -> X pikseli
+  function timeToX(time) {
+    try {
+      if (chart.timeScale() && chart.timeScale().timeToCoordinate) {
+        const x = chart.timeScale().timeToCoordinate(time);
+        if (x !== null && isFinite(x)) return x;
+      }
+    } catch (e) { /* yoksay */ }
+    return null;
+  }
+
+  // X pikseli -> zaman
+  function xToTime(x) {
+    try {
+      if (chart.timeScale() && chart.timeScale().coordinateToTime) {
+        const t = chart.timeScale().coordinateToTime(x);
+        if (t !== null && t !== undefined) return t;
+      }
+    } catch (e) { /* yoksay */ }
+    return null;
+  }
+
+  // SVG katmanını çizimlerle senkronize et
+  function renderDrawHandles() {
+    if (!el.drawLayer || !chart) return;
+
+    const w = el.chartWrap.clientWidth;
+    const h = el.chartWrap.clientHeight;
+    el.drawLayer.setAttribute("width", w);
+    el.drawLayer.setAttribute("height", h);
+    el.drawLayer.setAttribute("viewBox", "0 0 " + w + " " + h);
+
+    if (!state.showHandles) {
+      el.drawLayer.innerHTML = "";
+      return;
+    }
+
+    const parts = [];
+
+    state.drawings.forEach((d, di) => {
+      const isSel = d.id === drawSelId;
+      const color = isSel ? "#2962ff" : d.color;
+
+      d.points.forEach((pt, pi) => {
+        const x = timeToX(pt.time);
+        const y = priceToY(pt.price);
+        if (x === null || y === null) return;
+        if (x < -20 || x > w + 20 || y < -20 || y > h + 20) return;
+
+        parts.push(
+          '<circle class="draw-handle draw-sel" cx="' + x + '" cy="' + y + '" r="9" ' +
+          'fill="none" stroke="' + color + '" stroke-width="1.5" opacity="0.35"/>'
+        );
+        parts.push(
+          '<circle class="draw-handle" data-handle-id="' + esc(d.id) + '" data-handle-pt="' + pi + '" ' +
+          'cx="' + x + '" cy="' + y + '" r="5" ' +
+          'fill="' + color + '" stroke="#fff" stroke-width="1.5"/>'
+        );
+      });
+
+      // Silme düğmesi (ilk noktanın yanında)
+      if (isSel && d.points.length) {
+        const x0 = timeToX(d.points[0].time);
+        const y0 = priceToY(d.points[0].price);
+        if (x0 !== null && y0 !== null) {
+          const bx = x0 + 14;
+          const by = y0 - 14;
+          parts.push(
+            '<g class="draw-sel-group">' +
+            '<circle class="draw-del" data-del-id="' + esc(d.id) + '" cx="' + bx + '" cy="' + by + '" r="8" ' +
+            'fill="#ef5350" stroke="#fff" stroke-width="1.2"/>' +
+            '<text class="draw-del" data-del-id="' + esc(d.id) + '" x="' + bx + '" y="' + (by + 3.5) + '" ' +
+            'text-anchor="middle" font-size="10" fill="#fff" pointer-events="none">×</text>' +
+            "</g>"
+          );
+        }
+      }
+      void di;
+    });
+
+    el.drawLayer.innerHTML = parts.join("");
+    bindDrawHandles();
+  }
+
+  function bindDrawHandles() {
+    if (!el.drawLayer) return;
+
+    el.drawLayer.querySelectorAll("[data-handle-id]").forEach((node) => {
+      node.addEventListener("pointerdown", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        startDrawDrag(ev, node.dataset.handleId, parseInt(node.dataset.handlePt, 10));
+      });
+    });
+
+    el.drawLayer.querySelectorAll("[data-del-id]").forEach((node) => {
+      node.addEventListener("pointerdown", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        deleteDrawing(node.dataset.delId);
+      });
+    });
+  }
+
+  function startDrawDrag(ev, id, pointIdx) {
+    const d = state.drawings.find((x) => x.id === id);
+    if (!d || !d.points[pointIdx]) return;
+
+    const rect = el.chartWrap.getBoundingClientRect();
+    drawSelId = id;
+    drawDrag = {
+      id: id,
+      pointIdx: pointIdx,
+      startX: ev.clientX,
+      startY: ev.clientY,
+      origTime: d.points[pointIdx].time,
+      origPrice: d.points[pointIdx].price,
+      rect: rect,
+    };
+
+    setDrawEditable(true);
+    renderDrawHandles();
+
+    window.addEventListener("pointermove", onDrawDragMove);
+    window.addEventListener("pointerup", onDrawDragEnd, { once: true });
+  }
+
+  function onDrawDragMove(ev) {
+    if (!drawDrag) return;
+    const d = state.drawings.find((x) => x.id === drawDrag.id);
+    if (!d) return;
+
+    const rect = drawDrag.rect;
+    const x = ev.clientX - rect.left;
+    const y = ev.clientY - rect.top;
+
+    const newTime = xToTime(x);
+    const newPrice = yToPrice(y);
+
+    if (newTime !== null && newTime !== undefined) d.points[drawDrag.pointIdx].time = newTime;
+    if (newPrice !== null && isFinite(newPrice)) d.points[drawDrag.pointIdx].price = newPrice;
+
+    renderDrawings();
+    renderDrawHandles();
+  }
+
+  function onDrawDragEnd() {
+    window.removeEventListener("pointermove", onDrawDragMove);
+    if (drawDrag) {
+      store("drawings", state.drawings);
+      drawDrag = null;
+      renderDrawings();
+      renderDrawHandles();
+    }
+  }
+
+  function deleteDrawing(id) {
+    const i = state.drawings.findIndex((x) => x.id === id);
+    if (i < 0) return;
+    state.drawings.splice(i, 1);
+    if (drawSelId === id) drawSelId = null;
+    store("drawings", state.drawings);
+    renderDrawings();
+    renderDrawHandles();
+    toast("Çizim silindi.");
+  }
+
+  // Grafiğe tıklayınca bir çizime yakınsa seç (yoksa seçimi kaldır)
+  function pickDrawingAt(param) {
+    if (!param || !param.point || !state.drawings.length) return null;
+    const x = param.point.x;
+    const y = param.point.y;
+    let best = null;
+    let bestDist = 14; // piksel tolerans
+
+    state.drawings.forEach((d) => {
+      d.points.forEach((pt) => {
+        const px = timeToX(pt.time);
+        const py = priceToY(pt.price);
+        if (px === null || py === null) return;
+        const dist = Math.hypot(px - x, py - y);
+        if (dist < bestDist) {
+          bestDist = dist;
+          best = d.id;
+        }
+      });
+    });
+    return best;
+  }
+
+  // Sık kullanılanlar çubukta, kalanlar "Diğer" menüsünde
+  function groupHtml(items, main, current, attr, menuId) {
+    const btn = (i) => '<button class="tb-btn' + (i.id === current ? " active" : "") +
+      '" ' + attr + '="' + i.id + '">' + i.label + "</button>";
+    return items.filter((i) => main.indexOf(i.id) >= 0).map(btn).join("") +
+      '<button class="tb-btn more-btn" title="Diğer seçenekler"></button>' +
+      '<div class="dropdown more-menu hidden" id="' + menuId + '">' +
+      items.filter((i) => main.indexOf(i.id) < 0).map(btn).join("") + "</div>";
+  }
+
+  // Seçili olan menüdeyse düğmede adı yazar
+  function moreLabel(items, main, current) {
+    const sel = items.find((i) => i.id === current);
+    return sel && main.indexOf(current) < 0 ? sel.label : "Diğer";
+  }
+
+  function syncMoreButtons() {
+    [[el.intervalGroup, INTERVALS, MAIN_INTERVALS, state.interval],
+     [el.rangeGroup, RANGES, MAIN_RANGES, state.range]].forEach(([g, items, main, cur]) => {
+      const b = g.querySelector(".more-btn");
+      const label = moreLabel(items, main, cur);
+      b.textContent = label + " ▾";
+      b.classList.toggle("active", label !== "Diğer");
+    });
+  }
+
+  function buildButtons() {
+    el.intervalGroup.innerHTML =
+      groupHtml(INTERVALS, MAIN_INTERVALS, state.interval, "data-interval", "moreIvMenu");
+    el.rangeGroup.innerHTML =
+      groupHtml(RANGES, MAIN_RANGES, state.range, "data-range", "moreRgMenu");
+    [el.intervalGroup, el.rangeGroup].forEach((g) => {
+      const menu = g.querySelector(".more-menu");
+      g.querySelector(".more-btn").onclick = (e) => {
+        e.stopPropagation();
+        closeAllMenus(menu);
+        menu.classList.toggle("hidden");
+      };
+      menu.onclick = () => menu.classList.add("hidden");
+    });
+    syncMoreButtons();
+
+    el.intervalGroup.querySelectorAll("[data-interval]").forEach((b) => {
+      b.onclick = () => changeInterval(b.dataset.interval);
+    });
+    el.rangeGroup.querySelectorAll("[data-range]").forEach((b) => {
+      b.onclick = () => changeRange(b.dataset.range);
+    });
+  }
+
+  function buildIndicatorMenu() {
+    let html = "";
+    IND_GROUPS.forEach((g) => {
+      html += '<div class="dd-section">' + esc(g.label) + "</div>";
+      Object.keys(IND_DEFS).forEach((id) => {
+        const def = IND_DEFS[id];
+        if (def.grp !== g.id) return;
+        const on = !!state.indicators[id];
+        const hasParams = def.params && def.params.length > 0;
+
+        html +=
+          '<div class="dd-item' + (on ? " on" : "") + '" data-ind="' + id + '">' +
+          '<span class="dd-check">' + (on ? "✓" : "") + "</span>" +
+          '<span class="lg-swatch" style="background:' + def.color + '"></span>' +
+          '<span style="flex:1">' + esc(indLabel(id)) + "</span>" +
+          (hasParams
+            ? '<button class="dd-gear" data-gear="' + id + '" title="Ayarlar">⚙</button>'
+            : "") +
+          "</div>";
+
+        // Ayar paneli (gizli baslar, ⚙ ile acilir)
+        if (hasParams) {
+          html +=
+            '<div class="dd-params hidden" data-params="' + id + '">' +
+            def.params.map((prm) =>
+              '<label class="dd-param">' +
+              '<span>' + esc(prm.label) + "</span>" +
+              '<input type="number" data-param-id="' + id + '" data-param-key="' + prm.key +
+              '" value="' + indParams(id)[prm.key] +
+              '" min="' + prm.min + '" max="' + prm.max + '" step="' + prm.step + '">' +
+              "</label>"
+            ).join("") +
+            "</div>";
+        }
+      });
+    });
+    html += '<div class="dd-hint">Tıkla: aç/kapat · ⚙: periyot ayarı · Seçimler saklanır.</div>';
+    el.indicatorMenu.innerHTML = html;
+
+    // Aç/kapat
+    el.indicatorMenu.querySelectorAll("[data-ind]").forEach((b) => {
+      b.onclick = (ev) => {
+        if (ev.target.closest("[data-gear]")) return;
+        ev.stopPropagation();
+        toggleIndicator(b.dataset.ind);
+      };
+    });
+
+    // Ayarları aç/kapat
+    el.indicatorMenu.querySelectorAll("[data-gear]").forEach((g) => {
+      g.onclick = (ev) => {
+        ev.stopPropagation();
+        const panel = el.indicatorMenu.querySelector('[data-params="' + g.dataset.gear + '"]');
+        if (panel) panel.classList.toggle("hidden");
+      };
+    });
+
+    // Ayar değerleri değişince
+    el.indicatorMenu.querySelectorAll("[data-param-key]").forEach((inp) => {
+      const apply = () => {
+        const id = inp.dataset.paramId;
+        const key = inp.dataset.paramKey;
+        const v = parseFloat(inp.value);
+        if (!isFinite(v)) return;
+        if (!state.indParams[id]) state.indParams[id] = {};
+        state.indParams[id][key] = v;
+        store("indParams", state.indParams);
+        setupIndicators();
+        applyData();
+        // Menu etiketini guncelle
+        const labelSpan = inp.closest(".dd-item") || null;
+        void labelSpan;
+        refreshIndicatorMenu();
+      };
+      inp.addEventListener("change", apply);
+    });
+  }
+
+  function refreshIndicatorMenu() {
+    el.indicatorMenu.querySelectorAll("[data-ind]").forEach((b) => {
+      const id = b.dataset.ind;
+      const on = !!state.indicators[id];
+      b.classList.toggle("on", on);
+      const chk = b.querySelector(".dd-check");
+      if (chk) chk.textContent = on ? "✓" : "";
+      // Etiketi guncelle (periyot degismis olabilir)
+      const labelSpan = b.querySelector('span[style*="flex:1"]') ||
+                        b.children[b.children.length - (b.querySelector("[data-gear]") ? 2 : 1)];
+      if (labelSpan) labelSpan.textContent = indLabel(id);
+    });
+  }
+
+  function toggleIndicator(id) {
+    state.indicators[id] = !state.indicators[id];
+    store("indicators", state.indicators);
+    refreshIndicatorMenu();
+    setupIndicators();
+    applyData();
+  }
+
+  // ============================================================
+  // Eylemler
+  // ============================================================
+  function changeInterval(id) {
+    if (state.interval === id) return;
+    state.interval = id;
+    store("interval", id);
+    el.intervalGroup.querySelectorAll("[data-interval]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.interval === id);
+    });
+    syncMoreButtons();
+    loadBars();
+  }
+
+  function changeRange(id) {
+    if (state.range === id) return;
+    state.range = id;
+    store("range", id);
+    el.rangeGroup.querySelectorAll("[data-range]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.range === id);
+    });
+    syncMoreButtons();
+    loadBars();
+  }
+
+  async function selectSymbol(item) {
+    if (!item || !item.s) return;
+    state.symbol = item.s;
+    state.code = item.code || item.s;
+    state.name = item.name || "";
+
+    state.recent = [item.s].concat((state.recent || []).filter((s) => s !== item.s)).slice(0, MAX_RECENT);
+    store("recent", state.recent);
+    store("lastSymbol", item.s);
+
+    closeSearch();
+    closeDropdowns();
+    renderRows();
+    await loadBars();
+    loadQuotes();
+  }
+
+  async function selectSymbolByCode(code) {
+    const q = String(code || "").trim().toUpperCase();
+    if (!q) return;
+    const found = state.symbolMap[q] ||
+      state.symbols.find((x) => (x.code || "").toUpperCase() === q) ||
+      state.symbols.find((x) => (x.s || "").toUpperCase() === q);
+    if (found) { await selectSymbol(found); return; }
+    const guess = q.indexOf(".") >= 0 || q.indexOf("=") >= 0 ? q : q + ".IS";
+    await selectSymbol({ s: guess, code: q.replace(/\..*$/, ""), name: "", group: "hisse" });
+  }
+
+  // ============================================================
+  // Favoriler
+  // ============================================================
+  function isFav(s) {
+    return (state.favorites || []).indexOf(s) >= 0;
+  }
+
+  // Üst bardaki yıldızı güncelle
+  function renderFavCurrent() {
+    if (!el.btnFavCurrent) return;
+    const on = isFav(state.symbol);
+    el.btnFavCurrent.classList.toggle("on", on);
+    el.favCurrentIcon.textContent = on ? "★" : "☆";
+    el.btnFavCurrent.title = on
+      ? "Favorilerden çıkar (" + state.code + ")"
+      : "Favorilere ekle (" + state.code + ")";
+  }
+
+  function toggleFavorite(s) {
+    if (!s) return;
+    const i = state.favorites.indexOf(s);
+    if (i >= 0) state.favorites.splice(i, 1);
+    else state.favorites.push(s);
+    store("favorites", state.favorites);
+    renderRows();
+    renderWlHeader();
+    renderFavCurrent();
+    loadQuotes();
+  }
+
+  // ============================================================
+  // İzleme listesi (sağ panel)
+  // ============================================================
+  function currentList() {
+    const mode = state.listMode;
+    if (mode === "fav") {
+      return state.favorites.map((s) => state.symbolMap[s] || { s: s, code: s.replace(/\..*$/, ""), name: "" });
+    }
+    if (mode === "recent") {
+      return (state.recent || []).map((s) => state.symbolMap[s] || { s: s, code: s.replace(/\..*$/, ""), name: "" });
+    }
+    const g = state.groups[state.allGroup] || { items: [] };
+    return (g.items || []).map((it) => ({ ...it, group: state.allGroup }));
+  }
+
+  function renderWlHeader() {
+    const names = {
+      fav: ["Favorilerim", "★"],
+      recent: ["Son bakılanlar", "◷"],
+      all: ["Tüm semboller", "☰"],
+      portfolio: ["Portföyüm", "₺"],
+    };
+    const allNames = { hisse: "Hisseler", endeks: "Endeksler", doviz: "Döviz", emtia: "Emtia & Altın" };
+    const entry = names[state.listMode] || ["Liste", "☰"];
+    let label = entry[0];
+    if (state.listMode === "all") label = allNames[state.allGroup] || label;
+    el.wlSelectName.textContent = label;
+    el.wlSelectStar.textContent = entry[1];
+    el.wlSelectStar.style.color = state.listMode === "fav" ? "var(--warn)" : "var(--text-dim)";
+
+    // sektör filtresi sadece hisse listesinde
+    const showSector = state.listMode === "all" && state.allGroup === "hisse";
+    el.sectorRow.classList.toggle("hidden", !showSector);
+
+    // portföy özeti sadece portföy modunda
+    el.sideFooterBar.classList.toggle("hidden", state.listMode !== "portfolio");
+
+    // alt düğme metni
+    const addBtn = el.btnFootAdd;
+    if (addBtn) {
+      const labelNode = addBtn.lastChild;
+      if (state.listMode === "portfolio") {
+        addBtn.title = "Portföye hisse ekle";
+        if (labelNode) labelNode.nodeValue = " Hisse ekle";
+      } else {
+        addBtn.title = "Sembol ekle";
+        if (labelNode) labelNode.nodeValue = " Sembol ekle";
+      }
+    }
+  }
+
+  function renderRows() {
+    // Portföy modunda tamamen ayrı çizim
+    if (state.listMode === "portfolio") {
+      renderPortfolio();
+      return;
+    }
+
+    let items = currentList();
+    const q = (state.filter || "").trim().toUpperCase();
+    if (q) {
+      items = items.filter(
+        (it) => (it.code || "").toUpperCase().indexOf(q) >= 0 || (it.name || "").toUpperCase().indexOf(q) >= 0
+      );
+    }
+
+    // Sektör filtresi
+    if (state.sectorFilter && state.listMode === "all" && state.allGroup === "hisse") {
+      items = items.filter((it) => (it.sector || "") === state.sectorFilter);
+    }
+
+    // Sinir yok: 678 sembolun tamami listelenebilir.
+    // (Onceden 400 siniri vardi ve THYAO gibi alfabetik olarak sonlarda olan
+    //  hisseler listede hic gorunmuyordu.)
+    const MAX = 1000;
+    const shown = items.slice(0, MAX);
+
+    if (!shown.length) {
+      const isFavMode = state.listMode === "fav";
+      el.watchRows.innerHTML =
+        '<div class="tv-empty">' +
+        (isFavMode
+          ? '<svg viewBox="0 0 24 24" width="30" height="30"><path d="M12 3l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.9 6.1 21l1.2-6.5L2.5 9.9 9.1 9z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg><br>Liste boş.<br>Aşağıdaki <b>Sembol ekle</b> düğmesiyle<br>sık kullandığın hisseleri ekle.'
+          : "Sonuç yok.") +
+        "</div>";
+      el.wlCount.textContent = "0";
+      return;
+    }
+
+    el.watchRows.innerHTML = shown.map((it) => {
+      const s = it.s;
+      const fav = isFav(s);
+      const active = s === state.symbol;
+      const qq = state.quotes[s];
+      const chgCls = qq ? dirClass(qq.changePct) : "flat";
+      const showDel = state.listMode === "fav";
+
+      return (
+        '<div class="tv-row' + (active ? " active" : "") + '" data-s="' + esc(s) + '">' +
+        '<span class="tv-row-sym">' +
+        '<span class="tv-row-star' + (fav ? " on" : "") + '" data-fav="' + esc(s) + '" title="' +
+        (fav ? "Favorilerden çıkar" : "Favorilere ekle") + '">' + (fav ? "★" : "☆") + "</span>" +
+        '<span class="tv-row-code">' + esc(it.code) + "</span>" +
+        '<span class="tv-row-name">' + esc(it.name) + "</span>" +
+        "</span>" +
+        '<span class="tv-row-last">' + (qq ? fmtPrice(qq.price) : "—") + "</span>" +
+        '<span class="tv-row-chg ' + chgCls + '">' + (qq ? fmtPct(qq.changePct) : "—") + "</span>" +
+        (showDel ? '<span class="tv-row-del" data-del="' + esc(s) + '" title="Listeden çıkar">×</span>' : "") +
+        "</div>"
+      );
+    }).join("");
+
+    if (items.length > MAX) {
+      el.watchRows.insertAdjacentHTML(
+        "beforeend",
+        '<div class="tv-empty">+' + NF0.format(items.length - MAX) + " sonuç daha (filtrele)</div>"
+      );
+    }
+
+    el.wlCount.textContent = NF0.format(items.length);
+    bindRows();
+  }
+
+  function bindRows() {
+    el.watchRows.querySelectorAll(".tv-row").forEach((n) => {
+      n.onclick = (ev) => {
+        const star = ev.target.closest("[data-fav]");
+        if (star) { ev.stopPropagation(); toggleFavorite(star.dataset.fav); return; }
+        const del = ev.target.closest("[data-del]");
+        if (del) { ev.stopPropagation(); toggleFavorite(del.dataset.del); return; }
+        const s = n.dataset.s;
+        const item = state.symbolMap[s] || { s: s, code: s.replace(/\..*$/, ""), name: "" };
+        selectSymbol(item);
+      };
+    });
+  }
+
+  // ============================================================
+  // Açılır menüler
+  // ============================================================
+  function renderWlDropdown() {
+    const favCount = (state.favorites || []).length;
+    const recCount = (state.recent || []).length;
+    const gcount = (id) => ((state.groups[id] || {}).items || []).length;
+
+    el.wlDropdown.innerHTML =
+      '<div class="tv-dd-label">Listeler</div>' +
+      ddItem("fav", "★", "Favorilerim", favCount) +
+      ddItem("recent", "◷", "Son bakılanlar", recCount) +
+      ddItem("portfolio", "₺", "Portföyüm", (state.portfolio || []).length) +
+      '<div class="tv-dd-sep"></div>' +
+      '<div class="tv-dd-label">Tüm semboller</div>' +
+      ddItem("all:hisse", "☰", "Hisseler", gcount("hisse")) +
+      ddItem("all:endeks", "☰", "Endeksler", gcount("endeks")) +
+      ddItem("all:doviz", "☰", "Döviz", gcount("doviz")) +
+      ddItem("all:emtia", "☰", "Emtia & Altın", gcount("emtia"));
+
+    el.wlDropdown.querySelectorAll("[data-list]").forEach((n) => {
+      n.onclick = () => {
+        const v = n.dataset.list;
+        if (v.indexOf("all:") === 0) {
+          state.listMode = "all";
+          state.allGroup = v.substring(4);
+        } else state.listMode = v;
+        store("listMode", state.listMode);
+        store("allGroup", state.allGroup);
+        closeDropdowns();
+        renderWlHeader();
+        renderRows();
+      };
+    });
+  }
+
+  function ddItem(value, icon, label, count) {
+    const current =
+      (value.indexOf("all:") === 0 && state.listMode === "all" && state.allGroup === value.substring(4)) ||
+      (value === state.listMode && value.indexOf("all:") !== 0);
+    return (
+      '<div class="tv-dd-item' + (current ? " on" : "") + '" data-list="' + value + '">' +
+      '<span style="width:12px;text-align:center;opacity:.75">' + icon + "</span>" +
+      "<span>" + esc(label) + "</span>" +
+      '<span class="tv-dd-count">' + NF0.format(count) + "</span></div>"
+    );
+  }
+
+  function renderWlMenu() {
+    el.wlMenuDropdown.innerHTML =
+      '<div class="tv-dd-item" data-act="add">＋  Sembol ekle</div>' +
+      '<div class="tv-dd-item" data-act="clearFilter">Filtreyi temizle</div>' +
+      '<div class="tv-dd-sep"></div>' +
+      '<div class="tv-dd-item danger" data-act="clearList">Bu listeyi boşalt</div>';
+
+    el.wlMenuDropdown.querySelectorAll("[data-act]").forEach((n) => {
+      n.onclick = () => {
+        const act = n.dataset.act;
+        closeDropdowns();
+        if (act === "add") focusSearch();
+        else if (act === "clearFilter") {
+          state.filter = "";
+          el.sideFilter.value = "";
+          el.btnFilterClear.classList.add("hidden");
+          renderRows();
+        } else if (act === "clearList") {
+          clearCurrentList();
+        }
+      };
+    });
+  }
+
+  function clearCurrentList() {
+    if (state.listMode === "fav") {
+      if (!state.favorites.length) return;
+      if (!confirm("Tüm favoriler silinsin mi?")) return;
+      state.favorites = [];
+      store("favorites", []);
+    } else if (state.listMode === "recent") {
+      state.recent = [];
+      store("recent", []);
+    } else {
+      return; // "Tüm semboller" silinemez
+    }
+    renderRows();
+    renderWlHeader();
+  }
+
+  function closeDropdowns() {
+    hideFixedMenu(el.wlDropdown);
+    hideFixedMenu(el.wlMenuDropdown);
+  }
+
+  function focusSearch() {
+    el.searchInput.focus();
+    el.searchInput.select();
+    renderSearch(el.searchInput.value);
+  }
+
+  // ============================================================
+  // Arama (üst bar)
+  // ============================================================
+  function searchSymbols(q) {
+    q = (q || "").trim().toUpperCase();
+    if (!q) return [];
+    const starts = [];
+    const contains = [];
+    for (let i = 0; i < state.symbols.length; i++) {
+      const it = state.symbols[i];
+      const code = (it.code || "").toUpperCase();
+      const name = (it.name || "").toUpperCase();
+      if (code === q) starts.unshift(it);
+      else if (code.startsWith(q)) starts.push(it);
+      else if (name.indexOf(q) >= 0) contains.push(it);
+      if (starts.length + contains.length > 120) break;
+    }
+    return starts.concat(contains).slice(0, 40);
+  }
+
+  function closeSearch() {
+    el.searchResults.classList.add("hidden");
+    el.searchResults.innerHTML = "";
+    state.searchIdx = -1;
+    state.searchList = [];
+  }
+
+  function renderSearch(q) {
+    const list = searchSymbols(q);
+    state.searchList = list;
+    state.searchIdx = -1;
+
+    if (!list.length) {
+      if (!q || !q.trim()) { closeSearch(); return; }
+      el.searchResults.innerHTML =
+        '<div class="sr-empty">Sonuç yok. Enter ile “' + esc(q) + '” kodunu doğrudan dene.</div>';
+      el.searchResults.classList.remove("hidden");
+      return;
+    }
+
+    const tagOf = (g) =>
+      g === "hisse" ? "hisse" : g === "endeks" ? "endeks" : g === "doviz" ? "döviz" : "emtia";
+
+    el.searchResults.innerHTML = list.map((it, i) => {
+      const fav = isFav(it.s);
+      return (
+        '<div class="sr-item" data-idx="' + i + '">' +
+        '<span class="sr-fav' + (fav ? " on" : "") + '" data-fav="' + esc(it.s) + '" title="Favorilere ekle/çıkar">' +
+        (fav ? "★" : "☆") + "</span>" +
+        '<span class="sr-code">' + esc(it.code) + "</span>" +
+        '<span class="sr-name">' + esc(it.name) + "</span>" +
+        '<span class="sr-tag">' + tagOf(it.group) + "</span></div>"
+      );
+    }).join("");
+
+    el.searchResults.querySelectorAll(".sr-item").forEach((n) => {
+      n.onclick = (ev) => {
+        const star = ev.target.closest("[data-fav]");
+        if (star) {
+          ev.stopPropagation();
+          toggleFavorite(star.dataset.fav);
+          const on = isFav(star.dataset.fav);
+          star.textContent = on ? "★" : "☆";
+          star.classList.toggle("on", on);
+          return;
+        }
+        selectSymbol(state.searchList[parseInt(n.dataset.idx, 10)]);
+      };
+    });
+
+    el.searchResults.classList.remove("hidden");
+  }
+
+  function moveSearchSel(delta) {
+    const items = el.searchResults.querySelectorAll(".sr-item");
+    if (!items.length) return;
+    state.searchIdx += delta;
+    if (state.searchIdx < 0) state.searchIdx = items.length - 1;
+    if (state.searchIdx >= items.length) state.searchIdx = 0;
+    items.forEach((n, i) => n.classList.toggle("active", i === state.searchIdx));
+    items[state.searchIdx].scrollIntoView({ block: "nearest" });
+  }
+
+  // ============================================================
+  // Tema / ölçek / panel
+  // ============================================================
+  function applyTheme() {
+    document.body.classList.toggle("theme-dark", isDark());
+    document.body.classList.toggle("theme-light", !isDark());
+    if (chart) chart.applyOptions(chartUpdateOptions());
+    store("theme", state.theme);
+  }
+
+  function toggleScale() {
+    state.logScale = !state.logScale;
+    el.btnScale.classList.toggle("active", state.logScale);
+    if (chart) chart.applyOptions(chartUpdateOptions());
+    store("logScale", state.logScale);
+  }
+
+  function showPortfolio() {
+    state.listMode = "portfolio";
+    store("listMode", state.listMode);
+    if (!state.sidebar) toggleSidebar();
+    renderWlHeader();
+    renderRows();
+  }
+
+  function toggleSidebar() {
+    state.sidebar = !state.sidebar;
+    el.sidebar.classList.toggle("collapsed", !state.sidebar);
+    el.btnSidebar.classList.toggle("active", state.sidebar);
+    store("sidebar", state.sidebar);
+    requestAnimationFrame(sizeChart);
+    setTimeout(sizeChart, 50);
+    setTimeout(sizeChart, 220);
+  }
+
+  // ============================================================
+  // Olaylar
+  // ============================================================
+  let searchTimer = null;
+
+  function bindEvents() {
+    el.searchInput.addEventListener("input", function () {
+      clearTimeout(searchTimer);
+      const v = this.value;
+      searchTimer = setTimeout(() => renderSearch(v), 90);
+    });
+
+    el.searchInput.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown") { e.preventDefault(); moveSearchSel(1); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); moveSearchSel(-1); }
+      else if (e.key === "Enter") {
+        e.preventDefault();
+        if (state.searchIdx >= 0 && state.searchList[state.searchIdx]) {
+          selectSymbol(state.searchList[state.searchIdx]);
+        } else if (state.searchList.length) {
+          selectSymbol(state.searchList[0]);
+        } else if (this.value.trim()) {
+          selectSymbolByCode(this.value.trim());
+        }
+        this.value = "";
+      } else if (e.key === "Escape") {
+        closeSearch();
+        this.blur();
+      }
+    });
+
+    el.searchInput.addEventListener("focus", function () {
+      if (this.value.trim()) renderSearch(this.value);
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest("#searchBox")) closeSearch();
+      if (!e.target.closest("#indicatorGroup")) el.indicatorMenu.classList.add("hidden");
+      if (!e.target.closest(".tv-head")) closeDropdowns();
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "/" && document.activeElement !== el.searchInput) {
+        e.preventDefault();
+        focusSearch();
+      }
+      // Ctrl+Shift+S -> ekran görüntüsü
+      if (e.ctrlKey && e.shiftKey && (e.key === "S" || e.key === "s")) {
+        e.preventDefault();
+        takeScreenshot();
+      }
+      // F -> tam ekran (input odakli degilse)
+      if ((e.key === "f" || e.key === "F") && !e.ctrlKey && !e.altKey) {
+        const tag = document.activeElement ? document.activeElement.tagName : "";
+        if (tag !== "INPUT" && tag !== "SELECT" && tag !== "TEXTAREA") {
+          e.preventDefault();
+          toggleFullscreen();
+        }
+      }
+      // Esc -> üstteki katmanı kapat, sonra çizim/menü
+      if (e.key === "Escape") {
+        // 1) Izgara açıksa kapat
+        if (el.gridOverlay && !el.gridOverlay.classList.contains("hidden")) {
+          closeGrid();
+          return;
+        }
+        // 2) Isı haritası açıksa kapat
+        if (el.heatmapOverlay && !el.heatmapOverlay.classList.contains("hidden")) {
+          closeHeatmap();
+          return;
+        }
+        // 1b) Risk hesaplayıcı açıksa kapat
+        if (el.riskOverlay && !el.riskOverlay.classList.contains("hidden")) {
+          closeRisk();
+          return;
+        }
+        // 2a) Mum detayı açıksa kapat
+        if (detailOpen()) {
+          closeDetail();
+          return;
+        }
+        // 2b) Scanner açıksa kapat
+        if (el.scannerOverlay && !el.scannerOverlay.classList.contains("hidden")) {
+          closeScanner();
+          return;
+        }
+        // 3) Replay açıksa kapat
+        if (state.replay.on) {
+          stopReplay();
+          return;
+        }
+        // 4) Çizim aracı / taslak
+        if (state.drawTool !== "none") {
+          setDrawTool("none");
+        } else if (state.drawDraft) {
+          state.drawDraft = null;
+          renderDrawings();
+        }
+        closeAllMenus(null);
+      }
+    });
+
+    // üst çubuk
+    el.btnIndicators.onclick = (e) => {
+      e.stopPropagation();
+      el.indicatorMenu.classList.toggle("hidden");
+      refreshIndicatorMenu();
+    };
+    el.btnScale.onclick = toggleScale;
+
+    // Temettü düzeltmesi aç/kapat
+    if (el.btnAdjust) {
+      el.btnAdjust.onclick = () => {
+        state.adjust = !state.adjust;
+        store("adjust", state.adjust);
+        el.btnAdjust.classList.toggle("active", state.adjust);
+        toast(state.adjust ? "Temettü düzeltmesi AÇIK (adjclose)" : "Temettü düzeltmesi KAPALI (ham fiyat)");
+        loadBars();
+      };
+    }
+    el.btnTheme.onclick = () => { state.theme = isDark() ? "light" : "dark"; applyTheme(); };
+    el.btnRefresh.onclick = () => loadBars();
+    if (el.btnShot) el.btnShot.onclick = takeScreenshot;
+
+    // --- ısı haritası ---
+    if (el.btnHeatmap) el.btnHeatmap.onclick = openHeatmap;
+    document.querySelectorAll("[data-hm-index]").forEach((b) => {
+      b.onclick = () => setHeatmapIndex(b.dataset.hmIndex);
+    });
+    if (el.btnHeatmapClose) el.btnHeatmapClose.onclick = closeHeatmap;
+    if (el.btnHeatmapBack) el.btnHeatmapBack.onclick = closeHeatmap;
+    if (el.backupFile) {
+      el.backupFile.onchange = () => {
+        const f = el.backupFile.files && el.backupFile.files[0];
+        el.backupFile.value = "";
+        importBackup(f);
+      };
+    }
+    if (el.btnRisk) el.btnRisk.onclick = openRisk;
+    if (el.btnRiskClose) el.btnRiskClose.onclick = closeRisk;
+    if (el.btnRiskBack) el.btnRiskBack.onclick = closeRisk;
+    ["riskCapital", "riskPct", "riskEntry", "riskStop", "riskTarget", "riskComm"].forEach((id) => {
+      if (el[id]) el[id].oninput = renderRisk;
+    });
+    document.querySelectorAll("[data-risk-stop]").forEach((b) => {
+      b.onclick = () => setRiskStopPct(parseFloat(b.dataset.riskStop));
+    });
+    if (el.btnDetail) el.btnDetail.onclick = openDetail;
+    if (el.btnDetailClose) el.btnDetailClose.onclick = closeDetail;
+    if (el.btnDetailBack) el.btnDetailBack.onclick = closeDetail;
+    if (el.detailNewest) {
+      el.detailNewest.onchange = () => {
+        detailNewestFirst = el.detailNewest.checked;
+        store("detailNewestFirst", detailNewestFirst);
+        renderDetail();
+      };
+    }
+    if (el.btnScanner) el.btnScanner.onclick = openScanner;
+    if (el.btnScannerClose) el.btnScannerClose.onclick = closeScanner;
+    if (el.btnScannerBack) el.btnScannerBack.onclick = closeScanner;
+    if (el.btnScannerRefresh) el.btnScannerRefresh.onclick = loadScanner;
+    if (el.scannerTabs) {
+      el.scannerTabs.querySelectorAll("[data-sc-tab]").forEach((b) => {
+        b.onclick = () => setScannerTab(b.dataset.scTab);
+      });
+    }
+    if (el.scannerHideRisen) {
+      el.scannerHideRisen.onchange = () => {
+        scanner.hideRisen = el.scannerHideRisen.checked;
+        store("scannerHideRisen", scanner.hideRisen);
+        renderScanner();
+      };
+    }
+
+    // --- çoklu grafik ızgarası ---
+    if (el.btnGrid) el.btnGrid.onclick = openGrid;
+    if (el.btnGridClose) el.btnGridClose.onclick = closeGrid;
+    if (el.btnGridBack) el.btnGridBack.onclick = closeGrid;
+    if (el.gridLayout) {
+      el.gridLayout.addEventListener("change", function () {
+        buildGrid(parseInt(this.value, 10) || 4);
+      });
+    }
+
+    // --- bar replay ---
+    if (el.btnReplay) {
+      el.btnReplay.onclick = () => {
+        toggleReplay();
+        el.btnReplay.classList.toggle("active", state.replay.on);
+      };
+    }
+
+    // --- grafik tipi ---
+    if (el.btnChartType) {
+      el.btnChartType.onclick = (e) => {
+        e.stopPropagation();
+        closeAllMenus(el.typeMenu);
+        renderTypeMenu();
+        el.typeMenu.classList.toggle("hidden");
+      };
+    }
+
+    // --- tam ekran ---
+    if (el.btnFullscreen) el.btnFullscreen.onclick = toggleFullscreen;
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    document.addEventListener("webkitfullscreenchange", onFullscreenChange);
+
+    // --- CSV dışa aktarma ---
+    if (el.btnExport) {
+      el.btnExport.onclick = (e) => {
+        e.stopPropagation();
+        closeAllMenus(el.exportMenu);
+        renderExportMenu();
+        el.exportMenu.classList.toggle("hidden");
+      };
+    }
+
+    // --- alarmlar ---
+    if (el.btnAlerts) {
+      el.btnAlerts.onclick = (e) => {
+        e.stopPropagation();
+        closeAllMenus(el.alertsMenu);
+        renderAlerts();
+        el.alertsMenu.classList.toggle("hidden");
+      };
+    }
+
+    // --- çizim araçları ---
+    document.querySelectorAll(".draw-btn[data-tool]").forEach((b) => {
+      b.onclick = (e) => {
+        e.stopPropagation();
+        setDrawTool(b.dataset.tool);
+      };
+    });
+
+    if (el.btnDrawUndo) el.btnDrawUndo.onclick = undoDrawing;
+    if (el.btnDrawClear) el.btnDrawClear.onclick = clearDrawings;
+    if (el.btnDrawToggle) {
+      el.btnDrawToggle.onclick = () => {
+        el.drawBar.classList.toggle("collapsed");
+        store("drawCollapsed", el.drawBar.classList.contains("collapsed"));
+        sizeChart();
+      };
+    }
+
+    // --- sektör filtresi ---
+    if (el.sectorSelect) {
+      el.sectorSelect.addEventListener("change", function () {
+        state.sectorFilter = this.value;
+        renderRows();
+      });
+    }
+
+    // üst bardaki "favorilere ekle" yıldızı
+    if (el.btnFavCurrent) {
+      el.btnFavCurrent.onclick = (e) => {
+        e.stopPropagation();
+        if (!state.symbol) return;
+        toggleFavorite(state.symbol);
+      };
+    }
+
+    // sağ panel
+    el.btnSidebar.onclick = toggleSidebar;
+    el.btnPortfolio.onclick = showPortfolio;
+
+    el.btnWlSelect.onclick = (e) => {
+      e.stopPropagation();
+      hideFixedMenu(el.wlMenuDropdown);
+      renderWlDropdown();
+      if (el.wlDropdown.classList.contains("hidden")) {
+        placeFixedMenu(el.wlDropdown, el.btnWlSelect, false);
+      } else {
+        hideFixedMenu(el.wlDropdown);
+      }
+    };
+
+    el.btnWlMenu.onclick = (e) => {
+      e.stopPropagation();
+      hideFixedMenu(el.wlDropdown);
+      renderWlMenu();
+      if (el.wlMenuDropdown.classList.contains("hidden")) {
+        placeFixedMenu(el.wlMenuDropdown, el.btnWlMenu, true);
+      } else {
+        hideFixedMenu(el.wlMenuDropdown);
+      }
+    };
+
+    el.btnAddSymbol.onclick = focusSearch;
+    // Alt düğme: portföy modunda hisse ekler, diğerlerinde sembol arar
+    if (el.btnFootAdd) {
+      el.btnFootAdd.onclick = () => {
+        if (state.listMode === "portfolio") openPortfolioAdd();
+        else focusSearch();
+      };
+    }
+
+    el.sideFilter.addEventListener("input", debounce(function () {
+      state.filter = this.value;
+      el.btnFilterClear.classList.toggle("hidden", !this.value);
+      renderRows();
+    }, 120));
+
+    el.btnFilterClear.addEventListener("click", () => {
+      state.filter = "";
+      el.sideFilter.value = "";
+      el.btnFilterClear.classList.add("hidden");
+      renderRows();
+    });
+
+    // ---- otomatik yenileme ----
+    // Ana grafik: 15 sn'lik dongu (bkz. autoRefresh)
+    window.setInterval(autoRefresh, 15000);
+
+    // Ekranda acik olan diger bolumler: 30 sn (isi haritasi 60 sn)
+    let visibleTick = 0;
+    window.setInterval(() => refreshVisible(++visibleTick), 30000);
+
+    // Izleme listesi fiyatlari: 30 sn
+    window.setInterval(() => {
+      if (document.hidden) return;
+      if (state.favorites.length || state.recent.length) loadQuotes();
+    }, 30000);
+
+    // Sekmeye geri donuldugunde hemen tazele
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) {
+        refreshSilently();
+        loadQuotes();
+      }
+    });
+  }
+
+  // Intraday: her 15 sn'de mum + fiyat.
+  // Gunluk/haftalik/aylik: her 15 sn'de fiyat, her 30 sn'de son mum da.
+  let refreshTick = 0;
+  async function autoRefresh() {
+    if (state.loading || document.hidden) return;
+    refreshTick++;
+    if (["1d", "1wk", "1mo"].indexOf(state.interval) < 0) {
+      await refreshSilently();
+      return;
+    }
+    if (refreshTick % 2 === 0) await refreshSilently();
+    await refreshQuoteOnly();
+  }
+
+  // Yalniz ekranda acik olan bolumleri tazele
+  function refreshVisible(tick) {
+    if (document.hidden) return;
+    if (!el.heatmapOverlay.classList.contains("hidden") && tick % 2 === 0) loadHeatmap(true);
+    if (el.detailOverlay && !el.detailOverlay.classList.contains("hidden")) renderDetail();
+    if (!el.gridOverlay.classList.contains("hidden")) gridCharts.forEach((g) => loadGridChart(g, true));
+    if (state.compare.length && !state.replay.on && !state.loading) loadCompareBars(true);
+    if (state.listMode === "portfolio" && state.sidebar) loadPortfolioPrices();
+  }
+
+  // Sadece fiyat/degisim tazele
+  async function refreshQuoteOnly() {
+    if (!state.symbol) return;
+    const seq = state.reqSeq;
+    try {
+      const r = await apiFetch(API + "/api/quotes?symbols=" + encodeURIComponent(state.symbol));
+      if (!r.ok) return;
+      const d = await r.json();
+      const q = (d.quotes || [])[0];
+      if (!q || q.error || seq !== state.reqSeq) return;
+      state.quotes[state.symbol] = q;
+      state.quote = { ...state.quote, price: q.price, change: q.change, changePct: q.changePct };
+      renderQuote();
+      renderRows();
+    } catch (e) {
+      /* sessiz */
+    }
+  }
+
+  async function refreshSilently() {
+    // Replay sirasinda yenileme yok: gelecek mumlar gorunmemeli
+    if (state.replay.on) return;
+    const seq = state.reqSeq;
+    try {
+      const url =
+        barsUrl(state.symbol, state.interval, state.range);
+      const r = await apiFetch(url);
+      if (!r.ok) return;
+      const d = await r.json();
+      if (!d.bars || !d.bars.length) return;
+      // Beklerken sembol/aralik degistiyse veya Replay acildiysa yaniti at
+      if (seq !== state.reqSeq || state.replay.on) return;
+      state.bars = d.bars;
+      state.warmup = d.warmup || [];
+      state.quote = d.quote || {};
+      state.meta = d.meta || {};
+      applyData({ keepView: true });
+      renderQuote();
+    } catch (e) { /* sessiz */ }
+  }
+
+  // ============================================================
+  // Başlat
+  // ============================================================
+  function migrateIndicators(saved) {
+    const merged = { volume: true, sma50: true };
+    const alias = { ma: "sma21", ema: "ema50" };
+    // Bozuk veri (null, sayi, dizi) gelirse varsayilanlarla devam et
+    if (!saved || typeof saved !== "object" || Array.isArray(saved)) return merged;
+    Object.keys(saved).forEach((k) => {
+      const key = alias[k] || k;
+      if (IND_DEFS[key]) merged[key] = !!saved[k];
+    });
+    return merged;
+  }
+
+  async function boot() {
+    cacheDom();
+    await connInit();   // online: Worker adresi/parola + sunucudaki ayarlar (yerelde hicbir sey yapmaz)
+
+    // --- kayitli tercihler ---
+    // Her deger tip kontrolunden gecirilir: eski surum kalintisi veya bozuk
+    // localStorage verisi uygulamanin cokmesine yol acmamali.
+    if (store("indicators")) state.indicators = migrateIndicators(store("indicators"));
+
+    // Gosterge parametreleri: { id: { key: sayi } } — sadece gecerli olanlari al
+    const savedParams = store("indParams");
+    state.indParams = {};
+    if (savedParams && typeof savedParams === "object" && !Array.isArray(savedParams)) {
+      Object.keys(savedParams).forEach((id) => {
+        const def = IND_DEFS[id];
+        const row = savedParams[id];
+        if (!def || !def.params || !row || typeof row !== "object") return;
+        const clean = {};
+        def.params.forEach((prm) => {
+          const v = row[prm.key];
+          if (typeof v === "number" && isFinite(v) && v >= prm.min && v <= prm.max) clean[prm.key] = v;
+        });
+        if (Object.keys(clean).length) state.indParams[id] = clean;
+      });
+    }
+
+    const IV_OK = INTERVALS.map((i) => i.id);
+    const RG_OK = RANGES.map((r) => r.id);
+    const savedIv = store("interval");
+    if (typeof savedIv === "string" && IV_OK.indexOf(savedIv) >= 0) state.interval = savedIv;
+    detailNewestFirst = store("detailNewestFirst") === true;
+    const savedScTab = store("scannerTab");
+    if (["hepsi", "yeni", "hacim", "sikisma", "dip"].indexOf(savedScTab) >= 0) scanner.tab = savedScTab;
+    if (store("scannerHideRisen") === false) scanner.hideRisen = false;
+    const savedHm = store("heatmapIndex");
+    if (["XU030", "XU100"].indexOf(savedHm) >= 0) heatmapIndex = savedHm;
+
+    const savedRg = store("range");
+    if (typeof savedRg === "string" && RG_OK.indexOf(savedRg) >= 0) state.range = savedRg;
+
+    const savedTheme = store("theme");
+    if (savedTheme === "dark" || savedTheme === "light") state.theme = savedTheme;
+
+    const LIST_OK = ["fav", "recent", "all", "portfolio"];
+    const savedList = store("listMode");
+    if (typeof savedList === "string" && LIST_OK.indexOf(savedList) >= 0) state.listMode = savedList;
+
+    const savedGroup = store("allGroup");
+    if (typeof savedGroup === "string" && ["hisse", "endeks", "doviz", "emtia"].indexOf(savedGroup) >= 0) {
+      state.allGroup = savedGroup;
+    }
+
+    const savedType = store("chartType");
+    if (typeof savedType === "string" && CHART_TYPES.some((t) => t.id === savedType)) {
+      state.chartType = savedType;
+    }
+
+    const sl = store("logScale");
+    if (sl !== null && sl !== undefined) state.logScale = !!sl;
+    const sad = store("adjust");
+    if (sad !== null && sad !== undefined) state.adjust = !!sad;
+    const ss = store("sidebar");
+    if (ss !== null && ss !== undefined) state.sidebar = !!ss;
+
+    // Diziler: tip kontrolu + eleman temizligi
+    state.favorites = cleanStrArray(store("favorites"));
+    state.recent = cleanStrArray(store("recent"));
+    state.drawings = asArray(store("drawings")).filter(function (d) {
+      return d && typeof d === "object" && typeof d.type === "string" && Array.isArray(d.points);
+    });
+    state.alerts = asArray(store("alerts"))
+      .filter(function (a) {
+        return a && typeof a === "object" && typeof a.s === "string" &&
+               typeof a.price === "number" && isFinite(a.price);
+      })
+      .map(function (a) {
+        return { ...a, active: a.active !== false, triggered: false };
+      });
+    state.portfolio = asArray(store("portfolio")).filter(function (h) {
+      return h && typeof h === "object" && typeof h.s === "string" &&
+             typeof h.qty === "number" && h.qty > 0 &&
+             typeof h.cost === "number" && h.cost > 0;
+    });
+
+    applyTheme();
+    el.btnScale.classList.toggle("active", state.logScale);
+    el.sidebar.classList.toggle("collapsed", !state.sidebar);
+    if (el.btnSidebar) el.btnSidebar.classList.toggle("active", state.sidebar);
+    if (el.btnFavCurrent) el.btnFavCurrent.classList.toggle("active", state.sidebar);
+    if (el.btnPanelClose) el.btnPanelClose.onclick = toggleSidebar;
+    if (el.drawBar && store("drawCollapsed")) el.drawBar.classList.add("collapsed");
+
+    buildChart();
+    buildButtons();
+    buildIndicatorMenu();
+    renderTypeMenu();
+    bindEvents();
+
+    // yeni ozelliklerin ust cubuk baglantilari
+    if (el.btnCompare) {
+      el.btnCompare.onclick = (e) => {
+        e.stopPropagation();
+        closeAllMenus(el.compareMenu);
+        renderCompareMenu();
+        el.compareMenu.classList.toggle("hidden");
+      };
+    }
+
+    // disari tiklayinca tum menuleri kapat
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest("#headNav") && !e.target.closest("#chartbar") &&
+          !e.target.closest(".tv-head") && !e.target.closest("#compareChips")) {
+        closeAllMenus(null);
+      }
+    });
+
+    try {
+      await loadSymbols();
+    } catch (e) {
+      showError("Sembol listesi yüklenemedi: " + e.message);
+      return;
+    }
+
+    // sektor listesini doldur
+    buildSectorOptions();
+
+    const lastSym = store("lastSymbol");
+    const start = (lastSym && state.symbolMap[lastSym]) ||
+                  state.symbolMap["ASELS.IS"] ||
+                  state.symbols[0];
+    if (start) {
+      state.symbol = start.s;
+      state.code = start.code;
+      state.name = start.name;
+      state.sector = start.sector || "";
+    }
+
+    renderWlHeader();
+    renderRows();
+    renderFavCurrent();
+    setupIndicators();
+    await loadBars();
+    loadQuotes();
+    loadPortfolioPrices();
+    loadTvRatings();       // TradingView derecelendirmesi (arka planda)
+    renderAlerts();
+    renderChips();
+
+    // Alarm kontrolu: 15 sn'de bir
+    window.setInterval(checkAlerts, 15000);
+
+    setTimeout(sizeChart, 400);
+    setTimeout(sizeChart, 1200);
+    window.addEventListener("load", () => { sizeChart(); setTimeout(sizeChart, 150); });
+  }
+
+  // Sektor select seceneklerini doldur
+  function buildSectorOptions() {
+    if (!el.sectorSelect) return;
+    const counts = {};
+    ((state.groups["hisse"] || {}).items || []).forEach((it) => {
+      const s = it.sector;
+      if (s) counts[s] = (counts[s] || 0) + 1;
+    });
+
+    const items = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
+    el.sectorSelect.innerHTML =
+      '<option value="">Tüm sektörler (' + (((state.groups["hisse"] || {}).items || []).length) + ")</option>" +
+      items.map((s) => {
+        const label = SECTOR_TR[s] || s;
+        return '<option value="' + esc(s) + '">' + esc(label) + " (" + counts[s] + ")</option>";
+      }).join("");
+  }
+
+  // Gecikmeli arama kutusu (haberlesme)
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "/" && document.activeElement && document.activeElement.tagName !== "INPUT") {
+      const inp = document.getElementById("searchInput");
+      if (inp) { e.preventDefault(); inp.focus(); inp.select(); }
+    }
+  });
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
+})();
