@@ -1,3 +1,2 @@
-// Online sürüm ayarı. Boş bırakırsan açılışta Worker adresi sorulur.
-// Örnek: window.BIST_CONFIG = { apiBase: "https://bist-grafik.hesabin.workers.dev" };
-window.BIST_CONFIG = { apiBase: "" };
+// Online surum ayari: Worker adresi (gizli degil). Parola burada TUTULMAZ.
+window.BIST_CONFIG = { apiBase: "https://bist-grafik.b039324.workers.dev" };
