@@ -27,3 +27,4 @@ Istersen `config.js` icinde `apiBase` satirina Worker adresini yazarsan adres so
 - Veri Yahoo'dan gelir, gecikmeli olabilir. Yatirim tavsiyesi degildir.
 - Cloudflare ucretsiz plan sinirlari: gunluk 100 bin istek, KV 1000 yazma. Senkron toplu (8 sn) gonderir.
 - Yahoo, Cloudflare IP'lerinden cevap vermezse grafikler bos kalir; haber ver, cozeriz.
+- Hisseler (ust cubuktaki "Hisseler" dugmesi): BIST 100 / BIST 30 tablosu. Fiyat 10 sn'de bir, gunluk mumlar (hacim, RSI, MACD, donem degisimleri) 5 dk'da bir yenilenir. Worker'da degisiklik gerekmez; mevcut /api/quotes ve /api/bars kullanilir.

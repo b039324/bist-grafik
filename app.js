@@ -255,6 +255,8 @@
       "btnDetail", "detailOverlay", "detailTitle", "detailBody", "detailFoot", "detailNewest", "btnDetailClose", "btnDetailBack",
       "btnScanner", "scannerOverlay", "scannerBody", "scannerFoot", "scannerTabs", "scannerHideRisen",
       "btnScannerRefresh", "btnScannerClose", "btnScannerBack",
+      "btnStocks", "stocksOverlay", "stocksBody", "stocksFoot", "stocksTabs", "stocksLive",
+      "btnStocksRefresh", "btnStocksClose", "btnStocksBack",
       "btnReplay", "replayBar", "drawLayer",
       "btnGrid", "gridOverlay", "gridBody", "gridLayout", "btnGridClose", "btnGridBack",
     ].forEach((id) => (el[id] = $(id)));
@@ -4590,6 +4592,446 @@
   }
 
   // ============================================================
+  // Hisseler sayfası: BIST 100 / BIST 30 tablosu
+  // Canlı fiyat (10 sn), sıralanabilir sütunlar, RSI / MACD / teknik sinyal
+  // ============================================================
+  const STOCK_QUOTE_MS = 10000;          // canlı fiyat yenileme aralığı
+  const STOCK_BARS_MS = 5 * 60 * 1000;   // günlük mumlar (hacim, RSI, MACD, dönem değişimleri) yenileme aralığı
+  const STOCK_PERIODS = { w1: 5, m1: 21, m3: 63, m6: 126, y1: 252 };   // işlem günü sayısı
+  const STOCK_COLS = [
+    { key: "code", label: "Sembol", left: true, tip: "A'dan Z'ye / Z'den A'ya sırala" },
+    { key: "price", label: "Fiyat", tip: "Son fiyat (canlı)" },
+    { key: "chg", label: "Gün içi %", tip: "Önceki kapanışa göre bugünkü değişim" },
+    { key: "volTl", label: "Hacim (₺)", tip: "Bugünün işlem hacmi, TL: adet × güncel fiyat" },
+    { key: "avgVolTl", label: "30G Ort. Hacim (₺)", tip: "Önceki 30 işlem gününün ortalama TL hacmi (bugün hariç)" },
+    { key: "w1", label: "Haftalık %", tip: "Son 5 işlem günündeki değişim" },
+    { key: "m1", label: "Aylık %", tip: "Son 21 işlem günündeki değişim" },
+    { key: "m3", label: "3 Aylık %", tip: "Son 63 işlem günündeki değişim" },
+    { key: "m6", label: "6 Aylık %", tip: "Son 126 işlem günündeki değişim" },
+    { key: "y1", label: "Yıllık %", tip: "Son 252 işlem günündeki değişim" },
+    { key: "rsi", label: "RSI (14)", tip: "70 üstü aşırı alım (kırmızı), 30 altı aşırı satım (yeşil)" },
+    { key: "macd", label: "MACD", tip: "MACD (12, 26, 9): çizgi sinyalin üstündeyse Al, altındaysa Sat. Yanındaki sayı histogramdır. Sıralama histogramın fiyata oranına göre yapılır." },
+    { key: "sig", label: "Teknik sinyal", tip: "Uygulamadaki teknik derecelendirme (5 ortalama + 5 osilatör oyu): Güçlü Al / Al / Bekle / Sat / Güçlü Sat" },
+  ];
+  const STOCK_SORT_FIELD = { macd: "macdN", sig: "score" };
+  const stocks = {
+    index: "XU100",          // XU100 | XU030
+    lists: null,             // { XU100: [kodlar], XU030: [kodlar] }
+    rows: {},                // kod -> satır verisi
+    sortKey: "code",
+    sortDir: 1,              // 1 artan (A-Z), -1 azalan
+    quotesLoading: false,
+    barsLoading: false,
+    quotesAt: 0,
+    barsAt: 0,
+    progress: "",
+    error: "",
+    barsFail: 0,
+    timer: null,
+  };
+
+  function fmtTL(v) {
+    if (v === null || v === undefined || !isFinite(v)) return "—";
+    const a = Math.abs(v);
+    if (a >= 1e9) return NF.format(v / 1e9) + " Mr";
+    if (a >= 1e6) return NF.format(v / 1e6) + " Mn";
+    if (a >= 1e3) return NF.format(v / 1e3) + " B";
+    return NF0.format(v);
+  }
+
+  function stocksOpen() {
+    return !!el.stocksOverlay && !el.stocksOverlay.classList.contains("hidden");
+  }
+
+  function stocksActiveCodes() {
+    if (!stocks.lists) return [];
+    return stocks.index === "XU030" ? stocks.lists.XU030 : stocks.lists.XU100;
+  }
+
+  async function stocksLoadLists() {
+    if (stocks.lists) return;
+    const r = await fetch("data/endeks.json");
+    if (!r.ok) throw new Error("Endeks listesi alınamadı");
+    const d = await r.json();
+    const ix = (d && d.indexes) || {};
+    if (!Array.isArray(ix.XU100) || !ix.XU100.length) throw new Error("BIST 100 listesi boş");
+    stocks.lists = {
+      XU100: ix.XU100.slice(),
+      XU030: Array.isArray(ix.XU030) && ix.XU030.length ? ix.XU030.slice() : [],
+    };
+  }
+
+  function stocksEnsureRows() {
+    if (!stocks.lists) return;
+    stocks.lists.XU100.forEach((code) => {
+      if (stocks.rows[code]) return;
+      const inf = state.symbolMap[code + ".IS"] || {};
+      stocks.rows[code] = { code: code, name: inf.name || "", price: null, chg: null, flash: "", bars: null };
+    });
+    // Scanner yakın zamanda aynı mumları indirdiyse yeniden kullan (tekrar indirme yok)
+    if (scanner.data && scanner.data.items && Date.now() - scanner.at < STOCK_BARS_MS) {
+      scanner.data.items.forEach((it) => {
+        const r = stocks.rows[it.code];
+        if (r && !r.bars && it.bars && it.bars.length) {
+          r.bars = it.bars;
+          if (r.price === null && it.bars.length) r.price = it.bars[it.bars.length - 1][4];
+          stockCompute(r);
+        }
+      });
+    }
+  }
+
+  // Günlük mumlar + canlı fiyattan tüm göstergeleri hesapla
+  function stockCompute(row) {
+    const bars = row.bars;
+    if (!bars || bars.length < 30) return;
+    const n = bars.length;
+    const lastBar = bars[n - 1];
+    const price = typeof row.price === "number" && isFinite(row.price) && row.price > 0 ? row.price : lastBar[4];
+    const closes = bars.map((b) => b[4]);
+    closes[n - 1] = price;
+
+    if (row.price === null || row.price === undefined) row.price = price;
+    if (row.chg === null || row.chg === undefined) {
+      row.chg = closes[n - 2] > 0 ? (price / closes[n - 2] - 1) * 100 : null;
+    }
+
+    const pct = (k) => {
+      const i = n - 1 - k;
+      return i >= 0 && closes[i] > 0 ? (price / closes[i] - 1) * 100 : null;
+    };
+    row.w1 = pct(STOCK_PERIODS.w1);
+    row.m1 = pct(STOCK_PERIODS.m1);
+    row.m3 = pct(STOCK_PERIODS.m3);
+    row.m6 = pct(STOCK_PERIODS.m6);
+    row.y1 = pct(STOCK_PERIODS.y1);
+
+    // TL hacim: adet × fiyat. Ortalama: önceki 30 işlem günü (bugünkü yarım gün hariç)
+    const v = lastBar[5];
+    row.volTl = typeof v === "number" ? v * price : null;
+    let s = 0;
+    let c = 0;
+    for (let i = Math.max(0, n - 31); i < n - 1; i++) {
+      const b = bars[i];
+      if (typeof b[5] === "number" && b[5] > 0) { s += b[5] * b[4]; c++; }
+    }
+    row.avgVolTl = c >= 10 ? s / c : null;
+
+    const rs = rsi(closes, 14)[n - 1];
+    row.rsi = rs === null || rs === undefined ? null : rs;
+
+    const m = macd(closes, 12, 26, 9);
+    const ml = m.line[n - 1];
+    const ms = m.signal[n - 1];
+    if (ml !== null && ms !== null && ml !== undefined && ms !== undefined) {
+      row.macdLine = ml;
+      row.macdSig = ms;
+      row.macdH = ml - ms;
+      row.macdN = price > 0 ? row.macdH / price : null;
+    } else {
+      row.macdLine = row.macdSig = row.macdH = row.macdN = null;
+    }
+
+    // Teknik derecelendirme: son mumun kapanışı canlı fiyatla değiştirilir
+    const lb = bars.slice(0, n - 1);
+    lb.push([lastBar[0], lastBar[1], Math.max(lastBar[2], price), Math.min(lastBar[3], price), price, lastBar[5]]);
+    const rt = technicalRating(lb);
+    row.score = rt ? rt.score : null;
+  }
+
+  function stockSignal(score) {
+    if (typeof score !== "number" || !isFinite(score)) return null;
+    const label = ratingLabel(score);
+    if (label === "Güçlü Al") return { txt: "Güçlü Al", cls: "up", strong: true };
+    if (label === "Al") return { txt: "Al", cls: "up", strong: false };
+    if (label === "Sat") return { txt: "Sat", cls: "down", strong: false };
+    if (label === "Güçlü Sat") return { txt: "Güçlü Sat", cls: "down", strong: true };
+    return { txt: "Bekle", cls: "flat", strong: false };
+  }
+
+  // ---- veri çekme ----
+  async function fetchStockQuotes() {
+    if (stocks.quotesLoading || !stocks.lists) return;
+    const codes = stocksActiveCodes();
+    if (!codes.length) return;
+    stocks.quotesLoading = true;
+    let ok = 0;
+    let lastErr = "";
+    try {
+      const chunks = chunkList(codes.map((c) => c + ".IS"), ONLINE_QUOTE_CHUNK);
+      await poolRun(chunks, 3, async (syms) => {
+        try {
+          const r = await apiFetch(API + "/api/quotes?symbols=" + encodeURIComponent(syms.join(",")));
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          const d = await r.json();
+          (d.quotes || []).forEach((q, i) => {
+            if (!q || q.error || typeof q.price !== "number") return;
+            const code = String(q.s || syms[i] || "").replace(/\.IS$/, "");
+            const row = stocks.rows[code];
+            if (!row) return;
+            const old = row.price;
+            row.price = q.price;
+            if (typeof q.changePct === "number") row.chg = q.changePct;
+            if (typeof old === "number" && old !== q.price) row.flash = q.price > old ? "up" : "down";
+            stockCompute(row);
+            ok++;
+          });
+        } catch (e) {
+          lastErr = String((e && e.message) || e);
+        }
+      });
+      if (ok) {
+        stocks.quotesAt = Date.now();
+        stocks.error = "";
+      } else {
+        stocks.error = "Fiyat alınamadı" + (lastErr ? ": " + lastErr : "");
+      }
+    } finally {
+      stocks.quotesLoading = false;
+    }
+    if (stocksOpen()) renderStocks();
+  }
+
+  // Günlük mumlar: ilk açılışta eksik olanlar, sonra 5 dakikada bir tümü
+  async function loadStockBars(force) {
+    if (stocks.barsLoading || !stocks.lists) return;
+    const codes = stocksActiveCodes().filter((c) => force || !stocks.rows[c].bars);
+    if (!codes.length) return;
+    stocks.barsLoading = true;
+    stocks.progress = "0/" + codes.length;
+    let done = 0;
+    let fail = 0;
+    if (stocksOpen()) renderStocks();
+    try {
+      await poolRun(codes, ONLINE_SCAN_PARALLEL, async (code) => {
+        let bars = null;
+        for (let attempt = 0; attempt < 2 && !bars; attempt++) {
+          try {
+            // Düzeltmesiz (ham) fiyat: canlı fiyatla aynı ölçekte olsun
+            const url = API + "/api/bars?symbol=" + encodeURIComponent(code + ".IS") + "&interval=1d&range=1y";
+            const r = await apiFetch(url);
+            if (!r.ok) throw new Error("HTTP " + r.status);
+            bars = scanBarsOf(await r.json());
+            if (!bars.length) bars = null;
+          } catch (e) {
+            stocks.error = "Mum alınamadı: " + String((e && e.message) || e);
+          }
+        }
+        const row = stocks.rows[code];
+        if (bars && row) {
+          row.bars = bars;
+          stockCompute(row);
+        } else {
+          fail++;
+        }
+        done++;
+        stocks.progress = done + "/" + codes.length;
+        if (done % 8 === 0 && stocksOpen()) renderStocks();
+      });
+      stocks.barsAt = Date.now();
+      if (fail < codes.length) stocks.error = "";
+    } finally {
+      stocks.barsLoading = false;
+      stocks.progress = "";
+      stocks.barsFail = fail;
+    }
+    if (stocksOpen()) renderStocks();
+  }
+
+  // ---- sıralama ----
+  function stocksSortedCodes() {
+    const codes = stocksActiveCodes().slice();
+    const key = stocks.sortKey;
+    const dir = stocks.sortDir;
+    const field = STOCK_SORT_FIELD[key] || key;
+    const num = (v) => typeof v === "number" && isFinite(v);
+    codes.sort((a, b) => {
+      if (key === "code") return dir * a.localeCompare(b, "tr");
+      const va = stocks.rows[a][field];
+      const vb = stocks.rows[b][field];
+      // Verisi olmayanlar yönden bağımsız hep en altta
+      if (!num(va) && !num(vb)) return a.localeCompare(b, "tr");
+      if (!num(va)) return 1;
+      if (!num(vb)) return -1;
+      return (va - vb) * dir || a.localeCompare(b, "tr");
+    });
+    return codes;
+  }
+
+  function setStocksSort(key) {
+    if (!STOCK_COLS.some((c) => c.key === key)) return;
+    if (stocks.sortKey === key) {
+      stocks.sortDir = -stocks.sortDir;
+    } else {
+      stocks.sortKey = key;
+      // Sembol: A-Z ile başlar. Sayısal sütunlar: en yüksek (yükselenler) üstte başlar.
+      stocks.sortDir = key === "code" ? 1 : -1;
+    }
+    store("stocksSort", { key: stocks.sortKey, dir: stocks.sortDir });
+    renderStocks();
+    el.stocksBody.scrollTop = 0;
+  }
+
+  // ---- çizim ----
+  function renderStocks() {
+    if (!el.stocksBody) return;
+    if (!stocks.lists) {
+      el.stocksBody.innerHTML = '<div class="sc-empty">' +
+        (stocks.error ? "Hisse listesi yüklenemedi: " + esc(stocks.error) : "Yükleniyor…") + "</div>";
+      el.stocksFoot.innerHTML = "";
+      renderStocksStatus();
+      return;
+    }
+
+    const codes = stocksSortedCodes();
+    const top = el.stocksBody.scrollTop;
+    const left = el.stocksBody.scrollLeft;
+
+    const head = STOCK_COLS.map((c) => {
+      const active = stocks.sortKey === c.key;
+      const arrow = active ? (stocks.sortDir > 0 ? " ▲" : " ▼") : "";
+      return '<th class="st-th' + (c.left ? " sc-left" : "") + (active ? " st-active" : "") +
+        '" data-st-sort="' + c.key + '" title="' + esc(c.tip) + '">' + esc(c.label) + arrow + "</th>";
+    }).join("");
+
+    const body = codes.map((code) => {
+      const r = stocks.rows[code];
+      const dash = r.bars ? "—" : (stocks.barsLoading ? "…" : "—");
+      const pc = (v) => typeof v === "number" && isFinite(v)
+        ? '<td class="' + dirClass(v) + '">' + fmtPct(v) + "</td>"
+        : '<td class="flat">' + dash + "</td>";
+      const flash = r.flash ? " st-flash-" + r.flash : "";
+      r.flash = "";
+
+      let rsiCell = '<td class="flat">' + dash + "</td>";
+      if (typeof r.rsi === "number") {
+        const cls = r.rsi >= 70 ? "down" : r.rsi <= 30 ? "up" : "";
+        const tip = r.rsi >= 70 ? "Aşırı alım bölgesi" : r.rsi <= 30 ? "Aşırı satım bölgesi" : "Nötr bölge";
+        rsiCell = '<td class="' + cls + '" title="' + tip + '">' + r.rsi.toFixed(1).replace(".", ",") + "</td>";
+      }
+
+      let macdCell = '<td class="flat">' + dash + "</td>";
+      if (typeof r.macdH === "number") {
+        const buy = r.macdH > 0;
+        macdCell = '<td title="MACD ' + esc(fmtPrice(r.macdLine)) + " · Sinyal " + esc(fmtPrice(r.macdSig)) + '">' +
+          '<span class="' + (buy ? "up" : "down") + '">' + (buy ? "Al ▲" : "Sat ▼") + "</span>" +
+          '<span class="st-dim">' + esc(fmtSigned(r.macdH)) + "</span></td>";
+      }
+
+      const sg = stockSignal(r.score);
+      const sigCell = sg
+        ? '<td><span class="st-sig st-sig-' + sg.cls + (sg.strong ? " st-strong" : "") + '">' + sg.txt + "</span></td>"
+        : '<td class="flat">' + dash + "</td>";
+
+      return (
+        '<tr data-st="' + esc(code) + '">' +
+        '<td><span class="sc-code">' + esc(code) + '</span><span class="sc-name st-name">' + esc(r.name) + "</span></td>" +
+        '<td class="st-price' + flash + '">' + (typeof r.price === "number" ? fmtPrice(r.price) : "…") + "</td>" +
+        (typeof r.chg === "number"
+          ? '<td class="' + dirClass(r.chg) + flash + '">' + fmtPct(r.chg) + "</td>"
+          : '<td class="flat">…</td>') +
+        "<td>" + fmtTL(r.volTl) + "</td>" +
+        "<td>" + fmtTL(r.avgVolTl) + "</td>" +
+        pc(r.w1) + pc(r.m1) + pc(r.m3) + pc(r.m6) + pc(r.y1) +
+        rsiCell + macdCell + sigCell +
+        "</tr>"
+      );
+    }).join("");
+
+    el.stocksBody.innerHTML =
+      '<table class="sc-table st-table"><thead><tr>' + head + "</tr></thead><tbody>" + body + "</tbody></table>";
+    el.stocksBody.scrollTop = top;
+    el.stocksBody.scrollLeft = left;
+
+    // alt bilgi
+    const priced = codes.filter((c) => typeof stocks.rows[c].price === "number").length;
+    el.stocksFoot.innerHTML =
+      "<span>" + (stocks.index === "XU030" ? "BIST 30" : "BIST 100") + " · " + codes.length + " hisse · " + priced + " fiyat alındı</span>" +
+      (stocks.progress ? "<span>Göstergeler hesaplanıyor " + stocks.progress + "</span>" : "") +
+      (stocks.barsFail ? "<span>" + stocks.barsFail + " hissenin mumu alınamadı</span>" : "") +
+      (stocks.error ? "<span>" + esc(stocks.error) + "</span>" : "") +
+      '<span class="sc-foot-note">Fiyat ' + (STOCK_QUOTE_MS / 1000) + " sn'de bir yenilenir; veri Yahoo'dan gelir ve borsaya göre gecikmeli olabilir. " +
+      "Dönem değişimleri işlem günü sayar (hafta 5, ay 21, 3 ay 63, 6 ay 126, yıl 252). Yatırım tavsiyesi değildir.</span>";
+    renderStocksStatus();
+  }
+
+  function renderStocksStatus() {
+    if (!el.stocksLive) return;
+    const bad = !!stocks.error && !stocks.quotesAt;
+    el.stocksLive.classList.toggle("err", bad);
+    el.stocksLive.innerHTML = "<i></i>" + (bad ? "bağlantı sorunu"
+      : stocks.quotesAt ? "canlı · " + new Date(stocks.quotesAt).toLocaleTimeString("tr-TR") : "bağlanıyor…");
+  }
+
+  // ---- aç / kapat ----
+  function syncStocksTabs() {
+    document.querySelectorAll("[data-st-index]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.stIndex === stocks.index);
+    });
+  }
+
+  function setStocksIndex(id) {
+    if (id !== "XU100" && id !== "XU030") return;
+    if (id === stocks.index) return;
+    stocks.index = id;
+    store("stocksIndex", id);
+    syncStocksTabs();
+    el.stocksBody.scrollTop = 0;
+    renderStocks();
+    fetchStockQuotes();
+    loadStockBars();      // yalnız mumu eksik olanlar indirilir (BIST 30 -> 100 geçişinde)
+  }
+
+  function stocksStartLive() {
+    stocksStopLive();
+    stocks.timer = window.setInterval(() => {
+      if (document.hidden || !stocksOpen()) return;
+      fetchStockQuotes();
+      if (!stocks.barsLoading && stocks.barsAt && Date.now() - stocks.barsAt > STOCK_BARS_MS) loadStockBars(true);
+    }, STOCK_QUOTE_MS);
+  }
+
+  function stocksStopLive() {
+    if (stocks.timer) window.clearInterval(stocks.timer);
+    stocks.timer = null;
+  }
+
+  async function openStocks() {
+    // Diğer tam ekran katmanları kapat (hepsi aynı yerde açılıyor)
+    closeHeatmap();
+    closeScanner();
+    if (typeof closeGrid === "function") closeGrid();
+    if (typeof closeRisk === "function") closeRisk();
+    if (typeof closeDetail === "function") closeDetail();
+    el.stocksOverlay.classList.remove("hidden");
+    syncStocksTabs();
+    renderStocks();
+    try {
+      await stocksLoadLists();
+    } catch (e) {
+      stocks.error = (e && e.message) || "bilinmeyen hata";
+      renderStocks();
+      return;
+    }
+    stocksEnsureRows();
+    renderStocks();
+    stocksStartLive();
+    await fetchStockQuotes();     // fiyatlar önce gelsin, tablo hemen dolsun
+    loadStockBars();              // göstergeler birkaç saniyede tamamlanır
+  }
+
+  function closeStocks() {
+    if (!el.stocksOverlay) return;
+    el.stocksOverlay.classList.add("hidden");
+    stocksStopLive();
+  }
+
+  function refreshStocks() {
+    fetchStockQuotes();
+    loadStockBars(true);
+  }
+
+  // ============================================================
   // Bar Replay (geçmişi adım adım oynatma)
   // ============================================================
   function toggleReplay() {
@@ -5651,6 +6093,11 @@
       }
       // Esc -> üstteki katmanı kapat, sonra çizim/menü
       if (e.key === "Escape") {
+        // 0) Hisseler sayfası açıksa kapat
+        if (stocksOpen()) {
+          closeStocks();
+          return;
+        }
         // 1) Izgara açıksa kapat
         if (el.gridOverlay && !el.gridOverlay.classList.contains("hidden")) {
           closeGrid();
@@ -5763,6 +6210,35 @@
         renderScanner();
       };
     }
+
+    // --- hisseler (BIST 100 / BIST 30 tablosu) ---
+    if (el.btnStocks) el.btnStocks.onclick = openStocks;
+    if (el.btnStocksClose) el.btnStocksClose.onclick = closeStocks;
+    if (el.btnStocksBack) el.btnStocksBack.onclick = closeStocks;
+    if (el.btnStocksRefresh) el.btnStocksRefresh.onclick = refreshStocks;
+    document.querySelectorAll("[data-st-index]").forEach((b) => {
+      b.onclick = () => setStocksIndex(b.dataset.stIndex);
+    });
+    if (el.stocksBody) {
+      // Tek dinleyici: başlığa tık = sırala, satıra tık = hisseyi grafikte aç
+      el.stocksBody.addEventListener("click", (e) => {
+        const th = e.target.closest("[data-st-sort]");
+        if (th) { setStocksSort(th.dataset.stSort); return; }
+        const tr = e.target.closest("tr[data-st]");
+        if (tr) {
+          closeStocks();
+          selectSymbolByCode(tr.dataset.st);
+        }
+      });
+    }
+    // Diğer tam ekran bölümler açılırken Hisseler kapanır (üst üste binmesin)
+    [el.btnHeatmap, el.btnScanner, el.btnGrid, el.btnRisk, el.btnDetail].forEach((b) => {
+      if (b) b.addEventListener("click", closeStocks);
+    });
+    // Sekmeye dönünce fiyatı hemen tazele
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && stocksOpen()) fetchStockQuotes();
+    });
 
     // --- çoklu grafik ızgarası ---
     if (el.btnGrid) el.btnGrid.onclick = openGrid;
@@ -6039,6 +6515,14 @@
     if (store("scannerHideRisen") === false) scanner.hideRisen = false;
     const savedHm = store("heatmapIndex");
     if (["XU030", "XU100"].indexOf(savedHm) >= 0) heatmapIndex = savedHm;
+    const savedSt = store("stocksIndex");
+    if (savedSt === "XU030" || savedSt === "XU100") stocks.index = savedSt;
+    const savedStSort = store("stocksSort");
+    if (savedStSort && typeof savedStSort === "object" && STOCK_COLS.some((c) => c.key === savedStSort.key) &&
+        (savedStSort.dir === 1 || savedStSort.dir === -1)) {
+      stocks.sortKey = savedStSort.key;
+      stocks.sortDir = savedStSort.dir;
+    }
 
     const savedRg = store("range");
     if (typeof savedRg === "string" && RG_OK.indexOf(savedRg) >= 0) state.range = savedRg;
