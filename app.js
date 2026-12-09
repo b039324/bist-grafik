@@ -2028,6 +2028,27 @@
     } catch (e) { /* sessiz */ }
   }
 
+  let listQuotesBusy = false;
+  async function loadListQuotes() {
+    if (state.listMode !== "all" || state.allGroup !== "kripto") return;
+    const items = (state.groups["kripto"] || {}).items || [];
+    if (!items.length || listQuotesBusy) return;
+    listQuotesBusy = true;
+    try {
+      for (let i = 0; i < items.length; i += 40) {
+        const syms = items.slice(i, i + 40).map((it) => it.s);
+        const r = await apiFetch(API + "/api/quotes?symbols=" + encodeURIComponent(syms.join(",")));
+        if (!r.ok) continue;
+        const d = await r.json();
+        (d.quotes || []).forEach((q) => {
+          if (q && q.s && !q.error) state.quotes[q.s] = q;
+        });
+      }
+      if (state.listMode === "all" && state.allGroup === "kripto") renderRows();
+    } catch (e) { /* sessiz */ }
+    finally { listQuotesBusy = false; }
+  }
+
   function showError(msg) {
     el.errorBox.innerHTML =
       "<h3>Veri yüklenemedi</h3><p>" + esc(msg) +
@@ -5700,7 +5721,7 @@
       all: ["Tüm semboller", "☰"],
       portfolio: ["Portföyüm", "₺"],
     };
-    const allNames = { hisse: "Hisseler", endeks: "Endeksler", doviz: "Döviz", emtia: "Emtia & Altın" };
+    const allNames = { hisse: "Hisseler", endeks: "Endeksler", doviz: "Döviz", emtia: "Emtia & Altın", kripto: "Kripto" };
     const entry = names[state.listMode] || ["Liste", "☰"];
     let label = entry[0];
     if (state.listMode === "all") label = allNames[state.allGroup] || label;
@@ -5833,7 +5854,8 @@
       ddItem("all:hisse", "☰", "Hisseler", gcount("hisse")) +
       ddItem("all:endeks", "☰", "Endeksler", gcount("endeks")) +
       ddItem("all:doviz", "☰", "Döviz", gcount("doviz")) +
-      ddItem("all:emtia", "☰", "Emtia & Altın", gcount("emtia"));
+      ddItem("all:emtia", "☰", "Emtia & Altın", gcount("emtia")) +
+      ddItem("all:kripto", "☰", "Kripto", gcount("kripto"));
 
     el.wlDropdown.querySelectorAll("[data-list]").forEach((n) => {
       n.onclick = () => {
@@ -5847,6 +5869,7 @@
         closeDropdowns();
         renderWlHeader();
         renderRows();
+        loadListQuotes();
       };
     });
   }
@@ -5955,7 +5978,7 @@
     }
 
     const tagOf = (g) =>
-      g === "hisse" ? "hisse" : g === "endeks" ? "endeks" : g === "doviz" ? "döviz" : "emtia";
+      g === "hisse" ? "hisse" : g === "endeks" ? "endeks" : g === "doviz" ? "döviz" : g === "emtia" ? "emtia" : "kripto";
 
     el.searchResults.innerHTML = list.map((it, i) => {
       const fav = isFav(it.s);
@@ -6421,6 +6444,7 @@
     if (!el.gridOverlay.classList.contains("hidden")) gridCharts.forEach((g) => loadGridChart(g, true));
     if (state.compare.length && !state.replay.on && !state.loading) loadCompareBars(true);
     if (state.listMode === "portfolio" && state.sidebar) loadPortfolioPrices();
+    loadListQuotes();
   }
 
   // Sadece fiyat/degisim tazele
@@ -6535,7 +6559,7 @@
     if (typeof savedList === "string" && LIST_OK.indexOf(savedList) >= 0) state.listMode = savedList;
 
     const savedGroup = store("allGroup");
-    if (typeof savedGroup === "string" && ["hisse", "endeks", "doviz", "emtia"].indexOf(savedGroup) >= 0) {
+    if (typeof savedGroup === "string" && ["hisse", "endeks", "doviz", "emtia", "kripto"].indexOf(savedGroup) >= 0) {
       state.allGroup = savedGroup;
     }
 
@@ -6626,6 +6650,7 @@
 
     renderWlHeader();
     renderRows();
+    loadListQuotes();
     renderFavCurrent();
     setupIndicators();
     await loadBars();
