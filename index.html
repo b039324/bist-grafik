@@ -56,14 +56,14 @@
     </div>
 
     <nav id="headNav">
+      <button class="nav-btn" id="btnStocks" title="BIST 100 / BIST 30 hisse tablosu (fiyat, değişimler, RSI, MACD, teknik)">
+        Hisseler
+      </button>
       <button class="nav-btn" id="btnHeatmap" title="Sektör ısı haritası">
         Isı haritası
       </button>
       <button class="nav-btn" id="btnScanner" title="Erken yükseliş sinyali taraması (BIST 100, günlük mum)">
         Scanner
-      </button>
-      <button class="nav-btn" id="btnStocks" title="BIST 100 / BIST 30 hisse tablosu: canlı fiyat, hacim, dönem değişimleri, RSI, MACD, teknik sinyal">
-        Hisseler
       </button>
       <button class="nav-btn" id="btnReplay" title="Bar Replay — geçmişi adım adım oynat">
         Replay
@@ -307,6 +307,22 @@
           <div class="sc-body" id="detailBody"></div>
           <div class="hm-foot" id="detailFoot"></div>
         </div>
+        <div id="stocksOverlay" class="heatmap-overlay hidden">
+          <div class="hm-head sc-head">
+            <span class="hm-title" title="Günlük mum + canlı fiyat">Hisseler</span>
+            <span class="hm-seg" id="stocksTabs">
+              <button data-st-index="XU100" title="BIST 100 hisseleri">BIST 100</button>
+              <button data-st-index="XU030" title="BIST 30 hisseleri">BIST 30</button>
+            </span>
+            <button class="overlay-back" id="btnStocksRefresh" title="Mum verilerini ve fiyatları yeniden al">Yenile</button>
+            <button class="hm-close" id="btnStocksClose" title="Kapat (Esc)">×</button>
+            <button class="overlay-back" id="btnStocksBack" title="Grafiğe dön (Esc)">
+              ◀ Grafiğe dön
+            </button>
+          </div>
+          <div class="sc-body" id="stocksBody"></div>
+          <div class="hm-foot" id="stocksFoot"></div>
+        </div>
         <div id="scannerOverlay" class="heatmap-overlay hidden">
           <div class="hm-head sc-head">
             <span class="hm-title" title="BIST 100 hisseleri, günlük mum">Scanner</span>
@@ -328,23 +344,6 @@
           </div>
           <div class="sc-body" id="scannerBody"></div>
           <div class="hm-foot" id="scannerFoot"></div>
-        </div>
-        <div id="stocksOverlay" class="heatmap-overlay hidden">
-          <div class="hm-head sc-head">
-            <span class="hm-title" title="BIST hisseleri, canlı fiyat">Hisseler</span>
-            <span class="hm-seg" id="stocksTabs">
-              <button data-st-index="XU100" title="BIST 100 hisselerinin tamamı">BIST 100</button>
-              <button data-st-index="XU030" title="Yalnız BIST 30 hisseleri">BIST 30</button>
-            </span>
-            <span class="st-live" id="stocksLive"><i></i>bağlanıyor…</span>
-            <button class="overlay-back" id="btnStocksRefresh" title="Fiyat ve göstergeleri şimdi yenile">Yenile</button>
-            <button class="hm-close" id="btnStocksClose" title="Kapat (Esc)">×</button>
-            <button class="overlay-back" id="btnStocksBack" title="Grafiğe dön (Esc)">
-              ◀ Grafiğe dön
-            </button>
-          </div>
-          <div class="sc-body" id="stocksBody"></div>
-          <div class="hm-foot" id="stocksFoot"></div>
         </div>
         <div id="notice" class="notice hidden"></div>
         <div id="loader" class="loader hidden"><div class="spinner"></div></div>
