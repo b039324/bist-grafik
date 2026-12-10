@@ -256,6 +256,7 @@
       "btnScanner", "scannerOverlay", "scannerBody", "scannerFoot", "scannerTabs", "scannerHideRisen",
       "btnScannerRefresh", "btnScannerClose", "btnScannerBack",
       "btnStocks", "stocksOverlay", "stocksBody", "stocksFoot", "stocksTabs", "btnStocksRefresh", "btnStocksClose", "btnStocksBack",
+      "btnCrypto", "cryptoOverlay", "cryptoBody", "cryptoFoot", "btnCryptoRefresh", "btnCryptoClose", "btnCryptoBack",
       "btnReplay", "replayBar", "drawLayer",
       "btnGrid", "gridOverlay", "gridBody", "gridLayout", "btnGridClose", "btnGridBack",
     ].forEach((id) => (el[id] = $(id)));
@@ -1896,9 +1897,9 @@
     const dow = trNow.getUTCDay();
     const mins = trNow.getUTCHours() * 60 + trNow.getUTCMinutes();
     // Kripto 7/24 işlem görür: hafta sonu / seans saati kuralı uygulanmaz
-    const crypto = /-USD$/.test(state.symbol || "");
-    const weekday = crypto || (dow >= 1 && dow <= 5);
-    const inSession = crypto || (weekday && mins >= (9 * 60 + 55) && mins <= (18 * 60 + 15));
+    const isCrypto = /-USD$/.test(state.symbol || "");
+    const weekday = isCrypto || (dow >= 1 && dow <= 5);
+    const inSession = isCrypto || (weekday && mins >= (9 * 60 + 55) && mins <= (18 * 60 + 15));
     // Kaynak ~15 dk gecikmeli; 45 dk'ya kadar seans verisi sayilir
     const marketOpen = inSession && ageSec < 45 * 60;
 
@@ -4536,8 +4537,11 @@
   }
 
   // bars: günlük mumlar [t,o,h,l,c,v]; quote: { price, changePct } (yoksa son kapanış kullanılır)
-  function stockMetrics(bars, quote) {
+  // opts: { periods: [[anahtar, seans]...], volIsQuote: true -> mum hacmi zaten dolar cinsinden (kripto) }
+  function stockMetrics(bars, quote, opts) {
     if (!bars || bars.length < 30) return null;
+    const periods = (opts && opts.periods) || STOCK_PERIODS;
+    const volQuote = !!(opts && opts.volIsQuote);
     const n = bars.length;
     const last = bars[n - 1];
     const price = quote && typeof quote.price === "number" && isFinite(quote.price) ? quote.price : last[4];
@@ -4546,15 +4550,15 @@
     const out = { price: price };
     if (quote && typeof quote.changePct === "number" && isFinite(quote.changePct)) out.day = quote.changePct;
     else out.day = bars[n - 2][4] ? (price / bars[n - 2][4] - 1) * 100 : null;
-    STOCK_PERIODS.forEach((p) => {
+    periods.forEach((p) => {
       const ref = n - 1 - p[1] >= 0 ? bars[n - 1 - p[1]][4] : null;
       out[p[0]] = ref ? (price / ref - 1) * 100 : null;
     });
-    out.vol = typeof last[5] === "number" ? last[5] * price : null;
+    out.vol = typeof last[5] === "number" ? (volQuote ? last[5] : last[5] * price) : null;
     let sum = 0;
     let cnt = 0;
     for (let i = Math.max(0, n - 31); i < n - 1; i++) {
-      if (typeof bars[i][5] === "number") { sum += bars[i][5] * bars[i][4]; cnt++; }
+      if (typeof bars[i][5] === "number") { sum += volQuote ? bars[i][5] : bars[i][5] * bars[i][4]; cnt++; }
     }
     out.avgVol = cnt ? sum / cnt : null;
     out.rsi = rsi(closes, 14)[n - 1];
@@ -4784,6 +4788,195 @@
       (d.missing ? "<span>" + d.missing + " hisse alınamadı</span>" : "") +
       (scanner.loading ? "<span>Mumlar yenileniyor…</span>" : "") +
       '<span class="sc-foot-note">Günlük mum, Yahoo (gecikmeli). Göstergeler yatırım tavsiyesi değildir.</span>';
+  }
+
+  // ============================================================
+  // Kripto: 50 coin tablosu (Hisseler ile aynı mantık, 7/24 takvim günü)
+  // ============================================================
+  // Dönem değişimleri takvim günüyle (kripto her gün işlem görür); Yahoo mum hacmi zaten dolar cinsinden.
+  const CRYPTO_PERIODS = [["w", 7], ["m", 30], ["m3", 90], ["m6", 180], ["y", 365]];
+  const CRYPTO_OPTS = { periods: CRYPTO_PERIODS, volIsQuote: true };
+  const CRYPTO_BARS_KEEP = 420;
+  const CRYPTO_BARS_MS = 10 * 60 * 1000;
+  const CRYPTO_COL_TEXT = {
+    price: ["Fiyat $", "Canlı fiyat, dolar (Yahoo)"],
+    day: ["24s %", "Önceki kapanışa göre değişim"],
+    vol: ["Hacim $", "Bugünkü işlem hacmi, dolar"],
+    avgVol: ["30 gün ort. $", "Önceki 30 günün ortalama dolar hacmi"],
+    w: ["Hafta %", "7 gün önceki kapanışa göre"],
+    m: ["Ay %", "30 gün önceki kapanışa göre"],
+    m3: ["3 Ay %", "90 gün önceki kapanışa göre"],
+    m6: ["6 Ay %", "180 gün önceki kapanışa göre"],
+    y: ["Yıl %", "365 gün önceki kapanışa göre"],
+  };
+  const cryptoUi = { sort: { key: "code", dir: "asc" }, bars: {}, quotes: {}, ticks: {}, loading: false, progress: "", error: "", busy: false, quotesAt: 0, barsAt: 0, timer: null, missing: 0 };
+
+  function cryptoOpen() {
+    return !!el.cryptoOverlay && !el.cryptoOverlay.classList.contains("hidden");
+  }
+
+  function cryptoItems() {
+    return ((state.groups.kripto || {}).items || []).slice();
+  }
+
+  async function cryptoLoadBars(force) {
+    if (cryptoUi.loading) return;
+    if (!force && cryptoUi.barsAt && Date.now() - cryptoUi.barsAt < CRYPTO_BARS_MS) return;
+    const items = cryptoItems();
+    if (!items.length) { cryptoUi.error = "Kripto listesi boş"; renderCrypto(); return; }
+    cryptoUi.loading = true;
+    cryptoUi.error = "";
+    let done = 0;
+    let lastError = "";
+    try {
+      const got = await poolRun(items, 6, async (it) => {
+        let bars = null;
+        for (let attempt = 0; attempt < 2 && !bars; attempt++) {
+          try {
+            const r = await apiFetch(barsUrl(it.s, "1d", "1y"));
+            if (!r.ok) throw new Error("HTTP " + r.status);
+            const d = await r.json();
+            const all = ((d && d.warmup) || []).concat((d && d.bars) || []);
+            if (all.length) bars = all.slice(-CRYPTO_BARS_KEEP);
+          } catch (e) {
+            lastError = String(e.message || e);
+          }
+        }
+        done++;
+        cryptoUi.progress = done + "/" + items.length;
+        if (done % 10 === 0 && cryptoOpen() && !Object.keys(cryptoUi.bars).length) renderCrypto();
+        return bars;
+      });
+      let ok = 0;
+      items.forEach((it, i) => {
+        if (got[i]) { cryptoUi.bars[it.s] = got[i]; ok++; }
+      });
+      cryptoUi.missing = items.length - ok;
+      if (!ok) cryptoUi.error = "Yahoo'dan mum alınamadı: " + lastError;
+      else cryptoUi.barsAt = Date.now();
+    } finally {
+      cryptoUi.loading = false;
+      cryptoUi.progress = "";
+    }
+    if (cryptoOpen()) renderCrypto();
+  }
+
+  async function cryptoRefreshQuotes() {
+    if (cryptoUi.busy) return;
+    const items = cryptoItems();
+    if (!items.length) return;
+    cryptoUi.busy = true;
+    try {
+      const chunks = chunkList(items.map((it) => it.s), 40);
+      const parts = await poolRun(chunks, 3, async (list) => {
+        try {
+          const r = await apiFetch(API + "/api/quotes?symbols=" + encodeURIComponent(list.join(",")));
+          if (!r.ok) return [];
+          return (await r.json()).quotes || [];
+        } catch (e) {
+          return [];
+        }
+      });
+      let any = false;
+      parts.forEach((arr) => arr.forEach((q) => {
+        if (!q || !q.s || q.error || typeof q.price !== "number") return;
+        const old = cryptoUi.quotes[q.s];
+        cryptoUi.ticks[q.s] = old && q.price !== old.price ? (q.price > old.price ? "up" : "down") : "";
+        cryptoUi.quotes[q.s] = { price: q.price, changePct: q.changePct };
+        any = true;
+      }));
+      if (any) cryptoUi.quotesAt = Date.now();
+    } finally {
+      cryptoUi.busy = false;
+    }
+    if (cryptoOpen()) renderCrypto();
+  }
+
+  function cryptoTick() {
+    if (!cryptoOpen() || document.visibilityState === "hidden") return;
+    cryptoRefreshQuotes();
+    cryptoLoadBars(false);
+  }
+
+  function openCrypto() {
+    el.cryptoOverlay.classList.remove("hidden");
+    renderCrypto();
+    cryptoLoadBars(false);
+    cryptoRefreshQuotes();
+    clearInterval(cryptoUi.timer);
+    cryptoUi.timer = setInterval(cryptoTick, REFRESH_MS);
+  }
+
+  function closeCrypto() {
+    el.cryptoOverlay.classList.add("hidden");
+    clearInterval(cryptoUi.timer);
+    cryptoUi.timer = null;
+  }
+
+  function renderCrypto() {
+    if (!el.cryptoBody) return;
+    const items = cryptoItems();
+    const have = items.filter((it) => cryptoUi.bars[it.s]);
+    if (!have.length) {
+      el.cryptoBody.innerHTML = cryptoUi.error
+        ? '<div class="sc-empty">Kripto yüklenemedi: ' + esc(cryptoUi.error) + "</div>"
+        : '<div class="sc-empty">Yükleniyor… ' + (cryptoUi.progress ? cryptoUi.progress + " " : "") + "(ilk seferde 50 coinin günlük verisi indirilir)</div>";
+      el.cryptoFoot.innerHTML = "";
+      return;
+    }
+    const rows = have.map((it) => ({ code: it.code, name: it.name, s: it.s, m: stockMetrics(cryptoUi.bars[it.s], cryptoUi.quotes[it.s], CRYPTO_OPTS) }));
+    const sorted = stockSort(rows, cryptoUi.sort.key, cryptoUi.sort.dir);
+    const top = el.cryptoBody.scrollTop;
+    const left = el.cryptoBody.scrollLeft;
+    const head = STOCK_COLS.map((c) => {
+      const on = cryptoUi.sort.key === c[0];
+      const t = CRYPTO_COL_TEXT[c[0]] || [c[1], c[2]];
+      return '<th class="st-th' + (c[3] ? " sc-left" : "") + (on ? " sorted sorted-" + cryptoUi.sort.dir : "") + '" data-cr-sort="' + c[0] + '" title="' + esc(t[1]) + '">' + esc(t[0]) + "</th>";
+    }).join("");
+    const body = sorted.map((r) => {
+      const m = r.m;
+      const first = '<td><span class="sc-code">' + esc(r.code) + '</span><span class="sc-name">' + esc(r.name) + "</span></td>";
+      if (!m) return '<tr data-cr="' + esc(r.s) + '">' + first + '<td colspan="12" class="flat">Yeterli mum yok</td></tr>';
+      const tick = cryptoUi.ticks[r.s] ? " tick-" + cryptoUi.ticks[r.s] : "";
+      const rs = m.rsi === null || m.rsi === undefined ? "—" : m.rsi.toFixed(0);
+      const macdChip = m.macdSide
+        ? '<span class="st-chip ' + (m.macdSide === "Al" ? "up" : m.macdSide === "Sat" ? "down" : "flat") + '" title="MACD − sinyal: ' + fmtPct(m.macd) + '">' + m.macdSide + "</span>"
+        : "—";
+      const techCls = m.techLabel === "Güçlü Al" || m.techLabel === "Al" ? "up" : m.techLabel === "Bekle" ? "flat" : "down";
+      const techChip = m.techLabel ? '<span class="st-chip ' + techCls + '">' + m.techLabel + "</span>" : "—";
+      return (
+        '<tr data-cr="' + esc(r.s) + '">' + first +
+        '<td class="' + stocksDir(m.day) + tick + '">' + fmtPrice(m.price) + "</td>" +
+        stocksPctCell(m.day) +
+        "<td>" + fmtCompact(m.vol) + "</td><td>" + fmtCompact(m.avgVol) + "</td>" +
+        stocksPctCell(m.w) + stocksPctCell(m.m) + stocksPctCell(m.m3) + stocksPctCell(m.m6) + stocksPctCell(m.y) +
+        "<td>" + rs + "</td><td>" + macdChip + "</td><td>" + techChip + "</td></tr>"
+      );
+    }).join("");
+    el.cryptoBody.innerHTML = '<table class="sc-table st-table"><thead><tr>' + head + "</tr></thead><tbody>" + body + "</tbody></table>";
+    el.cryptoBody.scrollTop = top;
+    el.cryptoBody.scrollLeft = left;
+    el.cryptoBody.querySelectorAll("[data-cr-sort]").forEach((th) => {
+      th.onclick = () => {
+        cryptoUi.sort = stockNextSort(cryptoUi.sort, th.dataset.crSort);
+        store("cryptoSort", cryptoUi.sort);
+        renderCrypto();
+      };
+    });
+    el.cryptoBody.querySelectorAll("[data-cr]").forEach((tr) => {
+      tr.onclick = () => {
+        closeCrypto();
+        selectSymbolByCode(tr.dataset.cr);
+      };
+    });
+    cryptoUi.ticks = {};
+    el.cryptoFoot.innerHTML =
+      "<span>Kripto · " + sorted.length + " coin</span>" +
+      "<span>Fiyat " + (cryptoUi.quotesAt ? new Date(cryptoUi.quotesAt).toLocaleTimeString("tr-TR") : "—") + " · " + (REFRESH_MS / 1000) + " sn'de bir yenilenir</span>" +
+      "<span>Mumlar " + (cryptoUi.barsAt ? new Date(cryptoUi.barsAt).toLocaleTimeString("tr-TR") : "—") + "</span>" +
+      (cryptoUi.missing ? "<span>" + cryptoUi.missing + " coin alınamadı</span>" : "") +
+      (cryptoUi.loading ? "<span>Mumlar yenileniyor…</span>" : "") +
+      '<span class="sc-foot-note">Günlük mum (UTC), Yahoo. Dönem değişimleri takvim günüyle. Yatırım tavsiyesi değildir.</span>';
   }
 
   async function openScanner() {
@@ -5992,6 +6185,11 @@
           closeDetail();
           return;
         }
+        // 2a3) Kripto açıksa kapat
+        if (cryptoOpen()) {
+          closeCrypto();
+          return;
+        }
         // 2a2) Hisseler açıksa kapat
         if (stocksOpen()) {
           closeStocks();
@@ -6073,6 +6271,10 @@
         renderDetail();
       };
     }
+    if (el.btnCrypto) el.btnCrypto.onclick = openCrypto;
+    if (el.btnCryptoClose) el.btnCryptoClose.onclick = closeCrypto;
+    if (el.btnCryptoBack) el.btnCryptoBack.onclick = closeCrypto;
+    if (el.btnCryptoRefresh) el.btnCryptoRefresh.onclick = () => { cryptoLoadBars(true); cryptoRefreshQuotes(); };
     if (el.btnStocks) el.btnStocks.onclick = openStocks;
     if (el.btnStocksClose) el.btnStocksClose.onclick = closeStocks;
     if (el.btnStocksBack) el.btnStocksBack.onclick = closeStocks;
@@ -6379,6 +6581,8 @@
     const savedScTab = store("scannerTab");
     if (["hepsi", "yeni", "hacim", "sikisma", "dip"].indexOf(savedScTab) >= 0) scanner.tab = savedScTab;
     if (store("scannerHideRisen") === false) scanner.hideRisen = false;
+    const savedCrSort = store("cryptoSort");
+    if (savedCrSort && STOCK_COLS.some((c) => c[0] === savedCrSort.key) && ["asc", "desc"].indexOf(savedCrSort.dir) >= 0) cryptoUi.sort = savedCrSort;
     const savedStIdx = store("stocksIndex");
     if (["XU030", "XU100"].indexOf(savedStIdx) >= 0) stocks.index = savedStIdx;
     const savedStSort = store("stocksSort");

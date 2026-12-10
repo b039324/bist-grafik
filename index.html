@@ -59,6 +59,9 @@
       <button class="nav-btn" id="btnStocks" title="BIST 100 / BIST 30 hisse tablosu (fiyat, değişimler, RSI, MACD, teknik)">
         Hisseler
       </button>
+      <button class="nav-btn" id="btnCrypto" title="50 kripto para tablosu (dolar fiyatı, değişimler, RSI, MACD, teknik)">
+        Kripto
+      </button>
       <button class="nav-btn" id="btnHeatmap" title="Sektör ısı haritası">
         Isı haritası
       </button>
@@ -306,6 +309,18 @@
           </div>
           <div class="sc-body" id="detailBody"></div>
           <div class="hm-foot" id="detailFoot"></div>
+        </div>
+        <div id="cryptoOverlay" class="heatmap-overlay hidden">
+          <div class="hm-head sc-head">
+            <span class="hm-title" title="Günlük mum + canlı fiyat, dolar">Kripto</span>
+            <button class="overlay-back" id="btnCryptoRefresh" title="Mum verilerini ve fiyatları yeniden al">Yenile</button>
+            <button class="hm-close" id="btnCryptoClose" title="Kapat (Esc)">×</button>
+            <button class="overlay-back" id="btnCryptoBack" title="Grafiğe dön (Esc)">
+              ◀ Grafiğe dön
+            </button>
+          </div>
+          <div class="sc-body" id="cryptoBody"></div>
+          <div class="hm-foot" id="cryptoFoot"></div>
         </div>
         <div id="stocksOverlay" class="heatmap-overlay hidden">
           <div class="hm-head sc-head">
