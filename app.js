@@ -4627,7 +4627,7 @@
   }
 
   async function stocksEnsureCodes(index) {
-    if (index === "XU100" || index === "FAV" || stocks.codes[index]) return true;
+    if (index === "XU100" || stocks.codes[index]) return true;
     try {
       let list;
       if (conn.online) {
@@ -4648,16 +4648,6 @@
 
   function stocksViewRows() {
     const items = scanner.data ? scanner.data.items || [] : [];
-    if (stocks.index === "FAV") {
-      const favCodes = new Set(
-        (state.favorites || [])
-          .filter((s) => /\.IS$/.test(s))
-          .map((s) => s.replace(/\.IS$/, ""))
-      );
-      return items
-        .filter((it) => favCodes.has(it.code))
-        .map((it) => ({ code: it.code, name: it.name, m: stockMetrics(it.bars, stocks.quotes[it.code]) }));
-    }
     const set = stocks.index === "XU100" ? null : stocks.codes[stocks.index];
     if (stocks.index !== "XU100" && !set) return null;
     return items
@@ -4770,11 +4760,6 @@
       el.stocksFoot.innerHTML = "";
       return;
     }
-    if (stocks.index === "FAV" && !rows.length) {
-      el.stocksBody.innerHTML = '<div class="sc-empty">Henüz favori hisse yok. Sol listede bir hisseyi ☆ ile favorile.</div>';
-      el.stocksFoot.innerHTML = "";
-      return;
-    }
     const sorted = stockSort(rows, stocks.sort.key, stocks.sort.dir);
     const top = el.stocksBody.scrollTop;
     const left = el.stocksBody.scrollLeft;
@@ -4822,7 +4807,7 @@
 
     const d = scanner.data;
     el.stocksFoot.innerHTML =
-      "<span>" + (stocks.index === "XU100" ? "BIST 100" : stocks.index === "XU030" ? "BIST 30" : "Favoriler") + " · " + sorted.length + " hisse</span>" +
+      "<span>" + (stocks.index === "XU100" ? "BIST 100" : "BIST 30") + " · " + sorted.length + " hisse</span>" +
       "<span>Fiyat " + (stocks.quotesAt ? new Date(stocks.quotesAt).toLocaleTimeString("tr-TR") : "—") + " · 30 sn'de bir yenilenir</span>" +
       "<span>Mumlar " + new Date(d.updated * 1000).toLocaleTimeString("tr-TR") + "</span>" +
       (d.missing ? "<span>" + d.missing + " hisse alınamadı</span>" : "") +
@@ -6622,7 +6607,7 @@
     const savedCrSort = store("cryptoSort");
     if (savedCrSort && STOCK_COLS.some((c) => c[0] === savedCrSort.key) && ["asc", "desc"].indexOf(savedCrSort.dir) >= 0) cryptoUi.sort = savedCrSort;
     const savedStIdx = store("stocksIndex");
-    if (["XU030", "XU100", "FAV"].indexOf(savedStIdx) >= 0) stocks.index = savedStIdx;
+    if (["XU030", "XU100"].indexOf(savedStIdx) >= 0) stocks.index = savedStIdx;
     const savedStSort = store("stocksSort");
     if (savedStSort && STOCK_COLS.some((c) => c[0] === savedStSort.key) && ["asc", "desc"].indexOf(savedStSort.dir) >= 0) stocks.sort = savedStSort;
     const savedHm = store("heatmapIndex");
