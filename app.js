@@ -1999,6 +1999,7 @@
       renderQuote();
       setOHLC(state.bars[state.bars.length - 1]);
       el.liveBadge.classList.remove("hidden");
+      refreshQuoteOnly();   // başlık fiyatı listedeki ile aynı kaynaktan gelsin
 
       // Karsilastirma serileri ayni interval/range/adjust ile yenilenmeli
       if (state.compare.length) await loadCompareBars();
@@ -2016,6 +2017,33 @@
   // Grafik, izleme listesi, Hisseler tablosu ve kripto listesi AYNI sürede yenilenir
   const REFRESH_MS = 15000;
 
+  // TEK FİYAT KAYNAĞI: /api/quotes'tan gelen her fiyat önce buraya girer; grafik başlığı, sol liste,
+  // Hisseler ve Kripto tabloları aynı değeri gösterir (mum yanıtındaki quote yalnız ilk açılışta kullanılır).
+  // Tablolardan (Hisseler/Kripto) gelen fiyat grafik başlığına ve sol listeye de yansısın
+  function syncChartQuote() {
+    const q = state.quotes[state.symbol];
+    if (q && typeof q.price === "number" && !state.replay.on && state.quote) {
+      state.quote = { ...state.quote, price: q.price, change: q.change, changePct: q.changePct };
+      renderQuotePrice();
+    }
+    renderRows();
+  }
+
+  function shareQuote(q) {
+    if (!q || !q.s || q.error || typeof q.price !== "number") return;
+    state.quotes[q.s] = q;
+    const tick = { price: q.price, changePct: q.changePct };
+    if (/\.IS$/.test(q.s)) {
+      const c = q.s.replace(/\.IS$/, "");
+      if (typeof stocks !== "undefined" && stocks.codes !== undefined) stocks.quotes[c] = tick;
+    } else if (typeof cryptoUi !== "undefined") {
+      cryptoUi.quotes[q.s] = tick;
+    }
+    if (q.s === state.symbol && !state.replay.on && state.quote) {
+      state.quote = { ...state.quote, price: q.price, change: q.change, changePct: q.changePct };
+    }
+  }
+
   async function loadQuotes() {
     const list = [];
     (state.favorites || []).forEach((s) => list.push(s));
@@ -2026,9 +2054,8 @@
       const r = await apiFetch(API + "/api/quotes?symbols=" + encodeURIComponent(list.slice(0, 40).join(",")));
       if (!r.ok) return;
       const d = await r.json();
-      (d.quotes || []).forEach((q) => {
-        if (q && q.s && !q.error) state.quotes[q.s] = q;
-      });
+      (d.quotes || []).forEach(shareQuote);
+      renderQuotePrice();
       renderRows();
     } catch (e) { /* sessiz */ }
   }
@@ -2046,9 +2073,7 @@
         const r = await apiFetch(API + "/api/quotes?symbols=" + encodeURIComponent(syms.join(",")));
         if (!r.ok) continue;
         const d = await r.json();
-        (d.quotes || []).forEach((q) => {
-          if (q && q.s && !q.error) state.quotes[q.s] = q;
-        });
+        (d.quotes || []).forEach(shareQuote);
       }
       if (state.listMode === "all" && state.allGroup === "kripto") renderRows();
     } catch (e) { /* sessiz */ }
@@ -4644,7 +4669,7 @@
     });
     const got = {};
     parts.forEach((arr) => arr.forEach((q) => {
-      if (q && q.s && !q.error && typeof q.price === "number") got[q.s.replace(/\.IS$/, "")] = { price: q.price, changePct: q.changePct };
+      if (q && q.s && !q.error && typeof q.price === "number") { got[q.s.replace(/\.IS$/, "")] = { price: q.price, changePct: q.changePct }; state.quotes[q.s] = q; }
     }));
     return got;
   }
@@ -4661,7 +4686,7 @@
         stocks.ticks[c] = old && got[c].price !== old.price ? (got[c].price > old.price ? "up" : "down") : "";
         stocks.quotes[c] = got[c];
       });
-      if (Object.keys(got).length) stocks.quotesAt = Date.now();
+      if (Object.keys(got).length) { stocks.quotesAt = Date.now(); syncChartQuote(); }
     } finally {
       stocks.busy = false;
     }
@@ -4883,9 +4908,10 @@
         const old = cryptoUi.quotes[q.s];
         cryptoUi.ticks[q.s] = old && q.price !== old.price ? (q.price > old.price ? "up" : "down") : "";
         cryptoUi.quotes[q.s] = { price: q.price, changePct: q.changePct };
+        state.quotes[q.s] = q;
         any = true;
       }));
-      if (any) cryptoUi.quotesAt = Date.now();
+      if (any) { cryptoUi.quotesAt = Date.now(); syncChartQuote(); }
     } finally {
       cryptoUi.busy = false;
     }
@@ -6473,11 +6499,9 @@
   async function autoRefresh() {
     if (state.loading || document.hidden) return;
     refreshTick++;
-    if (["1d", "1wk", "1mo"].indexOf(state.interval) < 0) {
-      await refreshSilently();
-      return;
-    }
-    if (refreshTick % 2 === 0) await refreshSilently();
+    // Gün içi: her turda mum; gün/hafta/ay: iki turda bir mum. Fiyat HER turda /api/quotes'tan (liste ile aynı kaynak)
+    const intraday = ["1d", "1wk", "1mo"].indexOf(state.interval) < 0;
+    if (intraday || refreshTick % 2 === 0) await refreshSilently();
     await refreshQuoteOnly();
   }
 
@@ -6501,8 +6525,7 @@
       const d = await r.json();
       const q = (d.quotes || [])[0];
       if (!q || q.error || seq !== state.reqSeq) return;
-      state.quotes[state.symbol] = q;
-      state.quote = { ...state.quote, price: q.price, change: q.change, changePct: q.changePct };
+      shareQuote(q);
       renderQuote();
       renderRows();
     } catch (e) {
