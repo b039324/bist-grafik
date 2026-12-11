@@ -4879,6 +4879,23 @@
     return m;
   }
 
+  async function stocksFundSymbols() {
+    const set = new Set();
+    const items = scanner.data && scanner.data.items ? scanner.data.items : null;
+    if (items && items.length) {
+      items.forEach((it) => { if (it && it.code) set.add(it.code.toUpperCase() + ".IS"); });
+    } else {
+      try {
+        const list = await loadIndexCodes("XU100");
+        (list || []).forEach((c) => { if (c) set.add(String(c).toUpperCase() + ".IS"); });
+      } catch (e) { /* yoksay */ }
+    }
+    stocksFavSymbols().forEach((sym) => {
+      if (stocksFavKind(sym) === "stock") set.add(sym);
+    });
+    return Array.from(set).slice(0, 150);
+  }
+
   async function stocksLoadFund(force) {
     const f = stocks.fund;
     const now = Date.now();
@@ -4888,10 +4905,13 @@
     f.loading = true;
     f.tried = now;
     try {
-      const r = await apiFetch(API + "/api/fundamentals");
+      const syms = await stocksFundSymbols();
+      const qs = syms.length ? "?symbols=" + encodeURIComponent(syms.join(",")) : "";
+      const r = await apiFetch(API + "/api/fundamentals" + qs);
       const d = await r.json().catch(() => ({}));
       if (!r.ok || !d.items) throw new Error(d.error || "HTTP " + r.status);
       f.items = d.items;
+      f.source = d.source || "";
       f.at = Date.now();
       f.error = "";
     } catch (e) {
@@ -5017,7 +5037,11 @@
 
   function fundFootNote() {
     const f = stocks.fund;
-    if (f.items) return "<span>Temel veriler " + new Date(f.at).toLocaleTimeString("tr-TR") + "</span>";
+    if (f.items) {
+      const src = f.source === "yahoo" ? " (Yahoo)" : "";
+      const tip = f.source === "yahoo" ? ' title="Yahoo Finance üzerinden alındı (ROE verisi Yahoo toplu sorgusunda bulunmaz)"' : "";
+      return "<span" + tip + ">Temel veriler" + src + " " + new Date(f.at).toLocaleTimeString("tr-TR") + "</span>";
+    }
     if (f.loading) return "<span>Temel veriler yükleniyor…</span>";
     if (f.error) return '<span title="' + esc(f.error) + '">Temel veriler alınamadı (F/K vb. boş)</span>';
     return "";
