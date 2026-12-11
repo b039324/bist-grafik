@@ -1640,6 +1640,23 @@
     };
   }
 
+  // Günlük çubuktan gelen "önceki kapanış", önceki günün son mumundan %0,1'den fazla
+  // farklıysa kullanıcıya görünür bir not üretir (Yahoo günlük/gün içi veri ayrışması).
+  function prevCloseNote(bars, interval, prevClose) {
+    if (!bars || !bars.length || interval === "1d" || interval === "1wk" || interval === "1mo") return null;
+    if (prevClose === undefined || prevClose === null || !(prevClose > 0)) return null;
+    const lastDay = Math.floor(bars[bars.length - 1][0] / 86400);
+    let pb = null;
+    for (let i = bars.length - 1; i >= 0; i--) {
+      if (Math.floor(bars[i][0] / 86400) < lastDay) { pb = bars[i]; break; }
+    }
+    if (!pb) return null;
+    if (Math.abs(pb[4] / prevClose - 1) <= 0.001) return null;
+    const d = new Date(pb[0] * 1000);
+    const hh = String(d.getUTCHours()).padStart(2, "0") + ":" + String(d.getUTCMinutes()).padStart(2, "0");
+    return { text: "Günlük çubuk: " + fmtPrice(prevClose) + " · " + hh + " mumu kapanışı: " + fmtPrice(pb[4]) };
+  }
+
   let prevLine = null, prevLineSeries = null;
 
   function updatePrevLine(price) {
@@ -1823,7 +1840,9 @@
     el.tdOpen.textContent = fmtPrice(d.open);
     el.tdMax.textContent = fmtPrice(d.high);
     el.tdMin.textContent = fmtPrice(d.low);
-    el.tdPrev.textContent = fmtPrice(d.prevClose);
+    const pcn = d.intraday ? prevCloseNote(state.bars, state.interval, d.prevClose) : null;
+    el.tdPrev.textContent = fmtPrice(d.prevClose) + (pcn ? " ⚠" : "");
+    el.tdPrev.title = pcn ? pcn.text : "";
     el.tdVwap.textContent = fmtPrice(d.vwap);
     el.tdVol.textContent = fmtCompact(d.volume);
   }
