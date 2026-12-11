@@ -578,6 +578,127 @@ async function buildQuotes(ctx, symbols) {
 }
 
 // ---------------------------------------------------------------------------
+// /api/fundamentals: Is Yatirim "gelismis hisse arama" + Yahoo Finance v7/quote yedegi
+// ---------------------------------------------------------------------------
+const FUND_TTL = 30 * 60 * 1000;
+const ISY_BASE = "https://www.isyatirim.com.tr";
+const ISY_PAGE = ISY_BASE + "/tr-tr/analiz/hisse/Sayfalar/gelismis-hisse-arama.aspx";
+const ISY_SCREEN = ISY_BASE + "/tr-tr/analiz/_Layouts/15/IsYatirim.Website/StockInfo/CompanyInfoAjax.aspx/getScreenerDataNEW";
+// kriter no -> alan (borsapy CRITERIA_MAP): 28 cari F/K, 30 cari PD/DD, 422 cari ROE, 33 temettu verimi, 8 piyasa degeri (mn TL)
+const FUND_FIELDS = { "28": "pe", "30": "pb", "422": "roe", "33": "dy", "8": "mcap" };
+const FUND_CRITERIAS = [["28", "-100000", "100000", "False"], ["30", "-100000", "100000", "False"],
+  ["422", "-100000", "100000", "False"], ["33", "-1000", "1000", "False"], ["8", "0", "100000000", "False"]];
+
+function fundNum(v) {
+  if (typeof v === "number") return isFinite(v) ? v : null;
+  if (typeof v !== "string") return null;
+  const t = v.trim().replace(/\./g, (m, i, str) => (str.indexOf(",") >= 0 ? "" : m)).replace(",", ".");
+  if (!t || !/^-?\d+(\.\d+)?$/.test(t)) return null;
+  return parseFloat(t);
+}
+
+async function buildIsYatirimFundamentals(ctx) {
+  const hdr = { "User-Agent": UA, "Accept-Language": "tr-TR,tr;q=0.9,en;q=0.8" };
+  const sig = typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(5000) : undefined;
+  if (!spend(ctx)) throw new HttpError("Alt istek siniri doldu.", 429);
+  const page = await fetch(ISY_PAGE, { headers: { ...hdr, Accept: "text/html,application/xhtml+xml,*/*;q=0.8" }, signal: sig });
+  let cookies = [];
+  if (page.headers && typeof page.headers.getSetCookie === "function") cookies = page.headers.getSetCookie();
+  else if (page.headers && page.headers.get && page.headers.get("set-cookie")) cookies = [page.headers.get("set-cookie")];
+  const cookie = cookies.map((c) => String(c).split(";")[0]).filter(Boolean).join("; ");
+  let digest = "";
+  try {
+    const m = (await page.text()).match(/id="__REQUESTDIGEST"[^>]*value="([^"]+)"/);
+    if (m) digest = m[1];
+  } catch (e) { /* digest yoksa dene */ }
+  if (!spend(ctx)) throw new HttpError("Alt istek siniri doldu.", 429);
+  const res = await fetch(ISY_SCREEN, {
+    method: "POST",
+    headers: {
+      ...hdr, Accept: "application/json, text/javascript, */*; q=0.01", "Content-Type": "application/json; charset=UTF-8",
+      "X-Requested-With": "XMLHttpRequest", Origin: ISY_BASE, Referer: ISY_PAGE,
+      ...(cookie ? { Cookie: cookie } : {}), ...(digest ? { "X-RequestDigest": digest } : {}),
+    },
+    body: JSON.stringify({ sektor: "", endeks: "", takip: "", oneri: "", criterias: FUND_CRITERIAS, lang: "1055" }),
+    signal: sig,
+  });
+  if (!res.ok) throw new HttpError("Is Yatirim hata verdi (" + res.status + ")", 502);
+  const data = await res.json();
+  let rows;
+  try { rows = JSON.parse((data && data.d) || "[]"); } catch (e) { rows = []; }
+  if (!Array.isArray(rows) || !rows.length) throw new HttpError("Is Yatirim bos liste dondurdu.", 502);
+  const items = {};
+  rows.forEach((r) => {
+    const code = String((r && r.Hisse) || "").split(" - ")[0].trim().toUpperCase();
+    if (!code) return;
+    const o = {};
+    let any = false;
+    Object.keys(FUND_FIELDS).forEach((id) => {
+      const v = fundNum(r[id]);
+      if (r[id] !== undefined) any = true;
+      o[FUND_FIELDS[id]] = v;
+    });
+    if (any) items[code] = o;
+  });
+  if (!Object.keys(items).length) {
+    const e = new HttpError("Is Yatirim alanlari eslesmedi.", 502);
+    e.debug = { keys: Object.keys(rows[0] || {}), sample: rows[0] };
+    throw e;
+  }
+  return { updated: nowTs(), count: Object.keys(items).length, source: "isyatirim", items, debug: { keys: Object.keys(rows[0] || {}), sample: rows[0] } };
+}
+
+async function buildYahooFundamentals(ctx, symbols) {
+  if (!ctx.env || !symbols.length) throw new HttpError("Yahoo temel veri icin sembol listesi gerekli.", 502);
+  const items = {};
+  for (let i = 0; i < symbols.length; i += 40) {
+    const chunk = symbols.slice(i, i + 40);
+    let rows = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const auth = await yahooAuth(ctx, attempt > 0);
+      if (!auth) break;
+      if (!spend(ctx)) throw new HttpError("Alt istek siniri doldu.", 429);
+      const url = "https://query1.finance.yahoo.com/v7/finance/quote?symbols=" +
+        chunk.map((x) => encodeURIComponent(x)).join(",") + "&crumb=" + encodeURIComponent(auth.crumb);
+      const res = await fetch(url, { headers: { ...V7_HEADERS, Cookie: auth.cookie } });
+      if (res.status === 401 || res.status === 403 || res.status === 429) { YAUTH.at = 0; continue; }
+      if (!res.ok) throw new HttpError("Yahoo temel veri hata verdi (" + res.status + ")", 502);
+      const d = await res.json();
+      rows = (d && d.quoteResponse && d.quoteResponse.result) || [];
+      break;
+    }
+    if (!rows) throw new HttpError("Yahoo Finance oturumu alinamadi.", 502);
+    rows.forEach((q) => {
+      if (!q || !q.symbol) return;
+      const code = String(q.symbol).replace(/\.IS$/i, "").trim().toUpperCase();
+      if (!code) return;
+      const pe = isNum(q.trailingPE) ? round(q.trailingPE, 2) : (isNum(q.forwardPE) ? round(q.forwardPE, 2) : null);
+      const pb = isNum(q.priceToBook) ? round(q.priceToBook, 2) : null;
+      const dy = isNum(q.trailingAnnualDividendYield)
+        ? round(q.trailingAnnualDividendYield * 100, 2)
+        : (isNum(q.dividendYield) ? round(q.dividendYield, 2) : null);
+      const mcap = isNum(q.marketCap) ? round(q.marketCap / 1e6, 2) : null;
+      items[code] = { pe, pb, roe: null, dy, mcap };
+    });
+  }
+  if (!Object.keys(items).length) throw new HttpError("Yahoo Finance temel veri dondurmedi.", 502);
+  return { updated: nowTs(), count: Object.keys(items).length, source: "yahoo", items };
+}
+
+async function buildFundamentals(ctx, symbols) {
+  let isyErr = null;
+  try {
+    return await buildIsYatirimFundamentals(ctx);
+  } catch (e) {
+    isyErr = e;
+  }
+  if (symbols && symbols.length) {
+    return await buildYahooFundamentals(ctx, symbols);
+  }
+  throw isyErr || new HttpError("Temel veriler alinamadi.", 502);
+}
+
+// ---------------------------------------------------------------------------
 // Durum senkronu (KV)
 // ---------------------------------------------------------------------------
 const STATE_KEY = "state";
@@ -689,6 +810,23 @@ async function handle(request, env) {
       return reply({ quotes: await buildQuotes(ctx, symbols) });
     } catch (e) {
       return reply({ error: "Fiyatlar alinamadi: " + (e && e.message ? e.message : e) }, 502);
+    }
+  }
+
+  if (path === "/api/fundamentals") {
+    const rawSyms = (url.searchParams.get("symbols") || "").split(",").map((s) => s.trim()).filter(Boolean).slice(0, 150);
+    const bad = rawSyms.find((s) => !SYMBOL_RE.test(s));
+    if (bad) return reply({ error: "Gecersiz sembol: " + bad }, 400);
+    const cacheKey = "fundamentals|" + (rawSyms.length ? rawSyms.slice().sort().join(",") : "all");
+    try {
+      const { value } = await memo(cacheKey, FUND_TTL, () => buildFundamentals(ctx, rawSyms));
+      const out = { updated: value.updated, count: value.count, source: value.source || "isyatirim", items: value.items };
+      if (url.searchParams.get("debug") && value.debug) out.debug = value.debug;
+      return reply(out);
+    } catch (e) {
+      const body = { error: "Temel veriler alinamadi: " + (e && e.message ? e.message : e) };
+      if (e && e.debug) body.debug = e.debug;
+      return reply(body, 502);
     }
   }
 
