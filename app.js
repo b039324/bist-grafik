@@ -255,7 +255,7 @@
       "btnDetail", "detailOverlay", "detailTitle", "detailBody", "detailFoot", "detailNewest", "btnDetailClose", "btnDetailBack",
       "btnScanner", "scannerOverlay", "scannerBody", "scannerFoot", "scannerTabs", "scannerHideRisen",
       "btnScannerRefresh", "btnScannerClose", "btnScannerBack",
-      "btnStocks", "stocksOverlay", "stocksBody", "stocksFoot", "stocksTabs", "btnStocksRefresh", "btnStocksClose", "btnStocksBack",
+      "stocksFilter", "cryptoFilter", "btnStocks", "stocksOverlay", "stocksBody", "stocksFoot", "stocksTabs", "btnStocksRefresh", "btnStocksClose", "btnStocksBack",
       "btnCrypto", "cryptoOverlay", "cryptoBody", "cryptoFoot", "btnCryptoRefresh", "btnCryptoClose", "btnCryptoBack",
       "btnReplay", "replayBar", "drawLayer",
       "btnGrid", "gridOverlay", "gridBody", "gridLayout", "btnGridClose", "btnGridBack",
@@ -4545,7 +4545,9 @@
   ];
   const STOCKS_QUOTE_MS = REFRESH_MS;
   const STOCKS_BARS_MS = 10 * 60 * 1000;
-  const stocks = { index: "XU100", sort: { key: "code", dir: "asc" }, quotes: {}, ticks: {}, codes: {}, busy: false, quotesAt: 0, timer: null, codesError: "" };
+  // Tablo filtresi boş hali (Hisseler + Kripto ortak)
+  const FILTER_EMPTY = { q: "", rsi: "", macd: "", tech: "", vol: "", day: "" };
+  const stocks = { index: "XU100", sort: { key: "code", dir: "asc" }, quotes: {}, ticks: {}, codes: {}, busy: false, quotesAt: 0, timer: null, codesError: "", fav: { bars: {}, at: 0, loading: false, last: {}, fail: {} }, filter: Object.assign({}, FILTER_EMPTY) };
 
   // Son mumun kapanışını canlı fiyatla değiştirir (gösterge değerleri canlı hesaplansın diye)
   function stockLiveBars(bars, price) {
@@ -4567,6 +4569,7 @@
     if (!bars || bars.length < 30) return null;
     const periods = (opts && opts.periods) || STOCK_PERIODS;
     const volQuote = !!(opts && opts.volIsQuote);
+    const noVol = !!(opts && opts.noVol);   // endeks/döviz/emtia: hacim anlamlı değil
     const n = bars.length;
     const last = bars[n - 1];
     const price = quote && typeof quote.price === "number" && isFinite(quote.price) ? quote.price : last[4];
@@ -4579,11 +4582,11 @@
       const ref = n - 1 - p[1] >= 0 ? bars[n - 1 - p[1]][4] : null;
       out[p[0]] = ref ? (price / ref - 1) * 100 : null;
     });
-    out.vol = typeof last[5] === "number" ? (volQuote ? last[5] : last[5] * price) : null;
+    out.vol = !noVol && typeof last[5] === "number" ? (volQuote ? last[5] : last[5] * price) : null;
     let sum = 0;
     let cnt = 0;
     for (let i = Math.max(0, n - 31); i < n - 1; i++) {
-      if (typeof bars[i][5] === "number") { sum += volQuote ? bars[i][5] : bars[i][5] * bars[i][4]; cnt++; }
+      if (!noVol && typeof bars[i][5] === "number") { sum += volQuote ? bars[i][5] : bars[i][5] * bars[i][4]; cnt++; }
     }
     out.avgVol = cnt ? sum / cnt : null;
     out.rsi = rsi(closes, 14)[n - 1];
@@ -4622,12 +4625,107 @@
     return { key: key, dir: key === "code" ? "asc" : "desc" };
   }
 
+  // ---- Tablo filtresi (Hisseler + Kripto): sade Türkçe seçeneklerle ----
+  const FILTER_DEFS = [
+    ["rsi", "RSI", [["", "Hepsi"], ["low", "30 altı (çok düşmüş)"], ["mid", "Normal (30–70)"], ["high", "70 üstü (çok yükselmiş)"]],
+      "RSI: son 14 günde ne kadar hızlı yükseldiğini/düştüğünü 0–100 arası ölçer. 30 altı aşırı satılmış, 70 üstü aşırı alınmış sayılır."],
+    ["macd", "MACD", [["", "Hepsi"], ["Al", "Al (yükseliş yönlü)"], ["Sat", "Sat (düşüş yönlü)"]],
+      "MACD: kısa vadeli trendin uzun vadeli trendi geçip geçmediğine bakar. Al = kısa trend üstte, Sat = altta."],
+    ["tech", "Teknik", [["", "Hepsi"], ["al", "Al / Güçlü Al"], ["bekle", "Bekle"], ["sat", "Sat / Güçlü Sat"]],
+      "Teknik: 10 göstergenin (5 ortalama + 5 osilatör) oy sonucu."],
+    ["vol", "Hacim", [["", "Hepsi"], ["x1.5", "Ortalamanın 1,5 katı+"], ["x2", "Ortalamanın 2 katı+"]],
+      "Hacim: bugünkü hacmin 30 gün ortalamasına oranı. Gün başında oran düşük görünür (gün henüz bitmedi)."],
+    ["day", "Bugün", [["", "Hepsi"], ["up", "Yükselenler"], ["down", "Düşenler"]],
+      "Bugünkü fiyat değişimine göre."],
+  ];
+
+  function stockFilterActive(f) {
+    return !!f && Object.keys(FILTER_EMPTY).some((k) => !!f[k]);
+  }
+
+  // rows: [{ code, name, m }]; filtre boşsa aynı dizi döner. Göstergesi olmayan (m yok) satır, gösterge filtresinde elenir.
+  function stockFilterRows(rows, f) {
+    if (!stockFilterActive(f)) return rows;
+    const q = String(f.q || "").trim().toLocaleLowerCase("tr");
+    const needM = !!(f.rsi || f.macd || f.tech || f.vol || f.day);
+    return rows.filter((r) => {
+      if (q && (r.code || "").toLocaleLowerCase("tr").indexOf(q) < 0 && (r.name || "").toLocaleLowerCase("tr").indexOf(q) < 0) return false;
+      if (!needM) return true;
+      const m = r.m;
+      if (!m) return false;
+      if (f.rsi) {
+        if (typeof m.rsi !== "number" || !isFinite(m.rsi)) return false;
+        if (f.rsi === "low" && !(m.rsi < 30)) return false;
+        if (f.rsi === "mid" && !(m.rsi >= 30 && m.rsi <= 70)) return false;
+        if (f.rsi === "high" && !(m.rsi > 70)) return false;
+      }
+      if (f.macd && m.macdSide !== f.macd) return false;
+      if (f.tech) {
+        const t = m.techLabel;
+        if (f.tech === "al" && t !== "Al" && t !== "Güçlü Al") return false;
+        if (f.tech === "bekle" && t !== "Bekle") return false;
+        if (f.tech === "sat" && t !== "Sat" && t !== "Güçlü Sat") return false;
+      }
+      if (f.vol) {
+        if (!(typeof m.vol === "number" && typeof m.avgVol === "number" && m.avgVol > 0)) return false;
+        const k = f.vol === "x2" ? 2 : 1.5;
+        if (!(m.vol / m.avgVol >= k)) return false;
+      }
+      if (f.day) {
+        if (typeof m.day !== "number" || !isFinite(m.day)) return false;
+        if (f.day === "up" && !(m.day > 0)) return false;
+        if (f.day === "down" && !(m.day < 0)) return false;
+      }
+      return true;
+    });
+  }
+
+  // Filtre çubuğunu kurar (bir kez). get/set: durum; onChange: tabloyu yeniden çiz
+  function buildFilterBar(box, get, set, onChange) {
+    if (!box || box.dataset.built) return;
+    box.dataset.built = "1";
+    const opts = (list, cur) => list.map((o) => '<option value="' + esc(o[0]) + '"' + (o[0] === cur ? " selected" : "") + ">" + esc(o[1]) + "</option>").join("");
+    const f = get();
+    box.innerHTML =
+      '<input type="text" class="st-f-q" placeholder="Sembol / ad ara" value="' + esc(f.q || "") + '">' +
+      FILTER_DEFS.map((d) => '<label class="st-f" title="' + esc(d[3]) + '"><span>' + d[1] + '</span><select data-f="' + d[0] + '">' + opts(d[2], f[d[0]] || "") + "</select></label>").join("") +
+      '<button class="overlay-back st-f-clear" title="Tüm filtreleri kaldır">Temizle</button>' +
+      '<button class="overlay-back st-f-info" title="RSI ve MACD nedir?">ⓘ</button>' +
+      '<span class="st-f-count"></span>' +
+      '<div class="st-f-help hidden">' + FILTER_DEFS.map((d) => "<p><b>" + d[1] + ":</b> " + esc(d[3].replace(/^[^:]+: /, "")) + "</p>").join("") +
+      "<p>Hepsi bilgi amaçlıdır; tek başına al-sat kararı için yeterli değildir. Birden fazla filtre birlikte uygulanır (hepsine uyanlar gösterilir).</p></div>";
+    const q = box.querySelector(".st-f-q");
+    q.oninput = debounce(() => { const c = get(); c.q = q.value; set(c); onChange(); }, 150);
+    box.querySelectorAll("select[data-f]").forEach((sel) => {
+      sel.onchange = () => { const c = get(); c[sel.dataset.f] = sel.value; set(c); onChange(); };
+    });
+    box.querySelector(".st-f-clear").onclick = () => {
+      set(Object.assign({}, FILTER_EMPTY));
+      q.value = "";
+      box.querySelectorAll("select[data-f]").forEach((sel) => (sel.value = ""));
+      onChange();
+    };
+    box.querySelector(".st-f-info").onclick = () => box.querySelector(".st-f-help").classList.toggle("hidden");
+  }
+
+  function setFilterCount(box, shown, total, active) {
+    const c = box && box.querySelector(".st-f-count");
+    if (c) c.textContent = active ? shown + " / " + total + " eşleşti" : "";
+  }
+
+  function loadFilter(key) {
+    const v = store(key);
+    const f = Object.assign({}, FILTER_EMPTY);
+    if (v && typeof v === "object") Object.keys(FILTER_EMPTY).forEach((k) => { if (typeof v[k] === "string") f[k] = v[k]; });
+    return f;
+  }
+
   function stocksOpen() {
     return !!el.stocksOverlay && !el.stocksOverlay.classList.contains("hidden");
   }
 
   async function stocksEnsureCodes(index) {
-    if (index === "XU100" || stocks.codes[index]) return true;
+    if (index === "XU100" || index === "FAV" || stocks.codes[index]) return true;
     try {
       let list;
       if (conn.online) {
@@ -4646,7 +4744,80 @@
     }
   }
 
+  // ---- Favoriler sekmesi: sol listedeki favoriler (hisse, endeks, döviz, kripto...) aynı tabloda ----
+  function stocksFavKind(sym) {
+    if (/-USD$/.test(sym)) return "crypto";
+    // Endeksler (XU100.IS gibi) .IS ile biter ama hisse değildir: hacim anlamsız
+    const ix = (state.groups.endeks || {}).items || [];
+    if (ix.some((it) => it.s === sym)) return "other";
+    if (/\.IS$/.test(sym)) return "stock";
+    return "other";
+  }
+
+  function stocksFavOpts(sym) {
+    const k = stocksFavKind(sym);
+    if (k === "crypto") return CRYPTO_OPTS;
+    if (k === "other") return { noVol: true };
+    return undefined;
+  }
+
+  function stocksFavSymbols() {
+    return (state.favorites || []).slice();
+  }
+
+  async function stocksFavLoad(force) {
+    const f = stocks.fav;
+    if (f.loading) return;
+    const syms = stocksFavSymbols();
+    const now = Date.now();
+    // alınamayan sembol 10 dk boyunca tekrar denenmez (her 15 sn'de boşuna istek atma)
+    const need = syms.filter((sym) => force || (!(f.fail[sym] && now - f.fail[sym] < STOCKS_BARS_MS) && (!f.bars[sym] || now - f.at > STOCKS_BARS_MS)));
+    if (!need.length) return;
+    f.loading = true;
+    try {
+      const fromScan = {};
+      if (scanner.data && scanner.data.items) scanner.data.items.forEach((it) => { fromScan[it.code + ".IS"] = it.bars; });
+      const fetchList = [];
+      need.forEach((sym) => {
+        if (!force && fromScan[sym] && stocksFavKind(sym) === "stock") f.bars[sym] = fromScan[sym];
+        else fetchList.push(sym);
+      });
+      const got = await poolRun(fetchList, 6, async (sym) => {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const r = await apiFetch(barsUrl(sym, "1d", "1y"));
+            if (!r.ok) throw new Error("HTTP " + r.status);
+            const d = await r.json();
+            const all = ((d && d.warmup) || []).concat((d && d.bars) || []);
+            if (all.length) return all.slice(-CRYPTO_BARS_KEEP);
+          } catch (e) { /* yeniden dene */ }
+        }
+        return null;
+      });
+      fetchList.forEach((sym, i) => { if (got[i]) { f.bars[sym] = got[i]; delete f.fail[sym]; } else f.fail[sym] = Date.now(); });
+      f.at = Date.now();
+    } finally {
+      f.loading = false;
+    }
+    if (stocksOpen() && stocks.index === "FAV") renderStocks();
+  }
+
+  function stocksFavRows() {
+    const f = stocks.fav;
+    return stocksFavSymbols()
+      .filter((sym) => f.bars[sym])
+      .map((sym) => {
+        const inf = state.symbolMap[sym] || {};
+        const q = state.quotes[sym];
+        return {
+          code: inf.code || sym.replace(/\.IS$/, ""), name: inf.name || "", s: sym,
+          m: stockMetrics(f.bars[sym], q ? { price: q.price, changePct: q.changePct } : null, stocksFavOpts(sym)),
+        };
+      });
+  }
+
   function stocksViewRows() {
+    if (stocks.index === "FAV") return stocksFavRows();
     const items = scanner.data ? scanner.data.items || [] : [];
     const set = stocks.index === "XU100" ? null : stocks.codes[stocks.index];
     if (stocks.index !== "XU100" && !set) return null;
@@ -4675,6 +4846,18 @@
   }
 
   async function stocksRefreshQuotes() {
+    if (stocks.index === "FAV") {
+      if (stocks.busy) return;
+      stocks.busy = true;
+      try {
+        await loadQuotes();   // favoriler zaten ortak fiyat kaynağından (state.quotes) gelir
+        stocks.quotesAt = Date.now();
+      } finally {
+        stocks.busy = false;
+      }
+      if (stocksOpen() && stocks.index === "FAV") renderStocks();
+      return;
+    }
     if (stocks.busy || !scanner.data) return;
     const rows = stocksViewRows();
     if (!rows || !rows.length) return;
@@ -4696,6 +4879,7 @@
   function stocksTick() {
     if (!stocksOpen() || document.visibilityState === "hidden") return;
     stocksRefreshQuotes();
+    if (stocks.index === "FAV") { stocksFavLoad(false); return; }
     if (!scanner.loading && Date.now() - scanner.at > STOCKS_BARS_MS) loadScanner();
   }
 
@@ -4707,6 +4891,7 @@
     clearInterval(stocks.timer);
     stocks.timer = setInterval(stocksTick, STOCKS_QUOTE_MS);
     await stocksEnsureCodes(stocks.index);
+    if (stocks.index === "FAV") stocksFavLoad(false);
     if (stocksOpen()) {
       renderStocks();
       stocksRefreshQuotes();
@@ -4731,6 +4916,7 @@
     syncStocksControls();
     renderStocks();
     await stocksEnsureCodes(index);
+    if (index === "FAV") stocksFavLoad(false);
     if (stocksOpen() && stocks.index === index) {
       renderStocks();
       stocksRefreshQuotes();
@@ -4747,7 +4933,18 @@
 
   function renderStocks() {
     if (!el.stocksBody) return;
-    if (!scanner.data) {
+    const isFav = stocks.index === "FAV";
+    if (isFav && !stocksFavSymbols().length) {
+      el.stocksBody.innerHTML = '<div class="sc-empty">Favori listen boş. Sol listeden ya da grafik başlığından ★ ile ekle.</div>';
+      el.stocksFoot.innerHTML = "";
+      return;
+    }
+    if (isFav && !stocks.fav.at && !Object.keys(stocks.fav.bars).length) {
+      el.stocksBody.innerHTML = '<div class="sc-empty">Yükleniyor… (favorilerin günlük verisi indirilir)</div>';
+      el.stocksFoot.innerHTML = "";
+      return;
+    }
+    if (!isFav && !scanner.data) {
       el.stocksBody.innerHTML = scanner.error
         ? '<div class="sc-empty">Hisseler yüklenemedi: ' + esc(scanner.error) + "</div>"
         : '<div class="sc-empty">Yükleniyor… ' + (scanner.progress ? scanner.progress + " " : "") + "(ilk seferde 100 hissenin günlük verisi indirilir)</div>";
@@ -4760,7 +4957,11 @@
       el.stocksFoot.innerHTML = "";
       return;
     }
-    const sorted = stockSort(rows, stocks.sort.key, stocks.sort.dir);
+    buildFilterBar(el.stocksFilter, () => stocks.filter, (f) => { stocks.filter = f; store("stocksFilter", f); }, renderStocks);
+    const fActive = stockFilterActive(stocks.filter);
+    const fRows = stockFilterRows(rows, stocks.filter);
+    setFilterCount(el.stocksFilter, fRows.length, rows.length, fActive);
+    const sorted = stockSort(fRows, stocks.sort.key, stocks.sort.dir);
     const top = el.stocksBody.scrollTop;
     const left = el.stocksBody.scrollLeft;
     const head = STOCK_COLS.map((c) => {
@@ -4770,8 +4971,15 @@
     const body = sorted.map((r) => {
       const m = r.m;
       const first = '<td><span class="sc-code">' + esc(r.code) + '</span><span class="sc-name">' + esc(r.name) + "</span></td>";
-      if (!m) return '<tr data-st="' + esc(r.code) + '">' + first + '<td colspan="12" class="flat">Yeterli mum yok</td></tr>';
-      const tick = stocks.ticks[r.code] ? " tick-" + stocks.ticks[r.code] : "";
+      const key = r.s || r.code;
+      if (!m) return '<tr data-st="' + esc(key) + '">' + first + '<td colspan="12" class="flat">Yeterli mum yok</td></tr>';
+      if (isFav) {
+        const prev = stocks.fav.last[r.s];
+        stocks.ticks[r.s] = prev !== undefined && m.price !== prev ? (m.price > prev ? "up" : "down") : "";
+        stocks.fav.last[r.s] = m.price;
+      }
+      const tick = stocks.ticks[key] ? " tick-" + stocks.ticks[key] : "";
+      const usd = r.s && stocksFavKind(r.s) === "crypto" ? " $" : "";
       const rs = m.rsi === null || m.rsi === undefined ? "—" : m.rsi.toFixed(0);
       const macdChip = m.macdSide
         ? '<span class="st-chip ' + (m.macdSide === "Al" ? "up" : m.macdSide === "Sat" ? "down" : "flat") + '" title="MACD − sinyal: ' + fmtPct(m.macd) + '">' + m.macdSide + "</span>"
@@ -4779,15 +4987,17 @@
       const techCls = m.techLabel === "Güçlü Al" || m.techLabel === "Al" ? "up" : m.techLabel === "Bekle" ? "flat" : "down";
       const techChip = m.techLabel ? '<span class="st-chip ' + techCls + '">' + m.techLabel + "</span>" : "—";
       return (
-        '<tr data-st="' + esc(r.code) + '">' + first +
+        '<tr data-st="' + esc(key) + '">' + first +
         '<td class="' + stocksDir(m.day) + tick + '">' + fmtPrice(m.price) + "</td>" +
         stocksPctCell(m.day) +
-        "<td>" + fmtCompact(m.vol) + "</td><td>" + fmtCompact(m.avgVol) + "</td>" +
+        "<td>" + (m.vol === null ? "—" : fmtCompact(m.vol) + usd) + "</td><td>" + (m.avgVol === null ? "—" : fmtCompact(m.avgVol) + usd) + "</td>" +
         stocksPctCell(m.w) + stocksPctCell(m.m) + stocksPctCell(m.m3) + stocksPctCell(m.m6) + stocksPctCell(m.y) +
         "<td>" + rs + "</td><td>" + macdChip + "</td><td>" + techChip + "</td></tr>"
       );
     }).join("");
-    el.stocksBody.innerHTML = '<table class="sc-table st-table"><thead><tr>' + head + "</tr></thead><tbody>" + body + "</tbody></table>";
+    el.stocksBody.innerHTML = fRows.length
+      ? '<table class="sc-table st-table"><thead><tr>' + head + "</tr></thead><tbody>" + body + "</tbody></table>"
+      : '<div class="sc-empty">Filtreye uyan sembol yok. "Temizle" ile filtreleri kaldırabilirsin.</div>';
     el.stocksBody.scrollTop = top;
     el.stocksBody.scrollLeft = left;
     el.stocksBody.querySelectorAll("[data-st-sort]").forEach((th) => {
@@ -4805,10 +5015,20 @@
     });
     stocks.ticks = {};
 
+    if (isFav) {
+      const miss = stocksFavSymbols().length - sorted.length;
+      el.stocksFoot.innerHTML =
+        "<span>Favoriler · " + sorted.length + " sembol</span>" +
+        "<span>Fiyat " + (stocks.quotesAt ? new Date(stocks.quotesAt).toLocaleTimeString("tr-TR") : "—") + " · " + (REFRESH_MS / 1000) + " sn'de bir yenilenir</span>" +
+        "<span>Mumlar " + (stocks.fav.at ? new Date(stocks.fav.at).toLocaleTimeString("tr-TR") : "—") + "</span>" +
+        (miss > 0 ? "<span>" + miss + " sembol yükleniyor / alınamadı</span>" : "") +
+        '<span class="sc-foot-note">Hacim yalnız hisse (₺) ve kriptoda (dolar) gösterilir. Yatırım tavsiyesi değildir.</span>';
+      return;
+    }
     const d = scanner.data;
     el.stocksFoot.innerHTML =
       "<span>" + (stocks.index === "XU100" ? "BIST 100" : "BIST 30") + " · " + sorted.length + " hisse</span>" +
-      "<span>Fiyat " + (stocks.quotesAt ? new Date(stocks.quotesAt).toLocaleTimeString("tr-TR") : "—") + " · 30 sn'de bir yenilenir</span>" +
+      "<span>Fiyat " + (stocks.quotesAt ? new Date(stocks.quotesAt).toLocaleTimeString("tr-TR") : "—") + " · " + (REFRESH_MS / 1000) + " sn'de bir yenilenir</span>" +
       "<span>Mumlar " + new Date(d.updated * 1000).toLocaleTimeString("tr-TR") + "</span>" +
       (d.missing ? "<span>" + d.missing + " hisse alınamadı</span>" : "") +
       (scanner.loading ? "<span>Mumlar yenileniyor…</span>" : "") +
@@ -4834,7 +5054,7 @@
     m6: ["6 Ay %", "180 gün önceki kapanışa göre"],
     y: ["Yıl %", "365 gün önceki kapanışa göre"],
   };
-  const cryptoUi = { sort: { key: "code", dir: "asc" }, bars: {}, quotes: {}, ticks: {}, loading: false, progress: "", error: "", busy: false, quotesAt: 0, barsAt: 0, timer: null, missing: 0 };
+  const cryptoUi = { filter: Object.assign({}, FILTER_EMPTY), sort: { key: "code", dir: "asc" }, bars: {}, quotes: {}, ticks: {}, loading: false, progress: "", error: "", busy: false, quotesAt: 0, barsAt: 0, timer: null, missing: 0 };
 
   function cryptoOpen() {
     return !!el.cryptoOverlay && !el.cryptoOverlay.classList.contains("hidden");
@@ -4951,7 +5171,11 @@
       return;
     }
     const rows = have.map((it) => ({ code: it.code, name: it.name, s: it.s, m: stockMetrics(cryptoUi.bars[it.s], cryptoUi.quotes[it.s], CRYPTO_OPTS) }));
-    const sorted = stockSort(rows, cryptoUi.sort.key, cryptoUi.sort.dir);
+    buildFilterBar(el.cryptoFilter, () => cryptoUi.filter, (f) => { cryptoUi.filter = f; store("cryptoFilter", f); }, renderCrypto);
+    const fActive = stockFilterActive(cryptoUi.filter);
+    const fRows = stockFilterRows(rows, cryptoUi.filter);
+    setFilterCount(el.cryptoFilter, fRows.length, rows.length, fActive);
+    const sorted = stockSort(fRows, cryptoUi.sort.key, cryptoUi.sort.dir);
     const top = el.cryptoBody.scrollTop;
     const left = el.cryptoBody.scrollLeft;
     const head = STOCK_COLS.map((c) => {
@@ -4979,7 +5203,9 @@
         "<td>" + rs + "</td><td>" + macdChip + "</td><td>" + techChip + "</td></tr>"
       );
     }).join("");
-    el.cryptoBody.innerHTML = '<table class="sc-table st-table"><thead><tr>' + head + "</tr></thead><tbody>" + body + "</tbody></table>";
+    el.cryptoBody.innerHTML = fRows.length
+      ? '<table class="sc-table st-table"><thead><tr>' + head + "</tr></thead><tbody>" + body + "</tbody></table>"
+      : '<div class="sc-empty">Filtreye uyan coin yok. "Temizle" ile filtreleri kaldırabilirsin.</div>';
     el.cryptoBody.scrollTop = top;
     el.cryptoBody.scrollLeft = left;
     el.cryptoBody.querySelectorAll("[data-cr-sort]").forEach((th) => {
@@ -6306,7 +6532,8 @@
     if (el.btnStocksBack) el.btnStocksBack.onclick = closeStocks;
     if (el.btnStocksRefresh) {
       el.btnStocksRefresh.onclick = () => {
-        loadScanner();
+        if (stocks.index === "FAV") stocksFavLoad(true);
+        else loadScanner();
         stocksRefreshQuotes();
       };
     }
@@ -6604,10 +6831,12 @@
     const savedScTab = store("scannerTab");
     if (["hepsi", "yeni", "hacim", "sikisma", "dip"].indexOf(savedScTab) >= 0) scanner.tab = savedScTab;
     if (store("scannerHideRisen") === false) scanner.hideRisen = false;
+    stocks.filter = loadFilter("stocksFilter");
+    cryptoUi.filter = loadFilter("cryptoFilter");
     const savedCrSort = store("cryptoSort");
     if (savedCrSort && STOCK_COLS.some((c) => c[0] === savedCrSort.key) && ["asc", "desc"].indexOf(savedCrSort.dir) >= 0) cryptoUi.sort = savedCrSort;
     const savedStIdx = store("stocksIndex");
-    if (["XU030", "XU100"].indexOf(savedStIdx) >= 0) stocks.index = savedStIdx;
+    if (["XU030", "XU100", "FAV"].indexOf(savedStIdx) >= 0) stocks.index = savedStIdx;
     const savedStSort = store("stocksSort");
     if (savedStSort && STOCK_COLS.some((c) => c[0] === savedStSort.key) && ["asc", "desc"].indexOf(savedStSort.dir) >= 0) stocks.sort = savedStSort;
     const savedHm = store("heatmapIndex");
