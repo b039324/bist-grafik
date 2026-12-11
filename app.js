@@ -233,7 +233,7 @@
       "btnFavCurrent", "favCurrentIcon", "btnShot",
       "oOpen", "oHigh", "oLow", "oClose", "oVol",
       "intervalGroup", "rangeGroup", "indicatorMenu", "btnIndicators",
-      "btnScale", "btnRefresh", "btnTheme", "btnSidebar", "btnPanelClose", "btnAdjust",
+      "btnScale", "btnRefresh", "btnTheme", "btnSidebar", "btnLogout", "btnPanelClose", "btnAdjust",
       "btnChartType", "chartTypeIcon", "chartTypeLabel", "typeMenu",
       "btnCompare", "compareMenu", "compareChips",
       "btnExport", "exportMenu", "backupFile",
@@ -2659,10 +2659,21 @@
     }
   }
 
+  async function connLogout() {
+    if (!conn.online) return;
+    if (conn.dirty) {
+      try { await syncFlush(); } catch (e) { /* en iyi çaba */ }
+    }
+    conn.pass = "";
+    connSave();
+    location.reload();
+  }
+
   // Açılışta bir kez: bağlantıyı kur, sunucudaki veriyi al, dinleyicileri başlat
   async function connInit() {
     if (isLocalHost(location.hostname)) return;   // yerel sunucu: eskisi gibi
     conn.online = true;
+    if (el.btnLogout) el.btnLogout.classList.remove("hidden");
     const cfg = window.BIST_CONFIG || {};
     const saved = connLoad();
     const fixedUrl = connNormalizeUrl(cfg.apiBase || "");   // config.js'te varsa adres sorulmaz
@@ -6776,6 +6787,7 @@
 
     // sağ panel
     el.btnSidebar.onclick = toggleSidebar;
+    if (el.btnLogout) el.btnLogout.onclick = connLogout;
     el.btnPortfolio.onclick = showPortfolio;
 
     el.btnWlSelect.onclick = (e) => {
