@@ -84,6 +84,84 @@ function yahooUrl(host, symbol, interval, spec) {
   return "https://" + host + ".finance.yahoo.com/v8/finance/chart/" + sym + "?" + q + "&includePrePost=false&events=div%2Csplit";
 }
 
+// ---------------------------------------------------------------------------
+// Yahoo hazir fiyat sorgusu (v7/quote): onceki kapanisi Yahoo kendisi verir.
+// Cerez + crumb ister; alinamazsa sessizce atlanir ve chart yolu kullanilir.
+// ctx.env yoksa (testler) hic calismaz.
+// ---------------------------------------------------------------------------
+const AUTH_TTL = 6 * 3600 * 1000;
+const AUTH_FAIL_BACKOFF = 3 * 60 * 1000;
+const V7_TTL = 20000;
+const YAUTH = { cookie: null, crumb: null, at: 0, failAt: 0 };
+const V7_HEADERS = { "User-Agent": UA, Accept: "application/json,text/plain,*/*", "Accept-Language": "tr-TR,tr;q=0.9,en;q=0.8" };
+
+function spend(ctx) {
+  if (ctx.subrequests >= SUBREQUEST_LIMIT) return false;
+  ctx.subrequests++;
+  return true;
+}
+
+async function yahooAuth(ctx, force) {
+  const now = Date.now();
+  if (!force && YAUTH.crumb && now - YAUTH.at < AUTH_TTL) return YAUTH;
+  if (now - YAUTH.failAt < AUTH_FAIL_BACKOFF) return null;
+  try {
+    if (!spend(ctx)) return null;
+    const r1 = await fetch("https://fc.yahoo.com/", { headers: V7_HEADERS, redirect: "manual" });
+    const sc = r1.headers && r1.headers.get ? r1.headers.get("set-cookie") : null;
+    const cookie = sc ? sc.split(";")[0] : null;
+    if (!cookie) throw new Error("cerez yok");
+    if (!spend(ctx)) return null;
+    const r2 = await fetch("https://query2.finance.yahoo.com/v1/test/getcrumb", { headers: { ...V7_HEADERS, Cookie: cookie } });
+    if (!r2.ok) throw new Error("crumb " + r2.status);
+    const crumb = (await r2.text()).trim();
+    if (!crumb || crumb.length > 40 || /[<\s]/.test(crumb)) throw new Error("crumb gecersiz");
+    YAUTH.cookie = cookie; YAUTH.crumb = crumb; YAUTH.at = now; YAUTH.failAt = 0;
+    return YAUTH;
+  } catch (e) {
+    YAUTH.failAt = now;
+    return null;
+  }
+}
+
+// symbols -> { SEMBOL: { prev, price } }; hata/eksik = bos nesne
+async function yahooV7(ctx, symbols) {
+  const out = {};
+  if (!ctx.env || !symbols.length) return out;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const auth = await yahooAuth(ctx, attempt > 0);
+    if (!auth) return out;
+    try {
+      if (!spend(ctx)) return out;
+      const url = "https://query1.finance.yahoo.com/v7/finance/quote?symbols=" +
+        symbols.map((x) => encodeURIComponent(x)).join(",") + "&crumb=" + encodeURIComponent(auth.crumb);
+      const res = await fetch(url, { headers: { ...V7_HEADERS, Cookie: auth.cookie } });
+      if (res.status === 401 || res.status === 403 || res.status === 429) { YAUTH.at = 0; continue; }
+      if (!res.ok) return out;
+      const d = await res.json();
+      const rows = (d && d.quoteResponse && d.quoteResponse.result) || [];
+      rows.forEach((q) => {
+        const prev = q && q.regularMarketPreviousClose;
+        if (q && q.symbol && isNum(prev) && prev > 0) {
+          out[String(q.symbol).toUpperCase()] = { prev: prev, price: isNum(q.regularMarketPrice) ? q.regularMarketPrice : null };
+        }
+      });
+      return out;
+    } catch (e) {
+      return out;
+    }
+  }
+  return out;
+}
+
+// Gecerli onceki kapanis: pozitif ve fiyattan en fazla %60 uzak
+function v7Prev(map, symbol, price) {
+  const r = map && map[String(symbol).toUpperCase()];
+  if (!r || !isNum(r.prev) || r.prev <= 0) return null;
+  if (isNum(price) && price > 0 && Math.abs(r.prev - price) / price > 0.6) return null;
+  return r.prev;
+}
+
 async function yahooChart(ctx, symbol, interval, spec) {
   let last = null;
   for (const host of ["query1", "query2"]) {
@@ -335,7 +413,7 @@ function prevDayClose(bars, interval) {
   return bars[0][1] || bars[0][4];
 }
 
-function computeQuote(bars, meta, interval, dailyBars) {
+function computeQuote(bars, meta, interval, dailyBars, prevOverride) {
   if (!bars.length) return {};
   meta = meta || {};
   const last = bars[bars.length - 1];
@@ -344,7 +422,8 @@ function computeQuote(bars, meta, interval, dailyBars) {
   if (!isNum(price) || price <= 0) price = close;
 
   let prev = null;
-  if (interval !== "1d" && dailyBars && dailyBars.length) {
+  if (isNum(prevOverride) && prevOverride > 0 && (!price || Math.abs(prevOverride - price) / price <= 0.6)) prev = prevOverride;
+  if (prev === null && interval !== "1d" && dailyBars && dailyBars.length) {
     const ref = INTRADAY.has(interval) ? last[0] : (meta.regularMarketTime || dailyBars[dailyBars.length - 1][0]);
     prev = dailyPrevClose(dailyBars, localDayKey(ref));
   }
@@ -420,6 +499,14 @@ async function buildBarsResponse(ctx, symbol, interval, rng, adjust) {
     }
     return { bars, meta, daily, fetched: nowTs() };
   });
+  // Yahoo'nun kendi onceki kapanisi (varsa) gunluk cubuktan turetilenin onune gecer
+  let v7prev = null;
+  if (ctx.env && !symbol.toUpperCase().startsWith(SYNTHETIC_PREFIX)) {
+    const m = (await memo("v7|" + symbol, V7_TTL, () => yahooV7(ctx, [symbol]))).value;
+    const lastBar = value.bars[value.bars.length - 1];
+    const px = (value.meta && value.meta.regularMarketPrice) || (lastBar && lastBar[4]);
+    v7prev = v7Prev(m, symbol, px);
+  }
   const { out: sliced, info } = sliceRange(value.bars, interval, rng);
   return {
     symbol,
@@ -427,7 +514,7 @@ async function buildBarsResponse(ctx, symbol, interval, rng, adjust) {
     range: rng,
     bars: formatBars(sliced, interval),
     warmup: formatBars(warmupBars(value.bars, sliced), interval),
-    quote: computeQuote(value.bars, value.meta || {}, interval, value.daily),
+    quote: computeQuote(value.bars, value.meta || {}, interval, value.daily, v7prev),
     meta: {
       ...(value.meta || {}),
       rangeInfo: info,
@@ -457,6 +544,8 @@ async function fetchOneQuote(ctx, symbol) {
       let prev = null;
       const marketTime = meta.regularMarketTime || (daily.length ? daily[daily.length - 1][0] : null);
       if (marketTime) prev = dailyPrevClose(daily, localDayKey(marketTime));
+      const yp = v7Prev(ctx.v7map, symbol, price);
+      if (yp) prev = yp;
       if (!prev) prev = meta.regularMarketPreviousClose || meta.previousClose;
       let pct = meta.regularMarketChangePercent;
       if (!isNum(price)) throw new Error("fiyat yok");
@@ -472,6 +561,11 @@ async function fetchOneQuote(ctx, symbol) {
 
 async function buildQuotes(ctx, symbols) {
   const out = new Array(symbols.length);
+  ctx.v7map = {};
+  if (ctx.env) {
+    const real = symbols.filter((x) => !x.toUpperCase().startsWith(SYNTHETIC_PREFIX));
+    ctx.v7map = (await memo("v7q|" + real.slice().sort().join(","), V7_TTL, () => yahooV7(ctx, real))).value;
+  }
   let i = 0;
   const worker = async () => {
     while (i < symbols.length) {
@@ -551,7 +645,7 @@ async function handle(request, env) {
   if (!env || !env.AUTH_PASSWORD) return reply({ error: "Sunucu ayari eksik: AUTH_PASSWORD tanimli degil." }, 500);
   if (!safeEq(request.headers.get("X-Pass") || "", String(env.AUTH_PASSWORD))) return reply({ error: "Yetkisiz erisim. Parola hatali." }, 401);
 
-  const ctx = { subrequests: 0 };
+  const ctx = { subrequests: 0, env: env };
 
   if (path === "/api/state") {
     if (!env.GRAFIK_KV) return reply({ error: "KV (GRAFIK_KV) Worker'a bagli degil." }, 500);
@@ -629,6 +723,6 @@ export default {
 
 // Testler icin
 export const __test = {
-  parseBars, aggregate, sliceRange, warmupBars, formatBars, computeQuote, buildBarsResponse, buildQuotes,
+  parseBars, aggregate, sliceRange, warmupBars, formatBars, computeQuote, buildBarsResponse, buildQuotes, YAUTH, yahooV7,
   buildSynthetic, fetchSpec, stateGet, statePut, handle, MEM, localDayKey,
 };
