@@ -4577,7 +4577,6 @@
   const FUND_COLS = [
     ["pe", "F/K", "Fiyat / Kazanç: şirketin yıllık kazancının kaç katı fiyatla işlem gördüğü (Yahoo Finance)", false],
     ["pb", "PD/DD", "Piyasa değeri / defter değeri (Yahoo Finance)", false],
-    ["roe", "ROE %", "Özkaynak kârlılığı (Yahoo Finance toplu sorguda yer almaz)", false],
     ["dy", "Temettü %", "Temettü verimi (Yahoo Finance)", false],
   ];
   const FUND_TTL_MS = 30 * 60 * 1000;
@@ -4586,7 +4585,7 @@
   const STOCKS_QUOTE_MS = REFRESH_MS;
   const STOCKS_BARS_MS = 10 * 60 * 1000;
   // Tablo filtresi boş hali (Hisseler + Kripto ortak)
-  const FILTER_EMPTY = { q: "", rsi: "", macd: "", tech: "", vol: "", day: "", pe: "", roe: "", dy: "" };
+  const FILTER_EMPTY = { q: "", rsi: "", macd: "", tech: "", vol: "", day: "", pe: "", dy: "" };
   const stocks = { index: "XU100", sort: { key: "code", dir: "asc" }, quotes: {}, ticks: {}, codes: {}, busy: false, quotesAt: 0, timer: null, codesError: "", fav: { bars: {}, at: 0, loading: false, last: {}, fail: {} }, filter: Object.assign({}, FILTER_EMPTY), fund: { items: null, at: 0, tried: 0, loading: false, error: "" } };
 
   // Son mumun kapanışını canlı fiyatla değiştirir (gösterge değerleri canlı hesaplansın diye)
@@ -4683,8 +4682,6 @@
   const FUND_DEFS = [
     ["pe", "F/K", [["", "Hepsi"], ["low", "10 altı (ucuz sayılır)"], ["mid", "10–20"], ["high", "20 üstü (pahalı sayılır)"]],
       "F/K: fiyatın yıllık kazancın kaç katı olduğu. Düşük olması ucuz, yüksek olması pahalı sayılır; sektöre göre değişir. Zarardaki şirketlerin F/K'sı yoktur, bu filtrede görünmezler."],
-    ["roe", "ROE", [["", "Hepsi"], ["15", "%15 üstü"], ["25", "%25 üstü"]],
-      "ROE: şirketin özkaynağıyla ne kadar kâr ürettiği. Yüksek olması iyi sayılır."],
     ["dy", "Temettü", [["", "Hepsi"], ["2", "%2 üstü"], ["5", "%5 üstü"]],
       "Temettü: fiyata göre dağıtılan kâr payı oranı (verim)."],
   ];
@@ -4697,7 +4694,7 @@
   function stockFilterRows(rows, f) {
     if (!stockFilterActive(f)) return rows;
     const q = String(f.q || "").trim().toLocaleLowerCase("tr");
-    const needM = !!(f.rsi || f.macd || f.tech || f.vol || f.day || f.pe || f.roe || f.dy);
+    const needM = !!(f.rsi || f.macd || f.tech || f.vol || f.day || f.pe || f.dy);
     return rows.filter((r) => {
       if (q && (r.code || "").toLocaleLowerCase("tr").indexOf(q) < 0 && (r.name || "").toLocaleLowerCase("tr").indexOf(q) < 0) return false;
       if (!needM) return true;
@@ -4726,9 +4723,6 @@
         if (f.pe === "low" && !(m.pe < 10)) return false;
         if (f.pe === "mid" && !(m.pe >= 10 && m.pe <= 20)) return false;
         if (f.pe === "high" && !(m.pe > 20)) return false;
-      }
-      if (f.roe) {
-        if (typeof m.roe !== "number" || !isFinite(m.roe) || !(m.roe > Number(f.roe))) return false;
       }
       if (f.dy) {
         if (typeof m.dy !== "number" || !isFinite(m.dy) || !(m.dy > Number(f.dy))) return false;
@@ -5129,7 +5123,7 @@
         "<td>" + (m.vol === null ? "—" : fmtCompact(m.vol) + usd) + "</td><td>" + (m.avgVol === null ? "—" : fmtCompact(m.avgVol) + usd) + "</td>" +
         stocksPctCell(m.w) + stocksPctCell(m.m) + stocksPctCell(m.m3) + stocksPctCell(m.m6) + stocksPctCell(m.y) +
         "<td>" + rs + "</td><td>" + macdChip + "</td><td>" + techChip + "</td>" +
-        "<td>" + fundCell(m.pe, 1, "") + "</td><td>" + fundCell(m.pb, 2, "") + "</td><td>" + fundCell(m.roe, 1, "%") + "</td><td>" + fundCell(m.dy, 1, "%") + "</td></tr>"
+        "<td>" + fundCell(m.pe, 1, "") + "</td><td>" + fundCell(m.pb, 2, "") + "</td><td>" + fundCell(m.dy, 1, "%") + "</td></tr>"
       );
     }).join("");
     el.stocksBody.innerHTML = fRows.length
