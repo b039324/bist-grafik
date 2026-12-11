@@ -4562,11 +4562,21 @@
     ["macd", "MACD", "MACD(12,26,9) çizgisi sinyalin üstündeyse Al, altındaysa Sat", false],
     ["tech", "Teknik", "10 göstergenin oyundan: Güçlü Al / Al / Bekle / Sat / Güçlü Sat", false],
   ];
+  // Temel analiz sütunları (yalnız Hisseler tablosu; İş Yatırım, Worker /api/fundamentals)
+  const FUND_COLS = [
+    ["pe", "F/K", "Fiyat / Kazanç: şirketin yıllık kazancının kaç katı fiyatla işlem gördüğü (İş Yatırım, cari)", false],
+    ["pb", "PD/DD", "Piyasa değeri / defter değeri (İş Yatırım, cari)", false],
+    ["roe", "ROE %", "Özkaynak kârlılığı (İş Yatırım, cari)", false],
+    ["dy", "Temettü %", "Temettü verimi (İş Yatırım)", false],
+  ];
+  const FUND_TTL_MS = 30 * 60 * 1000;
+  const FUND_RETRY_MS = 5 * 60 * 1000;
+  const stockCols = () => STOCK_COLS.concat(FUND_COLS);
   const STOCKS_QUOTE_MS = REFRESH_MS;
   const STOCKS_BARS_MS = 10 * 60 * 1000;
   // Tablo filtresi boş hali (Hisseler + Kripto ortak)
-  const FILTER_EMPTY = { q: "", rsi: "", macd: "", tech: "", vol: "", day: "" };
-  const stocks = { index: "XU100", sort: { key: "code", dir: "asc" }, quotes: {}, ticks: {}, codes: {}, busy: false, quotesAt: 0, timer: null, codesError: "", fav: { bars: {}, at: 0, loading: false, last: {}, fail: {} }, filter: Object.assign({}, FILTER_EMPTY) };
+  const FILTER_EMPTY = { q: "", rsi: "", macd: "", tech: "", vol: "", day: "", pe: "", roe: "", dy: "" };
+  const stocks = { index: "XU100", sort: { key: "code", dir: "asc" }, quotes: {}, ticks: {}, codes: {}, busy: false, quotesAt: 0, timer: null, codesError: "", fav: { bars: {}, at: 0, loading: false, last: {}, fail: {} }, filter: Object.assign({}, FILTER_EMPTY), fund: { items: null, at: 0, tried: 0, loading: false, error: "" } };
 
   // Son mumun kapanışını canlı fiyatla değiştirir (gösterge değerleri canlı hesaplansın diye)
   function stockLiveBars(bars, price) {
@@ -4658,6 +4668,16 @@
       "Bugünkü fiyat değişimine göre."],
   ];
 
+  // Temel analiz filtreleri (yalnız Hisseler tablosunda gösterilir)
+  const FUND_DEFS = [
+    ["pe", "F/K", [["", "Hepsi"], ["low", "10 altı (ucuz sayılır)"], ["mid", "10–20"], ["high", "20 üstü (pahalı sayılır)"]],
+      "F/K: fiyatın yıllık kazancın kaç katı olduğu. Düşük olması ucuz, yüksek olması pahalı sayılır; sektöre göre değişir. Zarardaki şirketlerin F/K'sı yoktur, bu filtrede görünmezler."],
+    ["roe", "ROE", [["", "Hepsi"], ["15", "%15 üstü"], ["25", "%25 üstü"]],
+      "ROE: şirketin özkaynağıyla ne kadar kâr ürettiği. Yüksek olması iyi sayılır."],
+    ["dy", "Temettü", [["", "Hepsi"], ["2", "%2 üstü"], ["5", "%5 üstü"]],
+      "Temettü: fiyata göre dağıtılan kâr payı oranı (verim)."],
+  ];
+
   function stockFilterActive(f) {
     return !!f && Object.keys(FILTER_EMPTY).some((k) => !!f[k]);
   }
@@ -4666,7 +4686,7 @@
   function stockFilterRows(rows, f) {
     if (!stockFilterActive(f)) return rows;
     const q = String(f.q || "").trim().toLocaleLowerCase("tr");
-    const needM = !!(f.rsi || f.macd || f.tech || f.vol || f.day);
+    const needM = !!(f.rsi || f.macd || f.tech || f.vol || f.day || f.pe || f.roe || f.dy);
     return rows.filter((r) => {
       if (q && (r.code || "").toLocaleLowerCase("tr").indexOf(q) < 0 && (r.name || "").toLocaleLowerCase("tr").indexOf(q) < 0) return false;
       if (!needM) return true;
@@ -4690,6 +4710,18 @@
         const k = f.vol === "x2" ? 2 : 1.5;
         if (!(m.vol / m.avgVol >= k)) return false;
       }
+      if (f.pe) {
+        if (typeof m.pe !== "number" || !isFinite(m.pe) || m.pe <= 0) return false;
+        if (f.pe === "low" && !(m.pe < 10)) return false;
+        if (f.pe === "mid" && !(m.pe >= 10 && m.pe <= 20)) return false;
+        if (f.pe === "high" && !(m.pe > 20)) return false;
+      }
+      if (f.roe) {
+        if (typeof m.roe !== "number" || !isFinite(m.roe) || !(m.roe > Number(f.roe))) return false;
+      }
+      if (f.dy) {
+        if (typeof m.dy !== "number" || !isFinite(m.dy) || !(m.dy > Number(f.dy))) return false;
+      }
       if (f.day) {
         if (typeof m.day !== "number" || !isFinite(m.day)) return false;
         if (f.day === "up" && !(m.day > 0)) return false;
@@ -4700,18 +4732,19 @@
   }
 
   // Filtre çubuğunu kurar (bir kez). get/set: durum; onChange: tabloyu yeniden çiz
-  function buildFilterBar(box, get, set, onChange) {
+  function buildFilterBar(box, get, set, onChange, defs) {
+    defs = defs || FILTER_DEFS;
     if (!box || box.dataset.built) return;
     box.dataset.built = "1";
     const opts = (list, cur) => list.map((o) => '<option value="' + esc(o[0]) + '"' + (o[0] === cur ? " selected" : "") + ">" + esc(o[1]) + "</option>").join("");
     const f = get();
     box.innerHTML =
       '<input type="text" class="st-f-q" placeholder="Sembol / ad ara" value="' + esc(f.q || "") + '">' +
-      FILTER_DEFS.map((d) => '<label class="st-f" title="' + esc(d[3]) + '"><span>' + d[1] + '</span><select data-f="' + d[0] + '">' + opts(d[2], f[d[0]] || "") + "</select></label>").join("") +
+      defs.map((d) => '<label class="st-f" title="' + esc(d[3]) + '"><span>' + d[1] + '</span><select data-f="' + d[0] + '">' + opts(d[2], f[d[0]] || "") + "</select></label>").join("") +
       '<button class="overlay-back st-f-clear" title="Tüm filtreleri kaldır">Temizle</button>' +
       '<button class="overlay-back st-f-info" title="RSI ve MACD nedir?">ⓘ</button>' +
       '<span class="st-f-count"></span>' +
-      '<div class="st-f-help hidden">' + FILTER_DEFS.map((d) => "<p><b>" + d[1] + ":</b> " + esc(d[3].replace(/^[^:]+: /, "")) + "</p>").join("") +
+      '<div class="st-f-help hidden">' + defs.map((d) => "<p><b>" + d[1] + ":</b> " + esc(d[3].replace(/^[^:]+: /, "")) + "</p>").join("") +
       "<p>Hepsi bilgi amaçlıdır; tek başına al-sat kararı için yeterli değildir. Birden fazla filtre birlikte uygulanır (hepsine uyanlar gösterilir).</p></div>";
     const q = box.querySelector(".st-f-q");
     q.oninput = debounce(() => { const c = get(); c.q = q.value; set(c); onChange(); }, 150);
@@ -4830,9 +4863,43 @@
         const q = state.quotes[sym];
         return {
           code: inf.code || sym.replace(/\.IS$/, ""), name: inf.name || "", s: sym,
-          m: stockMetrics(f.bars[sym], q ? { price: q.price, changePct: q.changePct } : null, stocksFavOpts(sym)),
+          m: withFund(stockMetrics(f.bars[sym], q ? { price: q.price, changePct: q.changePct } : null, stocksFavOpts(sym)), stocksFavKind(sym) === "stock" ? inf.code || sym.replace(/\.IS$/, "") : ""),
         };
       });
+  }
+
+  // Temel veriyi (F/K, PD/DD, ROE, temettü) gösterge nesnesine ekler; yoksa null kalır
+  function withFund(m, code) {
+    if (!m) return m;
+    const it = stocks.fund.items && stocks.fund.items[String(code || "").toUpperCase()];
+    m.pe = it && typeof it.pe === "number" ? it.pe : null;
+    m.pb = it && typeof it.pb === "number" ? it.pb : null;
+    m.roe = it && typeof it.roe === "number" ? it.roe : null;
+    m.dy = it && typeof it.dy === "number" ? it.dy : null;
+    return m;
+  }
+
+  async function stocksLoadFund(force) {
+    const f = stocks.fund;
+    const now = Date.now();
+    if (f.loading || !conn.online) return;
+    if (!force && f.items && now - f.at < FUND_TTL_MS) return;
+    if (!force && !f.items && now - f.tried < FUND_RETRY_MS) return;
+    f.loading = true;
+    f.tried = now;
+    try {
+      const r = await apiFetch(API + "/api/fundamentals");
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.items) throw new Error(d.error || "HTTP " + r.status);
+      f.items = d.items;
+      f.at = Date.now();
+      f.error = "";
+    } catch (e) {
+      f.error = String(e && e.message ? e.message : e).slice(0, 120);
+    } finally {
+      f.loading = false;
+    }
+    if (stocksOpen()) renderStocks();
   }
 
   function stocksViewRows() {
@@ -4842,7 +4909,7 @@
     if (stocks.index !== "XU100" && !set) return null;
     return items
       .filter((it) => !set || set.has(it.code))
-      .map((it) => ({ code: it.code, name: it.name, m: stockMetrics(it.bars, stocks.quotes[it.code]) }));
+      .map((it) => ({ code: it.code, name: it.name, m: withFund(stockMetrics(it.bars, stocks.quotes[it.code]), it.code) }));
   }
 
   async function stocksFetchQuotes(codes) {
@@ -4898,6 +4965,7 @@
   function stocksTick() {
     if (!stocksOpen() || document.visibilityState === "hidden") return;
     stocksRefreshQuotes();
+    stocksLoadFund(false);
     if (stocks.index === "FAV") { stocksFavLoad(false); return; }
     if (!scanner.loading && Date.now() - scanner.at > STOCKS_BARS_MS) loadScanner();
   }
@@ -4909,6 +4977,7 @@
     if (!scanner.data || Date.now() - scanner.at > SCAN_STALE_MS) loadScanner();
     clearInterval(stocks.timer);
     stocks.timer = setInterval(stocksTick, STOCKS_QUOTE_MS);
+    stocksLoadFund(false);
     await stocksEnsureCodes(stocks.index);
     if (stocks.index === "FAV") stocksFavLoad(false);
     if (stocksOpen()) {
@@ -4946,6 +5015,18 @@
     return v === null || v === undefined ? "flat" : dirClass(v);
   }
 
+  function fundFootNote() {
+    const f = stocks.fund;
+    if (f.items) return "<span>Temel veriler " + new Date(f.at).toLocaleTimeString("tr-TR") + "</span>";
+    if (f.loading) return "<span>Temel veriler yükleniyor…</span>";
+    if (f.error) return '<span title="' + esc(f.error) + '">Temel veriler alınamadı (F/K vb. boş)</span>';
+    return "";
+  }
+
+  function fundCell(v, digits, suffix) {
+    return typeof v === "number" && isFinite(v) ? v.toFixed(digits).replace(".", ",") + suffix : "—";
+  }
+
   function stocksPctCell(v) {
     return '<td class="' + stocksDir(v) + '">' + fmtPct(v) + "</td>";
   }
@@ -4976,14 +5057,15 @@
       el.stocksFoot.innerHTML = "";
       return;
     }
-    buildFilterBar(el.stocksFilter, () => stocks.filter, (f) => { stocks.filter = f; store("stocksFilter", f); }, renderStocks);
+    buildFilterBar(el.stocksFilter, () => stocks.filter, (f) => { stocks.filter = f; store("stocksFilter", f); }, renderStocks, FILTER_DEFS.concat(FUND_DEFS));
     const fActive = stockFilterActive(stocks.filter);
     const fRows = stockFilterRows(rows, stocks.filter);
     setFilterCount(el.stocksFilter, fRows.length, rows.length, fActive);
     const sorted = stockSort(fRows, stocks.sort.key, stocks.sort.dir);
     const top = el.stocksBody.scrollTop;
     const left = el.stocksBody.scrollLeft;
-    const head = STOCK_COLS.map((c) => {
+    const cols = stockCols();
+    const head = cols.map((c) => {
       const on = stocks.sort.key === c[0];
       return '<th class="st-th' + (c[3] ? " sc-left" : "") + (on ? " sorted sorted-" + stocks.sort.dir : "") + '" data-st-sort="' + c[0] + '" title="' + esc(c[2]) + '">' + esc(c[1]) + "</th>";
     }).join("");
@@ -4991,7 +5073,7 @@
       const m = r.m;
       const first = '<td><span class="sc-code">' + esc(r.code) + '</span><span class="sc-name">' + esc(r.name) + "</span></td>";
       const key = r.s || r.code;
-      if (!m) return '<tr data-st="' + esc(key) + '">' + first + '<td colspan="12" class="flat">Yeterli mum yok</td></tr>';
+      if (!m) return '<tr data-st="' + esc(key) + '">' + first + '<td colspan="' + (cols.length - 1) + '" class="flat">Yeterli mum yok</td></tr>';
       if (isFav) {
         const prev = stocks.fav.last[r.s];
         stocks.ticks[r.s] = prev !== undefined && m.price !== prev ? (m.price > prev ? "up" : "down") : "";
@@ -5011,7 +5093,8 @@
         stocksPctCell(m.day) +
         "<td>" + (m.vol === null ? "—" : fmtCompact(m.vol) + usd) + "</td><td>" + (m.avgVol === null ? "—" : fmtCompact(m.avgVol) + usd) + "</td>" +
         stocksPctCell(m.w) + stocksPctCell(m.m) + stocksPctCell(m.m3) + stocksPctCell(m.m6) + stocksPctCell(m.y) +
-        "<td>" + rs + "</td><td>" + macdChip + "</td><td>" + techChip + "</td></tr>"
+        "<td>" + rs + "</td><td>" + macdChip + "</td><td>" + techChip + "</td>" +
+        "<td>" + fundCell(m.pe, 1, "") + "</td><td>" + fundCell(m.pb, 2, "") + "</td><td>" + fundCell(m.roe, 1, "%") + "</td><td>" + fundCell(m.dy, 1, "%") + "</td></tr>"
       );
     }).join("");
     el.stocksBody.innerHTML = fRows.length
@@ -5051,7 +5134,8 @@
       "<span>Mumlar " + new Date(d.updated * 1000).toLocaleTimeString("tr-TR") + "</span>" +
       (d.missing ? "<span>" + d.missing + " hisse alınamadı</span>" : "") +
       (scanner.loading ? "<span>Mumlar yenileniyor…</span>" : "") +
-      '<span class="sc-foot-note">Günlük mum, Yahoo (gecikmeli). Göstergeler yatırım tavsiyesi değildir.</span>';
+      fundFootNote() +
+      '<span class="sc-foot-note">Günlük mum, Yahoo (gecikmeli). F/K, PD/DD, ROE, temettü: İş Yatırım. Göstergeler yatırım tavsiyesi değildir.</span>';
   }
 
   // ============================================================
@@ -6857,7 +6941,7 @@
     const savedStIdx = store("stocksIndex");
     if (["XU030", "XU100", "FAV"].indexOf(savedStIdx) >= 0) stocks.index = savedStIdx;
     const savedStSort = store("stocksSort");
-    if (savedStSort && STOCK_COLS.some((c) => c[0] === savedStSort.key) && ["asc", "desc"].indexOf(savedStSort.dir) >= 0) stocks.sort = savedStSort;
+    if (savedStSort && stockCols().some((c) => c[0] === savedStSort.key) && ["asc", "desc"].indexOf(savedStSort.dir) >= 0) stocks.sort = savedStSort;
     const savedHm = store("heatmapIndex");
     if (["XU030", "XU100"].indexOf(savedHm) >= 0) heatmapIndex = savedHm;
 
