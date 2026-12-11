@@ -4562,12 +4562,12 @@
     ["macd", "MACD", "MACD(12,26,9) çizgisi sinyalin üstündeyse Al, altındaysa Sat", false],
     ["tech", "Teknik", "10 göstergenin oyundan: Güçlü Al / Al / Bekle / Sat / Güçlü Sat", false],
   ];
-  // Temel analiz sütunları (yalnız Hisseler tablosu; İş Yatırım, Worker /api/fundamentals)
+  // Temel analiz sütunları (yalnız Hisseler tablosu; Yahoo Finance, Worker /api/fundamentals)
   const FUND_COLS = [
-    ["pe", "F/K", "Fiyat / Kazanç: şirketin yıllık kazancının kaç katı fiyatla işlem gördüğü (İş Yatırım, cari)", false],
-    ["pb", "PD/DD", "Piyasa değeri / defter değeri (İş Yatırım, cari)", false],
-    ["roe", "ROE %", "Özkaynak kârlılığı (İş Yatırım, cari)", false],
-    ["dy", "Temettü %", "Temettü verimi (İş Yatırım)", false],
+    ["pe", "F/K", "Fiyat / Kazanç: şirketin yıllık kazancının kaç katı fiyatla işlem gördüğü (Yahoo Finance)", false],
+    ["pb", "PD/DD", "Piyasa değeri / defter değeri (Yahoo Finance)", false],
+    ["roe", "ROE %", "Özkaynak kârlılığı (Yahoo Finance toplu sorguda yer almaz)", false],
+    ["dy", "Temettü %", "Temettü verimi (Yahoo Finance)", false],
   ];
   const FUND_TTL_MS = 30 * 60 * 1000;
   const FUND_RETRY_MS = 5 * 60 * 1000;
@@ -5159,7 +5159,7 @@
       (d.missing ? "<span>" + d.missing + " hisse alınamadı</span>" : "") +
       (scanner.loading ? "<span>Mumlar yenileniyor…</span>" : "") +
       fundFootNote() +
-      '<span class="sc-foot-note">Günlük mum, Yahoo (gecikmeli). F/K, PD/DD, ROE, temettü: İş Yatırım. Göstergeler yatırım tavsiyesi değildir.</span>';
+      '<span class="sc-foot-note">Günlük mum ve temel veriler (F/K, PD/DD, temettü): Yahoo Finance (gecikmeli). Göstergeler yatırım tavsiyesi değildir.</span>';
   }
 
   // ============================================================
