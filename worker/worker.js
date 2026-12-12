@@ -143,7 +143,7 @@ async function yahooV7(ctx, symbols) {
       rows.forEach((q) => {
         const prev = q && q.regularMarketPreviousClose;
         if (q && q.symbol && isNum(prev) && prev > 0) {
-          out[String(q.symbol).toUpperCase()] = { prev: prev, price: isNum(q.regularMarketPrice) ? q.regularMarketPrice : null };
+          out[String(q.symbol).toUpperCase()] = { prev: prev, price: isNum(q.regularMarketPrice) ? q.regularMarketPrice : null, vol: isNum(q.regularMarketVolume) ? q.regularMarketVolume : null };
         }
       });
       return out;
@@ -551,7 +551,13 @@ async function fetchOneQuote(ctx, symbol) {
       if (!isNum(price)) throw new Error("fiyat yok");
       if (!isNum(prev) || prev <= 0) prev = isNum(pct) ? price / (1 + pct / 100) : price;
       pct = prev ? ((price - prev) / prev) * 100 : 0;
-      return { s: symbol, price: round(price, 6), change: round(price - prev, 6), changePct: round(pct, 4), currency: meta.currency || "TRY" };
+      let vol = 0;
+      const v7row = ctx.v7map && ctx.v7map[String(symbol).toUpperCase()];
+      if (isNum(meta.regularMarketVolume) && meta.regularMarketVolume > 0) vol = meta.regularMarketVolume;
+      else if (v7row && isNum(v7row.vol) && v7row.vol > 0) vol = v7row.vol;
+      else if (daily.length && isNum(daily[daily.length - 1][5]) && daily[daily.length - 1][5] > 0) vol = daily[daily.length - 1][5];
+      const volTl = vol > 0 ? round(vol * price, 2) : 0;
+      return { s: symbol, price: round(price, 6), change: round(price - prev, 6), changePct: round(pct, 4), volume: vol > 0 ? Math.round(vol) : 0, volTl, currency: meta.currency || "TRY" };
     } catch (e) {
       return { s: symbol, error: String(e && e.message ? e.message : e).slice(0, 80) };
     }
