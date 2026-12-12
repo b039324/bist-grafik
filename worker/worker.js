@@ -90,9 +90,10 @@ function yahooUrl(host, symbol, interval, spec) {
 // ctx.env yoksa (testler) hic calismaz.
 // ---------------------------------------------------------------------------
 const AUTH_TTL = 6 * 3600 * 1000;
-const AUTH_FAIL_BACKOFF = 3 * 60 * 1000;
+const AUTH_FAIL_BACKOFF = 15 * 1000;
 const V7_TTL = 20000;
 const YAUTH = { cookie: null, crumb: null, at: 0, failAt: 0 };
+let YAUTH_PROMISE = null;
 const V7_HEADERS = { "User-Agent": UA, Accept: "application/json,text/plain,*/*", "Accept-Language": "tr-TR,tr;q=0.9,en;q=0.8" };
 
 function spend(ctx) {
@@ -104,24 +105,36 @@ function spend(ctx) {
 async function yahooAuth(ctx, force) {
   const now = Date.now();
   if (!force && YAUTH.crumb && now - YAUTH.at < AUTH_TTL) return YAUTH;
-  if (now - YAUTH.failAt < AUTH_FAIL_BACKOFF) return null;
-  try {
-    if (!spend(ctx)) return null;
-    const r1 = await fetch("https://fc.yahoo.com/", { headers: V7_HEADERS, redirect: "manual" });
-    const sc = r1.headers && r1.headers.get ? r1.headers.get("set-cookie") : null;
-    const cookie = sc ? sc.split(";")[0] : null;
-    if (!cookie) throw new Error("cerez yok");
-    if (!spend(ctx)) return null;
-    const r2 = await fetch("https://query2.finance.yahoo.com/v1/test/getcrumb", { headers: { ...V7_HEADERS, Cookie: cookie } });
-    if (!r2.ok) throw new Error("crumb " + r2.status);
-    const crumb = (await r2.text()).trim();
-    if (!crumb || crumb.length > 40 || /[<\s]/.test(crumb)) throw new Error("crumb gecersiz");
-    YAUTH.cookie = cookie; YAUTH.crumb = crumb; YAUTH.at = now; YAUTH.failAt = 0;
-    return YAUTH;
-  } catch (e) {
-    YAUTH.failAt = now;
-    return null;
-  }
+  if (!force && now - YAUTH.failAt < AUTH_FAIL_BACKOFF) return null;
+  if (YAUTH_PROMISE) return await YAUTH_PROMISE;
+  YAUTH_PROMISE = (async () => {
+    try {
+      if (!spend(ctx)) return null;
+      const r1 = await fetch("https://fc.yahoo.com/", { headers: V7_HEADERS, redirect: "manual" });
+      let cookies = [];
+      if (r1.headers && typeof r1.headers.getSetCookie === "function") cookies = r1.headers.getSetCookie();
+      else if (r1.headers && r1.headers.get && r1.headers.get("set-cookie")) cookies = [r1.headers.get("set-cookie")];
+      const cookie = cookies.map((c) => String(c).split(";")[0]).filter(Boolean).join("; ");
+      if (!cookie) throw new Error("cerez yok");
+      let crumb = "";
+      for (const host of ["query2", "query1"]) {
+        if (!spend(ctx)) break;
+        const r2 = await fetch("https://" + host + ".finance.yahoo.com/v1/test/getcrumb", { headers: { ...V7_HEADERS, Cookie: cookie } });
+        if (!r2.ok) continue;
+        const t = (await r2.text()).trim();
+        if (t && t.length <= 40 && !/[<\s]/.test(t)) { crumb = t; break; }
+      }
+      if (!crumb) throw new Error("crumb alinamadi");
+      YAUTH.cookie = cookie; YAUTH.crumb = crumb; YAUTH.at = Date.now(); YAUTH.failAt = 0;
+      return YAUTH;
+    } catch (e) {
+      YAUTH.failAt = Date.now();
+      return null;
+    } finally {
+      YAUTH_PROMISE = null;
+    }
+  })();
+  return await YAUTH_PROMISE;
 }
 
 // symbols -> { SEMBOL: { prev, price } }; hata/eksik = bos nesne
@@ -482,7 +495,7 @@ async function memo(key, ttl, loader) {
 // ---------------------------------------------------------------------------
 const SYMBOL_RE = /^(SYN:[A-Za-z0-9]{1,20}|[A-Za-z0-9.=^_-]{1,24})$/;
 
-async function buildBarsResponse(ctx, symbol, interval, rng, adjust) {
+async function buildBarsResponse(ctx, symbol, interval, rng, adjust, skipV7) {
   const [base, seconds, factor] = INTERVALS[interval];
   const ttl = INTRADAY.has(interval) ? TTL_INTRADAY : TTL_DAILY;
   const key = ["bars", symbol, interval, rng, adjust ? 1 : 0].join("|");
@@ -501,7 +514,7 @@ async function buildBarsResponse(ctx, symbol, interval, rng, adjust) {
   });
   // Yahoo'nun kendi onceki kapanisi (varsa) gunluk cubuktan turetilenin onune gecer
   let v7prev = null;
-  if (ctx.env && !symbol.toUpperCase().startsWith(SYNTHETIC_PREFIX)) {
+  if (!skipV7 && ctx.env && !symbol.toUpperCase().startsWith(SYNTHETIC_PREFIX)) {
     const m = (await memo("v7|" + symbol, V7_TTL, () => yahooV7(ctx, [symbol]))).value;
     const lastBar = value.bars[value.bars.length - 1];
     const px = (value.meta && value.meta.regularMarketPrice) || (lastBar && lastBar[4]);
@@ -596,20 +609,24 @@ async function buildFundamentals(ctx, symbols) {
   for (let i = 0; i < symbols.length; i += 40) {
     const chunk = symbols.slice(i, i + 40);
     let rows = null;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const auth = await yahooAuth(ctx, attempt > 0);
+    let needReauth = false;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const auth = await yahooAuth(ctx, needReauth);
+      needReauth = false;
       if (!auth) break;
       if (!spend(ctx)) throw new HttpError("Alt istek siniri doldu.", 429);
-      const url = "https://query1.finance.yahoo.com/v7/finance/quote?symbols=" +
+      const host = ["query1", "query2", "query1"][attempt];
+      const url = "https://" + host + ".finance.yahoo.com/v7/finance/quote?symbols=" +
         chunk.map((x) => encodeURIComponent(x)).join(",") + "&crumb=" + encodeURIComponent(auth.crumb);
       const res = await fetch(url, { headers: { ...V7_HEADERS, Cookie: auth.cookie } });
-      if (res.status === 401 || res.status === 403 || res.status === 429) { YAUTH.at = 0; continue; }
+      if (res.status === 401 || res.status === 403) { YAUTH.at = 0; needReauth = true; continue; }
+      if (res.status === 429) continue;
       if (!res.ok) throw new HttpError("Yahoo temel veri hata verdi (" + res.status + ")", 502);
       const d = await res.json();
       rows = (d && d.quoteResponse && d.quoteResponse.result) || [];
       break;
     }
-    if (!rows) throw new HttpError("Yahoo Finance oturumu alinamadi.", 502);
+    if (!rows) throw new HttpError("Yahoo Finance oturumu alinamadi veya istek siniri (429).", 502);
     rows.forEach((q) => {
       if (!q || !q.symbol) return;
       const code = String(q.symbol).replace(/\.IS$/i, "").trim().toUpperCase();
@@ -729,7 +746,8 @@ async function handle(request, env) {
     if (!Object.prototype.hasOwnProperty.call(INTERVALS, interval)) return reply({ error: "Gecersiz interval: " + interval }, 400);
     if (!Object.prototype.hasOwnProperty.call(RANGES, rng)) return reply({ error: "Gecersiz range: " + rng }, 400);
     try {
-      return reply(await buildBarsResponse(ctx, symbol, interval, rng, adjust));
+      const skipV7 = url.searchParams.get("nov7") === "1";
+      return reply(await buildBarsResponse(ctx, symbol, interval, rng, adjust, skipV7));
     } catch (e) {
       if (e instanceof HttpError) return reply({ error: e.status === 404 ? e.message + " - sembol: " + symbol : "Veri alinamadi: " + e.message }, e.status);
       return reply({ error: "Veri alinamadi: " + (e && e.message ? e.message : e) }, 502);
