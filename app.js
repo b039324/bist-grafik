@@ -4119,7 +4119,8 @@
         sector: inf.sector || "",
         price: failed ? null : q.price,
         change: failed ? null : (typeof q.changePct === "number" ? q.changePct : null),
-        volume: null,
+        volume: failed ? null : (typeof q.volume === "number" ? q.volume : null),
+        volTl: failed ? 0 : (typeof q.volTl === "number" && q.volTl > 0 ? q.volTl : (typeof q.volume === "number" && q.volume > 0 ? q.volume * q.price : 0)),
         mcap: inf.mcap || null,
       };
     });
@@ -4220,84 +4221,138 @@
     el.heatmapBody.scrollTop = top;
   }
 
-  // Değişim yüzdesine göre renk (TradingView tonları)
+  // Degisim yuzdesine gore renk: eksi kirmizi, arti yesil, 0 / veri yok nötr gri
   function heatColor(chg) {
-    if (chg === null || chg === undefined || !isFinite(chg)) return "#3a3f4b";
-    // -5% ve altı koyu kırmızı, +5% ve üstü koyu yeşil
-    const c = Math.max(-5, Math.min(5, chg)) / 5; // -1..1
-    if (c >= 0) {
-      // gri -> yesil
-      const t = c;
-      const r = Math.round(30 + (15 - 30) * t);
-      const g = Math.round(38 + (122 - 38) * t);
-      const b = Math.round(52 + (77 - 52) * t);
-      return "rgb(" + r + "," + g + "," + b + ")";
+    if (chg === null || chg === undefined || !isFinite(chg) || chg === 0) return "#363c48";
+    const mix = (a, b, t) => Math.round(a + (b - a) * t);
+    if (chg > 0) {
+      const t = Math.min(1, Math.pow(chg / 4, 0.7));
+      return "rgb(" + mix(24, 14, t) + "," + mix(72, 148, t) + "," + mix(54, 86, t) + ")";
     }
-    const t = -c;
-    const r = Math.round(30 + (178 - 30) * t);
-    const g = Math.round(38 + (40 - 38) * t);
-    const b = Math.round(52 + (51 - 52) * t);
-    return "rgb(" + r + "," + g + "," + b + ")";
+    const t = Math.min(1, Math.pow(-chg / 4, 0.7));
+    return "rgb(" + mix(92, 198, t) + "," + mix(34, 40, t) + "," + mix(42, 52, t) + ")";
+  }
+
+  // Hissenin TL islem hacmi: once Worker'dan gelen volTl, yoksa mumdan, yoksa adet * fiyat
+  function hmVolTl(it) {
+    if (typeof it.volTl === "number" && it.volTl > 0) return it.volTl;
+    if (scanner.data && scanner.data.items) {
+      const f = scanner.data.items.find((x) => x.code === it.code);
+      const lb = f && f.bars && f.bars[f.bars.length - 1];
+      if (lb && typeof lb[5] === "number" && lb[5] > 0) return lb[5] * (it.price || lb[4] || 0);
+    }
+    if (typeof it.volume === "number" && it.volume > 0 && typeof it.price === "number") return it.volume * it.price;
+    return 0;
+  }
+
+  // Squarified treemap (Bruls-Huizing-van Wijk). items: _w'ye gore azalan sirali; { item, x, y, w, h } doner
+  function layoutTreemap(items, x, y, w, h) {
+    if (!items.length || w <= 0 || h <= 0) return [];
+    const total = items.reduce((s, it) => s + it._w, 0);
+    if (!(total > 0)) return [];
+    const scale = (w * h) / total;
+    const nodes = items.map((it) => ({ it: it, a: it._w * scale }));
+    const out = [];
+    let rx = x, ry = y, rw = w, rh = h;
+    let row = [];
+    const worst = (areas, side) => {
+      const s = areas.reduce((p, c) => p + c, 0);
+      if (s <= 0 || side <= 0) return Infinity;
+      const rmax = Math.max.apply(null, areas);
+      const rmin = Math.min.apply(null, areas);
+      if (rmin <= 0) return Infinity;
+      return Math.max((side * side * rmax) / (s * s), (s * s) / (side * side * rmin));
+    };
+    const flush = () => {
+      if (!row.length) return;
+      const area = row.reduce((p, n) => p + n.a, 0);
+      if (rw >= rh) {
+        const stripW = Math.min(rw, area / rh);
+        let cy = ry;
+        row.forEach((n, i) => {
+          const ih = i === row.length - 1 ? ry + rh - cy : n.a / stripW;
+          out.push({ item: n.it, x: rx, y: cy, w: Math.max(0, stripW), h: Math.max(0, ih) });
+          cy += ih;
+        });
+        rx += stripW; rw -= stripW;
+      } else {
+        const stripH = Math.min(rh, area / rw);
+        let cx = rx;
+        row.forEach((n, i) => {
+          const iw = i === row.length - 1 ? rx + rw - cx : n.a / stripH;
+          out.push({ item: n.it, x: cx, y: ry, w: Math.max(0, iw), h: Math.max(0, stripH) });
+          cx += iw;
+        });
+        ry += stripH; rh -= stripH;
+      }
+      row = [];
+    };
+    nodes.forEach((n) => {
+      const side = Math.min(rw, rh);
+      const cur = row.map((r) => r.a);
+      if (!row.length || worst(cur.concat(n.a), side) <= worst(cur, side)) row.push(n);
+      else { flush(); row.push(n); }
+    });
+    flush();
+    return out;
+  }
+
+  let heatmapRO = null;
+  function ensureHeatmapObserver() {
+    if (heatmapRO || !window.ResizeObserver || !el.heatmapBody) return;
+    let raf = 0;
+    heatmapRO = new ResizeObserver(() => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        if (!el.heatmapOverlay.classList.contains("hidden")) renderHeatmap();
+      });
+    });
+    heatmapRO.observe(el.heatmapBody);
   }
 
   function renderHeatmap() {
     if (!heatmapData || !heatmapData.items) return;
+    ensureHeatmapObserver();
+    const pad = 6;
+    const w = Math.floor(el.heatmapBody.clientWidth) - pad * 2;
+    const h = Math.floor(el.heatmapBody.clientHeight) - pad * 2;
+    if (w < 40 || h < 40) {
+      requestAnimationFrame(() => { if (!el.heatmapOverlay.classList.contains("hidden")) renderHeatmap(); });
+      return;
+    }
 
-    // Sektöre göre grupla
-    const bySector = {};
-    let total = 0;
-    let sumChg = 0;
-    let upCount = 0;
-    let downCount = 0;
-
-    heatmapData.items.forEach((it) => {
-      if (it.change === null || it.change === undefined) return;
-      const s = it.sector || "Diğer";
-      if (!bySector[s]) bySector[s] = { items: [], sum: 0, count: 0 };
-      bySector[s].items.push(it);
-      bySector[s].sum += it.change;
-      bySector[s].count++;
+    let total = 0, sumChg = 0, upCount = 0, downCount = 0, totalVolTl = 0;
+    const list = heatmapData.items.filter((it) => it.change !== null && it.change !== undefined && isFinite(it.change));
+    list.forEach((it) => {
+      it._vol = hmVolTl(it);
       total++;
       sumChg += it.change;
+      totalVolTl += it._vol;
       if (it.change > 0) upCount++;
       else if (it.change < 0) downCount++;
     });
+    list.sort((a, b) => (b._vol - a._vol) || a.code.localeCompare(b.code, "tr"));
+    let minPos = 0;
+    list.forEach((it) => { if (it._vol > 0 && (!minPos || it._vol < minPos)) minPos = it._vol; });
+    list.forEach((it) => { it._w = it._vol > 0 ? it._vol : (minPos > 0 ? minPos * 0.25 : 1); });
+    list.sort((a, b) => (b._w - a._w) || a.code.localeCompare(b.code, "tr"));
 
-    // Sektörleri ortalama değişime göre sırala (en güçlü üstte)
-    const sectors = Object.keys(bySector).map((name) => {
-      const g = bySector[name];
-      return {
-        name: name,
-        items: g.items.sort((a, b) => (b.mcap || 0) - (a.mcap || 0)),
-        avg: g.sum / g.count,
-        count: g.count,
-      };
-    }).sort((a, b) => b.avg - a.avg);
-
-    el.heatmapBody.innerHTML = sectors.map((sec) => {
-      const avgCls = dirClass(sec.avg);
-      return (
-        '<div class="hm-sector">' +
-        '<div class="hm-sector-head">' +
-        '<span style="width:7px;height:7px;border-radius:2px;background:' + heatColor(sec.avg) + '"></span>' +
-        '<span>' + esc(SECTOR_TR[sec.name] || sec.name) + "</span>" +
-        '<span class="hm-cnt">' + sec.count + " hisse</span>" +
-        '<span class="hm-avg ' + avgCls + '">' + fmtPct(sec.avg) + "</span>" +
-        "</div>" +
-        '<div class="hm-tiles">' +
-        sec.items.map((it) =>
-          '<button class="hm-tile" data-hm="' + esc(it.code) + '" ' +
-          'style="background:' + heatColor(it.change) + '" ' +
-          'title="' + esc(it.name) + " — " + fmtPrice(it.price) + " (" + fmtPct(it.change) + ')">' +
-          '<span class="hm-code">' + esc(it.code) + "</span>" +
-          '<span class="hm-chg">' + fmtPct(it.change) + "</span>" +
-          "</button>"
-        ).join("") +
-        "</div></div>"
-      );
+    const rects = layoutTreemap(list, 0, 0, w, h);
+    const boxes = rects.map((r) => {
+      const it = r.item;
+      const minDim = Math.min(r.w, r.h);
+      let inner = "";
+      if (r.w >= 26 && r.h >= 16) inner += '<span class="hm-code" style="font-size:' + Math.max(8, Math.min(22, Math.floor(minDim * 0.23))) + 'px">' + esc(it.code) + "</span>";
+      if (r.w >= 34 && r.h >= 30) inner += '<span class="hm-chg" style="font-size:' + Math.max(8, Math.min(15, Math.floor(minDim * 0.16))) + 'px">' + fmtPct(it.change) + "</span>";
+      if (it._vol > 0 && r.w >= 58 && r.h >= 50) inner += '<span class="hm-vol" style="font-size:' + Math.max(8, Math.min(12, Math.floor(minDim * 0.12))) + 'px">' + fmtCompact(it._vol) + " ₺</span>";
+      const tip = it.code + " — " + (it.name || "") + " | Fiyat: " + fmtPrice(it.price) + " (" + fmtPct(it.change) + ")" +
+        (it._vol > 0 ? " | Hacim: " + fmtCompact(it._vol) + " ₺" : "");
+      return '<button class="hm-box" data-hm="' + esc(it.code) + '" title="' + esc(tip) + '" style="left:' + r.x.toFixed(1) + "px;top:" + r.y.toFixed(1) +
+        "px;width:" + r.w.toFixed(1) + "px;height:" + r.h.toFixed(1) + "px;background:" + heatColor(it.change) + '">' + inner + "</button>";
     }).join("");
+    el.heatmapBody.innerHTML = '<div class="hm-treemap" style="width:' + w + "px;height:" + h + 'px">' + boxes + "</div>";
 
-    // Kutucuğa tıklayınca hisseyi aç
     el.heatmapBody.querySelectorAll("[data-hm]").forEach((b) => {
       b.onclick = () => {
         closeHeatmap();
@@ -4306,7 +4361,8 @@
     });
 
     el.heatmapFoot.innerHTML =
-      "<span>" + total + " hisse · " + sectors.length + " sektör</span>" +
+      "<span>" + total + " hisse</span>" +
+      "<span>" + (totalVolTl > 0 ? "Toplam hacim " + fmtCompact(totalVolTl) + " ₺" : "Hacim bekleniyor") + "</span>" +
       '<span style="color:var(--up)">' + upCount + " yükselen</span>" +
       '<span style="color:var(--down)">' + downCount + " düşen</span>" +
       "<span>Ortalama " + fmtPct(total ? sumChg / total : 0) + "</span>" +
