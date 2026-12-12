@@ -430,7 +430,7 @@
       <div id="sideInfo">
       <!-- Teknik derecelendirme (seçili sembol ve aralık) -->
       <section id="ratingBox" class="hidden">
-        <h3>Teknik derecelendirme</h3>
+        <h3>Teknik derecelendirme <span id="rtInterval" class="rt-iv"></span></h3>
         <div class="rt-label" id="rtLabel">—</div>
         <div class="rt-bar"><span></span><span></span><span></span><span></span><span></span><i id="rtMark"></i></div>
         <div class="rt-scale"><span>Güçlü Sat</span><span>Nötr</span><span>Güçlü Al</span></div>
@@ -442,22 +442,24 @@
         <p class="rt-note">Seçili aralıktaki mumlardan hesaplanır. Yatırım tavsiyesi değildir.</p>
       </section>
 
-      <!-- TradingView derecelendirmesi (teknik + analist) -->
+      <!-- TradingView / Yahoo analist derecelendirmesi -->
       <section id="tvRatingBox" class="hidden">
-        <h3>TradingView derecelendirmesi</h3>
+        <h3 id="tvRatingTitle">Analist derecelendirmesi</h3>
 
-        <div class="tv-rating-row">
-          <span class="tv-rating-cap">Teknik</span>
-          <div class="rt-label tv-rt-label" id="tvTechLabel">—</div>
+        <div id="tvTechBlock">
+          <div class="tv-rating-row">
+            <span class="tv-rating-cap">Teknik</span>
+            <div class="rt-label tv-rt-label" id="tvTechLabel">—</div>
+          </div>
+          <div class="rt-bar"><span></span><span></span><span></span><span></span><span></span><i id="tvTechMark"></i></div>
+          <div class="rt-scale"><span>Güçlü Sat</span><span>Nötr</span><span>Güçlü Al</span></div>
+          <dl class="tv-rt-dl">
+            <dt>Ortalamalar</dt><dd id="tvTechMa">—</dd>
+            <dt>Osilatörler</dt><dd id="tvTechOsc">—</dd>
+          </dl>
+
+          <div class="tv-rating-sep"></div>
         </div>
-        <div class="rt-bar"><span></span><span></span><span></span><span></span><span></span><i id="tvTechMark"></i></div>
-        <div class="rt-scale"><span>Güçlü Sat</span><span>Nötr</span><span>Güçlü Al</span></div>
-        <dl class="tv-rt-dl">
-          <dt>Ortalamalar</dt><dd id="tvTechMa">—</dd>
-          <dt>Osilatörler</dt><dd id="tvTechOsc">—</dd>
-        </dl>
-
-        <div class="tv-rating-sep"></div>
 
         <div class="tv-rating-row">
           <span class="tv-rating-cap">Analist</span>
@@ -470,7 +472,7 @@
           <dt>Potansiyel</dt><dd id="tvUpside">—</dd>
         </dl>
 
-        <p class="rt-note">Kaynak: TradingView tarayıcı. Yatırım tavsiyesi değildir.</p>
+        <p class="rt-note" id="tvRatingNote">Kaynak: Yahoo Finance. Yatırım tavsiyesi değildir.</p>
       </section>
 
       <!-- Seçili sembolün gün özeti -->

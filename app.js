@@ -246,8 +246,8 @@
       "watchRows", "wlCount", "btnFootAdd", "sideFooterBar",
       "chartWrap", "chart", "legend", "notice", "loader", "errorBox",
       "dataBadge", "liveBadge",
-      "btnPortfolio", "ratingBox", "rtLabel", "rtMark", "rtMa", "rtOsc", "rtAll", "todayBox", "tdLow", "tdHigh", "tdMark",
-      "tvRatingBox", "tvTechLabel", "tvTechMark", "tvTechMa", "tvTechOsc",
+      "btnPortfolio", "ratingBox", "rtInterval", "rtLabel", "rtMark", "rtMa", "rtOsc", "rtAll", "todayBox", "tdLow", "tdHigh", "tdMark",
+      "tvRatingBox", "tvRatingTitle", "tvTechBlock", "tvRatingNote", "tvTechLabel", "tvTechMark", "tvTechMa", "tvTechOsc",
       "tvAnalystLabel", "tvAnalystCount", "tvTargetAvg", "tvTargetRange", "tvUpside",
       "tdOpen", "tdMax", "tdMin", "tdPrev", "tdVwap", "tdVol",
       "btnHeatmap", "heatmapOverlay", "heatmapBody", "heatmapFoot", "btnHeatmapClose", "btnHeatmapBack",
@@ -1747,7 +1747,7 @@
 
     // Önce eldeki veriyle çiz; tablo/ayrıntı eskiyse veya yoksa arka planda yenilenir
     // (hepsi kendi içinde sınırlı: TTL, hata sonrası bekleme, tek istek).
-    loadTvRatings();
+    if (!conn.online) loadTvRatings();
     fetchTvDetail(sym);
     const base = tvState.table ? tvState.table[sym] : null;
     const detail = (tvDetail[sym] || {}).data;
@@ -1756,27 +1756,37 @@
     el.tvRatingBox.classList.toggle("hidden", !show);
     if (!show) return;
 
-    // --- Teknik ---
+    // --- Teknik (yalnız TradingView verisi varsa göster) ---
     const tech = r.technicalAll;
-    el.tvTechLabel.textContent = r.technicalLabel || "—";
-    el.tvTechLabel.className = "rt-label tv-rt-label" + (ratingClass(tech) ? " " + ratingClass(tech) : "");
-    el.tvTechMark.style.left = ratingPos(tech) + "%";
+    const hasTech = typeof tech === "number" && isFinite(tech);
+    if (el.tvTechBlock) el.tvTechBlock.classList.toggle("hidden", !hasTech);
+    if (el.tvRatingTitle) el.tvRatingTitle.textContent = hasTech ? "TradingView derecelendirmesi" : "Analist derecelendirmesi";
+    if (el.tvRatingNote) {
+      el.tvRatingNote.textContent = (r.source === "yahoo" || !hasTech)
+        ? "Kaynak: Yahoo Finance. Yatırım tavsiyesi değildir."
+        : "Kaynak: TradingView tarayıcı. Yatırım tavsiyesi değildir.";
+    }
+    if (hasTech) {
+      el.tvTechLabel.textContent = r.technicalLabel || "—";
+      el.tvTechLabel.className = "rt-label tv-rt-label" + (ratingClass(tech) ? " " + ratingClass(tech) : "");
+      el.tvTechMark.style.left = ratingPos(tech) + "%";
 
-    const asVote = (v) => {
-      if (typeof v !== "number" || !isFinite(v)) return "—";
-      if (v >= 0.1) return "Al (" + v.toFixed(2) + ")";
-      if (v <= -0.1) return "Sat (" + v.toFixed(2) + ")";
-      return "Nötr (" + v.toFixed(2) + ")";
-    };
-    el.tvTechMa.textContent = asVote(r.technicalMa);
-    el.tvTechOsc.textContent = asVote(r.technicalOsc);
+      const asVote = (v) => {
+        if (typeof v !== "number" || !isFinite(v)) return "—";
+        if (v >= 0.1) return "Al (" + v.toFixed(2) + ")";
+        if (v <= -0.1) return "Sat (" + v.toFixed(2) + ")";
+        return "Nötr (" + v.toFixed(2) + ")";
+      };
+      el.tvTechMa.textContent = asVote(r.technicalMa);
+      el.tvTechOsc.textContent = asVote(r.technicalOsc);
+    }
 
     // --- Analist ---
     const aLabel = r.analystLabel;
     if (aLabel) {
       el.tvAnalystLabel.textContent = aLabel;
       const mark = r.analystMark;
-      const cls = (typeof mark === "number") ? (mark <= 2 ? " buy" : mark >= 4 ? " sell" : "") : "";
+      const cls = (typeof mark === "number") ? (mark <= 2.5 ? " buy" : mark >= 3.5 ? " sell" : "") : "";
       el.tvAnalystLabel.className = "rt-label tv-rt-label" + cls;
     } else {
       el.tvAnalystLabel.textContent = "Analist yok";
@@ -1816,6 +1826,10 @@
     const r = state.replay.on ? null : technicalRating(warm.length ? warm.concat(state.bars) : state.bars);
     el.ratingBox.classList.toggle("hidden", !r);
     if (!r) return;
+    if (el.rtInterval) {
+      const iv = INTERVALS.find((i) => i.id === state.interval);
+      el.rtInterval.textContent = "· " + (iv ? iv.label : state.interval);
+    }
     el.rtLabel.textContent = r.label;
     el.rtLabel.className = "rt-label" + (r.score > 0.1 ? " buy" : r.score < -0.1 ? " sell" : "");
     el.rtMark.style.left = ((r.score + 1) / 2) * 100 + "%";
@@ -4627,7 +4641,7 @@
     ["y", "Yıl %", "252 seans önceki kapanışa göre", false],
     ["rsi", "RSI", "RSI(14), günlük", false],
     ["macd", "MACD", "MACD(12,26,9) çizgisi sinyalin üstündeyse Al, altındaysa Sat", false],
-    ["tech", "Teknik", "10 göstergenin oyundan: Güçlü Al / Al / Bekle / Sat / Güçlü Sat", false],
+    ["tech", "Teknik (1G)", "10 göstergenin günlük mum oyundan: Güçlü Al / Al / Bekle / Sat / Güçlü Sat", false],
   ];
   // Temel analiz sütunları (yalnız Hisseler tablosu; Yahoo Finance, Worker /api/fundamentals)
   const FUND_COLS = [
@@ -4638,6 +4652,7 @@
     ["dy", "Temettü %", "Temettü verimi (Yahoo Finance)", false],
     ["h52", "52H Zirve %", "52 haftalık zirveye uzaklık", false],
     ["sector", "Sektör", "Şirket sektörü", true],
+    ["analyst", "Analist", "Analist konsensüs derecelendirmesi (Yahoo Finance)", false],
   ];
   const EXTRA_STOCK_COLS = [
     ["relVol", "Gör. Hacim", "Göreceli hacim: bugünkü hacmin 30 gün ortalamasına oranı", false],
@@ -4646,10 +4661,10 @@
   const STOCK_COL_MAP = {};
   STOCK_ALL_COLS.forEach((c) => { STOCK_COL_MAP[c[0]] = c; });
   const STOCK_VIEW_TABS = [
-    ["overview", "Genel Bakış", ["code", "price", "day", "vol", "relVol", "mcap", "pe", "eps", "dy", "sector", "tech"]],
+    ["overview", "Genel Bakış", ["code", "price", "day", "vol", "relVol", "mcap", "pe", "eps", "dy", "sector", "tech", "analyst"]],
     ["perf", "Performans", ["code", "price", "day", "w", "m", "m3", "m6", "y", "h52"]],
     ["tech", "Teknikler", ["code", "price", "day", "vol", "avgVol", "relVol", "rsi", "macd", "tech"]],
-    ["val", "Değerleme", ["code", "price", "mcap", "pe", "pb", "eps", "dy", "sector"]],
+    ["val", "Değerleme", ["code", "price", "mcap", "pe", "pb", "eps", "dy", "sector", "analyst"]],
     ["all", "Tümü", STOCK_ALL_COLS.map((c) => c[0])],
   ];
   const STOCK_PRESETS = [
@@ -4990,6 +5005,9 @@
     m.dy = it && typeof it.dy === "number" ? it.dy : null;
     m.h52 = it && typeof it.h52 === "number" ? it.h52 : (typeof m.h52Bar === "number" ? m.h52Bar : null);
     m.sector = inf.sector ? (SECTOR_TR[inf.sector] || inf.sector) : "";
+    m.analystMark = it && typeof it.analystMark === "number" ? it.analystMark : null;
+    m.analystLabel = it && typeof it.analyst === "string" ? it.analyst : null;
+    m.analyst = m.analystMark !== null ? (6 - m.analystMark) : null;
     return m;
   }
 
@@ -5247,6 +5265,12 @@
         if (!m.techLabel) return "<td>—</td>";
         const techCls = m.techLabel === "Güçlü Al" || m.techLabel === "Al" ? "up" : m.techLabel === "Bekle" ? "flat" : "down";
         return '<td><span class="st-chip ' + techCls + '">' + m.techLabel + "</span></td>";
+      }
+      case "analyst": {
+        if (!m.analystLabel) return "<td>—</td>";
+        const aCls = m.analystLabel === "Güçlü Al" || m.analystLabel === "Al" ? "up" : m.analystLabel === "Tut" ? "flat" : "down";
+        const aTip = m.analystMark !== null ? ' title="Analist puanı: ' + m.analystMark.toFixed(2).replace(".", ",") + ' / 5 (1 = Güçlü Al, 5 = Güçlü Sat)"' : "";
+        return '<td><span class="st-chip ' + aCls + '"' + aTip + ">" + esc(m.analystLabel) + "</span></td>";
       }
       default: return "<td>—</td>";
     }
