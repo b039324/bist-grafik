@@ -614,7 +614,15 @@ async function buildFundamentals(ctx, symbols) {
         ? round(q.trailingAnnualDividendYield * 100, 2)
         : (isNum(q.dividendYield) ? round(q.dividendYield, 2) : null);
       const mcap = isNum(q.marketCap) ? round(q.marketCap / 1e6, 2) : null;
-      items[code] = { pe, pb, roe: null, dy, mcap };
+      const eps = isNum(q.epsTrailingTwelveMonths)
+        ? round(q.epsTrailingTwelveMonths, 2)
+        : (isNum(q.epsForward) ? round(q.epsForward, 2) : null);
+      const h52 = isNum(q.fiftyTwoWeekHighChangePercent)
+        ? round(q.fiftyTwoWeekHighChangePercent * 100, 2)
+        : (isNum(q.fiftyTwoWeekHigh) && q.fiftyTwoWeekHigh > 0 && isNum(q.regularMarketPrice)
+          ? round(((q.regularMarketPrice - q.fiftyTwoWeekHigh) / q.fiftyTwoWeekHigh) * 100, 2)
+          : null);
+      items[code] = { pe, pb, roe: null, dy, mcap, eps, h52 };
     });
   }
   if (!Object.keys(items).length) throw new HttpError("Yahoo Finance temel veri dondurmedi.", 502);
