@@ -601,6 +601,29 @@ async function buildQuotes(ctx, symbols) {
 // ---------------------------------------------------------------------------
 const FUND_TTL = 30 * 60 * 1000;
 
+function yRaw(v) {
+  if (isNum(v)) return v;
+  if (v && isNum(v.raw)) return v.raw;
+  return null;
+}
+
+function analystLabelOf(mark, keyStr) {
+  const k = String(keyStr || "").toLowerCase();
+  if (k.indexOf("strong_buy") >= 0 || k.indexOf("strong buy") >= 0) return "Güçlü Al";
+  if (k.indexOf("strong_sell") >= 0 || k.indexOf("strong sell") >= 0) return "Güçlü Sat";
+  if (k.indexOf("buy") >= 0) return "Al";
+  if (k.indexOf("hold") >= 0) return "Tut";
+  if (k.indexOf("underperform") >= 0 || k.indexOf("sell") >= 0) return "Sat";
+  if (isNum(mark) && mark > 0) {
+    if (mark <= 1.5) return "Güçlü Al";
+    if (mark <= 2.5) return "Al";
+    if (mark <= 3.5) return "Tut";
+    if (mark <= 4.5) return "Sat";
+    return "Güçlü Sat";
+  }
+  return null;
+}
+
 async function buildFundamentals(ctx, symbols) {
   if (!ctx.env || !symbols || !symbols.length) {
     throw new HttpError("Yahoo temel veri icin sembol listesi gerekli.", 400);
@@ -645,11 +668,49 @@ async function buildFundamentals(ctx, symbols) {
         : (isNum(q.fiftyTwoWeekHigh) && q.fiftyTwoWeekHigh > 0 && isNum(q.regularMarketPrice)
           ? round(((q.regularMarketPrice - q.fiftyTwoWeekHigh) / q.fiftyTwoWeekHigh) * 100, 2)
           : null);
-      items[code] = { pe, pb, roe: null, dy, mcap, eps, h52 };
+      const rawAr = typeof q.averageAnalystRating === "string" ? q.averageAnalystRating : "";
+      const mAr = rawAr.match(/^(\d+(?:\.\d+)?)/);
+      const analystMark = mAr ? round(parseFloat(mAr[1]), 2) : null;
+      const analyst = analystLabelOf(analystMark, rawAr);
+      items[code] = { pe, pb, roe: null, dy, mcap, eps, h52, analyst, analystMark };
     });
   }
   if (!Object.keys(items).length) throw new HttpError("Yahoo Finance temel veri dondurmedi.", 502);
   return { updated: nowTs(), count: Object.keys(items).length, source: "yahoo", items };
+}
+
+async function buildYahooRating(ctx, symbol) {
+  if (!ctx.env || !symbol) return null;
+  if (symbol.toUpperCase().startsWith(SYNTHETIC_PREFIX) || /[=^]/.test(symbol) || /-USD$/i.test(symbol)) return null;
+  let fd = null;
+  let needReauth = false;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const auth = await yahooAuth(ctx, needReauth);
+    needReauth = false;
+    if (!auth) break;
+    if (!spend(ctx)) return null;
+    const host = ["query2", "query1", "query2"][attempt];
+    const url = "https://" + host + ".finance.yahoo.com/v10/finance/quoteSummary/" +
+      encodeURIComponent(symbol) + "?modules=financialData&crumb=" + encodeURIComponent(auth.crumb);
+    const res = await fetch(url, { headers: { ...V7_HEADERS, Cookie: auth.cookie } });
+    if (res.status === 401 || res.status === 403) { YAUTH.at = 0; needReauth = true; continue; }
+    if (res.status === 429) continue;
+    if (!res.ok) return null;
+    const d = await res.json();
+    fd = d && d.quoteSummary && d.quoteSummary.result && d.quoteSummary.result[0] && d.quoteSummary.result[0].financialData;
+    break;
+  }
+  if (!fd) return null;
+  const rawMark = yRaw(fd.recommendationMean);
+  const analystMark = rawMark !== null ? round(rawMark, 2) : null;
+  const analystLabel = analystLabelOf(analystMark, fd.recommendationKey);
+  const rawCnt = yRaw(fd.numberOfAnalystOpinions);
+  const analystCount = rawCnt !== null && rawCnt > 0 ? Math.round(rawCnt) : null;
+  const targetAvg = yRaw(fd.targetMeanPrice);
+  const targetLow = yRaw(fd.targetLowPrice);
+  const targetHigh = yRaw(fd.targetHighPrice);
+  if (!analystLabel && !analystCount && targetAvg === null) return null;
+  return { source: "yahoo", analystLabel, analystMark, analystCount, targetAvg, targetLow, targetHigh };
 }
 
 // ---------------------------------------------------------------------------
@@ -787,7 +848,15 @@ async function handle(request, env) {
 
   if (path === "/api/ratings") {
     const want = (url.searchParams.get("symbol") || "").trim();
-    if (want) return reply({ symbol: want, rating: null, available: false });
+    if (want) {
+      if (!SYMBOL_RE.test(want)) return reply({ error: "Gecersiz sembol: " + want }, 400);
+      try {
+        const { value } = await memo("rating|" + want.toUpperCase(), FUND_TTL, () => buildYahooRating(ctx, want));
+        return reply({ symbol: want, rating: value, available: !!value, source: "yahoo" });
+      } catch (e) {
+        return reply({ symbol: want, rating: null, available: false });
+      }
+    }
     return reply({ updated: nowTs(), count: 0, ratings: {} });
   }
 
