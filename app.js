@@ -4165,7 +4165,7 @@
       let bars = null;
       for (let attempt = 0; attempt < 2 && !bars; attempt++) {
         try {
-          const r = await apiFetch(barsUrl(code + ".IS", "1d", "1y"));
+          const r = await apiFetch(barsUrl(code + ".IS", "1d", "1y") + "&nov7=1");
           if (!r.ok) throw new Error("HTTP " + r.status);
           bars = scanBarsOf(await r.json());
           if (!bars.length) bars = null;
@@ -4661,7 +4661,7 @@
     { id: "al", label: "Teknik Al", sort: { key: "tech", dir: "desc" }, filter: { tech: "al" } },
   ];
   const FUND_TTL_MS = 30 * 60 * 1000;
-  const FUND_RETRY_MS = 5 * 60 * 1000;
+  const FUND_RETRY_MS = 30 * 1000;
   const stockCols = () => STOCK_ALL_COLS;
   const STOCKS_QUOTE_MS = REFRESH_MS;
   const STOCKS_BARS_MS = 10 * 60 * 1000;
@@ -4946,7 +4946,7 @@
       const got = await poolRun(fetchList, 6, async (sym) => {
         for (let attempt = 0; attempt < 2; attempt++) {
           try {
-            const r = await apiFetch(barsUrl(sym, "1d", "1y"));
+            const r = await apiFetch(barsUrl(sym, "1d", "1y") + "&nov7=1");
             if (!r.ok) throw new Error("HTTP " + r.status);
             const d = await r.json();
             const all = ((d && d.warmup) || []).concat((d && d.bars) || []);
@@ -5157,7 +5157,7 @@
       return "<span" + tip + ">Temel veriler" + src + " " + new Date(f.at).toLocaleTimeString("tr-TR") + "</span>";
     }
     if (f.loading) return "<span>Temel veriler yükleniyor…</span>";
-    if (f.error) return '<span title="' + esc(f.error) + '">Temel veriler alınamadı (F/K vb. boş)</span>';
+    if (f.error) return '<button type="button" id="btnFundRetry" class="st-fund-retry" title="' + esc(f.error) + '">Temel veriler alınamadı — Tekrar dene</button>';
     return "";
   }
 
@@ -5345,6 +5345,8 @@
       (scanner.loading ? "<span>Mumlar yenileniyor…</span>" : "") +
       fundFootNote() +
       '<span class="sc-foot-note">Günlük mum ve temel veriler (F/K, PD/DD, temettü): Yahoo Finance (gecikmeli). Göstergeler yatırım tavsiyesi değildir.</span>';
+    const retryBtn = el.stocksFoot.querySelector("#btnFundRetry");
+    if (retryBtn) retryBtn.onclick = () => stocksLoadFund(true);
   }
 
   // ============================================================
@@ -5390,7 +5392,7 @@
         let bars = null;
         for (let attempt = 0; attempt < 2 && !bars; attempt++) {
           try {
-            const r = await apiFetch(barsUrl(it.s, "1d", "1y"));
+            const r = await apiFetch(barsUrl(it.s, "1d", "1y") + "&nov7=1");
             if (!r.ok) throw new Error("HTTP " + r.status);
             const d = await r.json();
             const all = ((d && d.warmup) || []).concat((d && d.bars) || []);
