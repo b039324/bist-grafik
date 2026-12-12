@@ -255,7 +255,7 @@
       "btnDetail", "detailOverlay", "detailTitle", "detailBody", "detailFoot", "detailNewest", "btnDetailClose", "btnDetailBack",
       "btnScanner", "scannerOverlay", "scannerBody", "scannerFoot", "scannerTabs", "scannerHideRisen",
       "btnScannerRefresh", "btnScannerClose", "btnScannerBack",
-      "stocksFilter", "cryptoFilter", "btnStocks", "stocksOverlay", "stocksBody", "stocksFoot", "stocksTabs", "btnStocksRefresh", "btnStocksClose", "btnStocksBack",
+      "stocksFilter", "stocksToolbar", "cryptoFilter", "btnStocks", "stocksOverlay", "stocksBody", "stocksFoot", "stocksTabs", "btnStocksRefresh", "btnStocksClose", "btnStocksBack",
       "btnCrypto", "cryptoOverlay", "cryptoBody", "cryptoFoot", "btnCryptoRefresh", "btnCryptoClose", "btnCryptoBack",
       "btnReplay", "replayBar", "drawLayer",
       "btnGrid", "gridOverlay", "gridBody", "gridLayout", "btnGridClose", "btnGridBack",
@@ -4575,18 +4575,43 @@
   ];
   // Temel analiz sütunları (yalnız Hisseler tablosu; Yahoo Finance, Worker /api/fundamentals)
   const FUND_COLS = [
+    ["mcap", "Piy. Değ.", "Piyasa değeri (Yahoo Finance)", false],
     ["pe", "F/K", "Fiyat / Kazanç: şirketin yıllık kazancının kaç katı fiyatla işlem gördüğü (Yahoo Finance)", false],
     ["pb", "PD/DD", "Piyasa değeri / defter değeri (Yahoo Finance)", false],
+    ["eps", "EPS", "Hisse başına kâr (Yahoo Finance)", false],
     ["dy", "Temettü %", "Temettü verimi (Yahoo Finance)", false],
+    ["h52", "52H Zirve %", "52 haftalık zirveye uzaklık", false],
+    ["sector", "Sektör", "Şirket sektörü", true],
+  ];
+  const EXTRA_STOCK_COLS = [
+    ["relVol", "Gör. Hacim", "Göreceli hacim: bugünkü hacmin 30 gün ortalamasına oranı", false],
+  ];
+  const STOCK_ALL_COLS = STOCK_COLS.concat(EXTRA_STOCK_COLS).concat(FUND_COLS);
+  const STOCK_COL_MAP = {};
+  STOCK_ALL_COLS.forEach((c) => { STOCK_COL_MAP[c[0]] = c; });
+  const STOCK_VIEW_TABS = [
+    ["overview", "Genel Bakış", ["code", "price", "day", "vol", "relVol", "mcap", "pe", "eps", "dy", "sector", "tech"]],
+    ["perf", "Performans", ["code", "price", "day", "w", "m", "m3", "m6", "y", "h52"]],
+    ["tech", "Teknikler", ["code", "price", "day", "vol", "avgVol", "relVol", "rsi", "macd", "tech"]],
+    ["val", "Değerleme", ["code", "price", "mcap", "pe", "pb", "eps", "dy", "sector"]],
+    ["all", "Tümü", STOCK_ALL_COLS.map((c) => c[0])],
+  ];
+  const STOCK_PRESETS = [
+    { id: "mcap", label: "En Büyükler", sort: { key: "mcap", dir: "desc" }, filter: {} },
+    { id: "vol", label: "Yüksek Hacim (1.5x+)", sort: { key: "relVol", dir: "desc" }, filter: { vol: "x1.5" } },
+    { id: "pe", label: "Ucuz F/K (<10)", sort: { key: "pe", dir: "asc" }, filter: { pe: "low" } },
+    { id: "dy", label: "Temettü (%2+)", sort: { key: "dy", dir: "desc" }, filter: { dy: "2" } },
+    { id: "h52", label: "52H Zirveye Yakın", sort: { key: "h52", dir: "desc" }, filter: { h52: "near" } },
+    { id: "al", label: "Teknik Al", sort: { key: "tech", dir: "desc" }, filter: { tech: "al" } },
   ];
   const FUND_TTL_MS = 30 * 60 * 1000;
   const FUND_RETRY_MS = 5 * 60 * 1000;
-  const stockCols = () => STOCK_COLS.concat(FUND_COLS);
+  const stockCols = () => STOCK_ALL_COLS;
   const STOCKS_QUOTE_MS = REFRESH_MS;
   const STOCKS_BARS_MS = 10 * 60 * 1000;
   // Tablo filtresi boş hali (Hisseler + Kripto ortak)
-  const FILTER_EMPTY = { q: "", rsi: "", macd: "", tech: "", vol: "", day: "", pe: "", dy: "" };
-  const stocks = { index: "XU100", sort: { key: "code", dir: "asc" }, quotes: {}, ticks: {}, codes: {}, busy: false, quotesAt: 0, timer: null, codesError: "", fav: { bars: {}, at: 0, loading: false, last: {}, fail: {} }, filter: Object.assign({}, FILTER_EMPTY), fund: { items: null, at: 0, tried: 0, loading: false, error: "" } };
+  const FILTER_EMPTY = { q: "", rsi: "", macd: "", tech: "", vol: "", day: "", pe: "", dy: "", h52: "" };
+  const stocks = { index: "XU100", view: "overview", preset: "", sort: { key: "code", dir: "asc" }, quotes: {}, ticks: {}, codes: {}, busy: false, quotesAt: 0, timer: null, codesError: "", fav: { bars: {}, at: 0, loading: false, last: {}, fail: {} }, filter: Object.assign({}, FILTER_EMPTY), fund: { items: null, at: 0, tried: 0, loading: false, error: "" } };
 
   // Son mumun kapanışını canlı fiyatla değiştirir (gösterge değerleri canlı hesaplansın diye)
   function stockLiveBars(bars, price) {
@@ -4628,6 +4653,12 @@
       if (!noVol && typeof bars[i][5] === "number") { sum += volQuote ? bars[i][5] : bars[i][5] * bars[i][4]; cnt++; }
     }
     out.avgVol = cnt ? sum / cnt : null;
+    out.relVol = out.vol !== null && out.avgVol !== null && out.avgVol > 0 ? out.vol / out.avgVol : null;
+    let hi52 = -Infinity;
+    for (let i = Math.max(0, n - 252); i < n; i++) {
+      if (typeof bars[i][2] === "number" && bars[i][2] > hi52) hi52 = bars[i][2];
+    }
+    out.h52Bar = hi52 > 0 && isFinite(hi52) ? ((price - hi52) / hi52) * 100 : null;
     out.rsi = rsi(closes, 14)[n - 1];
     const mc = macd(closes, 12, 26, 9);
     const ml = mc.line[n - 1];
@@ -4648,6 +4679,15 @@
       if (key === "code") return sgn * byCode(a, b);
       const x = a.m ? a.m[key] : null;
       const y = b.m ? b.m[key] : null;
+      if (key === "sector") {
+        const xs = String(x || "");
+        const ys = String(y || "");
+        if (!xs && !ys) return byCode(a, b);
+        if (!xs) return 1;
+        if (!ys) return -1;
+        const cmp = xs.localeCompare(ys, "tr");
+        return cmp === 0 ? byCode(a, b) : sgn * cmp;
+      }
       const xn = x === null || x === undefined || !isFinite(x);
       const yn = y === null || y === undefined || !isFinite(y);
       if (xn && yn) return byCode(a, b);
@@ -4684,6 +4724,8 @@
       "F/K: fiyatın yıllık kazancın kaç katı olduğu. Düşük olması ucuz, yüksek olması pahalı sayılır; sektöre göre değişir. Zarardaki şirketlerin F/K'sı yoktur, bu filtrede görünmezler."],
     ["dy", "Temettü", [["", "Hepsi"], ["2", "%2 üstü"], ["5", "%5 üstü"]],
       "Temettü: fiyata göre dağıtılan kâr payı oranı (verim)."],
+    ["h52", "52H Zirve", [["", "Hepsi"], ["near", "Zirveye yakın (−%5+)"], ["mid", "−%15'e kadar"], ["deep", "−%25'ten fazla düşüş"]],
+      "52H Zirve: fiyatın son 52 haftalık zirvesine olan yüzdesel uzaklığı."],
   ];
 
   function stockFilterActive(f) {
@@ -4694,7 +4736,7 @@
   function stockFilterRows(rows, f) {
     if (!stockFilterActive(f)) return rows;
     const q = String(f.q || "").trim().toLocaleLowerCase("tr");
-    const needM = !!(f.rsi || f.macd || f.tech || f.vol || f.day || f.pe || f.dy);
+    const needM = !!(f.rsi || f.macd || f.tech || f.vol || f.day || f.pe || f.dy || f.h52);
     return rows.filter((r) => {
       if (q && (r.code || "").toLocaleLowerCase("tr").indexOf(q) < 0 && (r.name || "").toLocaleLowerCase("tr").indexOf(q) < 0) return false;
       if (!needM) return true;
@@ -4726,6 +4768,12 @@
       }
       if (f.dy) {
         if (typeof m.dy !== "number" || !isFinite(m.dy) || !(m.dy > Number(f.dy))) return false;
+      }
+      if (f.h52) {
+        if (typeof m.h52 !== "number" || !isFinite(m.h52)) return false;
+        if (f.h52 === "near" && !(m.h52 >= -5)) return false;
+        if (f.h52 === "mid" && !(m.h52 >= -15)) return false;
+        if (f.h52 === "deep" && !(m.h52 <= -25)) return false;
       }
       if (f.day) {
         if (typeof m.day !== "number" || !isFinite(m.day)) return false;
@@ -4873,14 +4921,19 @@
       });
   }
 
-  // Temel veriyi (F/K, PD/DD, ROE, temettü) gösterge nesnesine ekler; yoksa null kalır
+  // Temel veriyi (Piy. Değ., F/K, PD/DD, EPS, temettü, 52H zirve, sektör) gösterge nesnesine ekler
   function withFund(m, code) {
     if (!m) return m;
-    const it = stocks.fund.items && stocks.fund.items[String(code || "").toUpperCase()];
+    const up = String(code || "").toUpperCase();
+    const it = stocks.fund.items && stocks.fund.items[up];
+    const inf = state.symbolMap[up + ".IS"] || state.symbolMap[up] || {};
+    m.mcap = it && typeof it.mcap === "number" ? it.mcap : null;
     m.pe = it && typeof it.pe === "number" ? it.pe : null;
     m.pb = it && typeof it.pb === "number" ? it.pb : null;
-    m.roe = it && typeof it.roe === "number" ? it.roe : null;
+    m.eps = it && typeof it.eps === "number" ? it.eps : null;
     m.dy = it && typeof it.dy === "number" ? it.dy : null;
+    m.h52 = it && typeof it.h52 === "number" ? it.h52 : (typeof m.h52Bar === "number" ? m.h52Bar : null);
+    m.sector = inf.sector ? (SECTOR_TR[inf.sector] || inf.sector) : "";
     return m;
   }
 
@@ -5056,12 +5109,96 @@
     return typeof v === "number" && isFinite(v) ? v.toFixed(digits).replace(".", ",") + suffix : "—";
   }
 
+  function fmtMcap(mcapMn) {
+    if (typeof mcapMn !== "number" || !isFinite(mcapMn) || mcapMn <= 0) return "—";
+    if (mcapMn >= 1e6) return (mcapMn / 1e6).toFixed(2).replace(".", ",") + " Tr";
+    if (mcapMn >= 1e3) return (mcapMn / 1e3).toFixed(2).replace(".", ",") + " Mr";
+    return mcapMn.toFixed(1).replace(".", ",") + " Mn";
+  }
+
   function stocksPctCell(v) {
     return '<td class="' + stocksDir(v) + '">' + fmtPct(v) + "</td>";
   }
 
+  function stocksViewCols() {
+    const tab = STOCK_VIEW_TABS.find((t) => t[0] === stocks.view) || STOCK_VIEW_TABS[0];
+    return tab[2].map((k) => STOCK_COL_MAP[k]).filter(Boolean);
+  }
+
+  function renderStocksToolbar() {
+    if (!el.stocksToolbar) return;
+    const tabsHtml = STOCK_VIEW_TABS.map((t) =>
+      '<button type="button" class="st-vtab' + (stocks.view === t[0] ? " active" : "") + '" data-st-view="' + t[0] + '">' + esc(t[1]) + "</button>"
+    ).join("");
+    const presetsHtml = STOCK_PRESETS.map((p) =>
+      '<button type="button" class="sc-chip st-preset' + (stocks.preset === p.id ? " active" : "") + '" data-st-preset="' + p.id + '">' + esc(p.label) + "</button>"
+    ).join("");
+    el.stocksToolbar.innerHTML =
+      '<div class="st-vtabs">' + tabsHtml + '</div>' +
+      '<div class="st-presets">' + presetsHtml + "</div>";
+    el.stocksToolbar.querySelectorAll("[data-st-view]").forEach((b) => {
+      b.onclick = () => {
+        stocks.view = b.dataset.stView;
+        store("stocksView", stocks.view);
+        renderStocks();
+      };
+    });
+    el.stocksToolbar.querySelectorAll("[data-st-preset]").forEach((b) => {
+      b.onclick = () => {
+        const id = b.dataset.stPreset;
+        if (stocks.preset === id) {
+          stocks.preset = "";
+          stocks.filter = Object.assign({}, FILTER_EMPTY);
+          stocks.sort = { key: "code", dir: "asc" };
+        } else {
+          const p = STOCK_PRESETS.find((x) => x.id === id);
+          if (!p) return;
+          stocks.preset = id;
+          stocks.filter = Object.assign({}, FILTER_EMPTY, p.filter);
+          stocks.sort = { ...p.sort };
+        }
+        store("stocksFilter", stocks.filter);
+        store("stocksSort", stocks.sort);
+        renderStocks();
+      };
+    });
+  }
+
+  function stockCell(r, m, key, tick, usd) {
+    switch (key) {
+      case "price": return '<td class="' + stocksDir(m.day) + tick + '">' + fmtPrice(m.price) + "</td>";
+      case "day": return stocksPctCell(m.day);
+      case "vol": return "<td>" + (m.vol === null ? "—" : fmtCompact(m.vol) + usd) + "</td>";
+      case "avgVol": return "<td>" + (m.avgVol === null ? "—" : fmtCompact(m.avgVol) + usd) + "</td>";
+      case "relVol": {
+        if (typeof m.relVol !== "number" || !isFinite(m.relVol)) return "<td>—</td>";
+        const cls = m.relVol >= 1.5 ? ' class="up"' : "";
+        return "<td" + cls + ">" + m.relVol.toFixed(2).replace(".", ",") + "x</td>";
+      }
+      case "mcap": return "<td>" + fmtMcap(m.mcap) + "</td>";
+      case "pe": return "<td>" + fundCell(m.pe, 1, "") + "</td>";
+      case "pb": return "<td>" + fundCell(m.pb, 2, "") + "</td>";
+      case "eps": return "<td>" + fundCell(m.eps, 2, "") + "</td>";
+      case "dy": return "<td>" + fundCell(m.dy, 1, "%") + "</td>";
+      case "h52": return stocksPctCell(m.h52);
+      case "sector": return '<td class="sc-left st-sec" title="' + esc(m.sector || "") + '">' + esc(m.sector || "—") + "</td>";
+      case "w": case "m": case "m3": case "m6": case "y": return stocksPctCell(m[key]);
+      case "rsi": return "<td>" + (m.rsi === null || m.rsi === undefined ? "—" : m.rsi.toFixed(0)) + "</td>";
+      case "macd": return "<td>" + (m.macdSide
+        ? '<span class="st-chip ' + (m.macdSide === "Al" ? "up" : m.macdSide === "Sat" ? "down" : "flat") + '" title="MACD − sinyal: ' + fmtPct(m.macd) + '">' + m.macdSide + "</span>"
+        : "—") + "</td>";
+      case "tech": {
+        if (!m.techLabel) return "<td>—</td>";
+        const techCls = m.techLabel === "Güçlü Al" || m.techLabel === "Al" ? "up" : m.techLabel === "Bekle" ? "flat" : "down";
+        return '<td><span class="st-chip ' + techCls + '">' + m.techLabel + "</span></td>";
+      }
+      default: return "<td>—</td>";
+    }
+  }
+
   function renderStocks() {
     if (!el.stocksBody) return;
+    renderStocksToolbar();
     const isFav = stocks.index === "FAV";
     if (isFav && !stocksFavSymbols().length) {
       el.stocksBody.innerHTML = '<div class="sc-empty">Favori listen boş. Sol listeden ya da grafik başlığından ★ ile ekle.</div>';
@@ -5086,14 +5223,14 @@
       el.stocksFoot.innerHTML = "";
       return;
     }
-    buildFilterBar(el.stocksFilter, () => stocks.filter, (f) => { stocks.filter = f; store("stocksFilter", f); }, renderStocks, FILTER_DEFS.concat(FUND_DEFS));
+    buildFilterBar(el.stocksFilter, () => stocks.filter, (f) => { stocks.preset = ""; stocks.filter = f; store("stocksFilter", f); }, renderStocks, FILTER_DEFS.concat(FUND_DEFS));
     const fActive = stockFilterActive(stocks.filter);
     const fRows = stockFilterRows(rows, stocks.filter);
     setFilterCount(el.stocksFilter, fRows.length, rows.length, fActive);
     const sorted = stockSort(fRows, stocks.sort.key, stocks.sort.dir);
     const top = el.stocksBody.scrollTop;
     const left = el.stocksBody.scrollLeft;
-    const cols = stockCols();
+    const cols = stocksViewCols();
     const head = cols.map((c) => {
       const on = stocks.sort.key === c[0];
       return '<th class="st-th' + (c[3] ? " sc-left" : "") + (on ? " sorted sorted-" + stocks.sort.dir : "") + '" data-st-sort="' + c[0] + '" title="' + esc(c[2]) + '">' + esc(c[1]) + "</th>";
@@ -5110,21 +5247,8 @@
       }
       const tick = stocks.ticks[key] ? " tick-" + stocks.ticks[key] : "";
       const usd = r.s && stocksFavKind(r.s) === "crypto" ? " $" : "";
-      const rs = m.rsi === null || m.rsi === undefined ? "—" : m.rsi.toFixed(0);
-      const macdChip = m.macdSide
-        ? '<span class="st-chip ' + (m.macdSide === "Al" ? "up" : m.macdSide === "Sat" ? "down" : "flat") + '" title="MACD − sinyal: ' + fmtPct(m.macd) + '">' + m.macdSide + "</span>"
-        : "—";
-      const techCls = m.techLabel === "Güçlü Al" || m.techLabel === "Al" ? "up" : m.techLabel === "Bekle" ? "flat" : "down";
-      const techChip = m.techLabel ? '<span class="st-chip ' + techCls + '">' + m.techLabel + "</span>" : "—";
-      return (
-        '<tr data-st="' + esc(key) + '">' + first +
-        '<td class="' + stocksDir(m.day) + tick + '">' + fmtPrice(m.price) + "</td>" +
-        stocksPctCell(m.day) +
-        "<td>" + (m.vol === null ? "—" : fmtCompact(m.vol) + usd) + "</td><td>" + (m.avgVol === null ? "—" : fmtCompact(m.avgVol) + usd) + "</td>" +
-        stocksPctCell(m.w) + stocksPctCell(m.m) + stocksPctCell(m.m3) + stocksPctCell(m.m6) + stocksPctCell(m.y) +
-        "<td>" + rs + "</td><td>" + macdChip + "</td><td>" + techChip + "</td>" +
-        "<td>" + fundCell(m.pe, 1, "") + "</td><td>" + fundCell(m.pb, 2, "") + "</td><td>" + fundCell(m.dy, 1, "%") + "</td></tr>"
-      );
+      const cells = cols.slice(1).map((c) => stockCell(r, m, c[0], tick, usd)).join("");
+      return '<tr data-st="' + esc(key) + '">' + first + cells + "</tr>";
     }).join("");
     el.stocksBody.innerHTML = fRows.length
       ? '<table class="sc-table st-table"><thead><tr>' + head + "</tr></thead><tbody>" + body + "</tbody></table>"
@@ -6970,6 +7094,8 @@
     if (savedCrSort && STOCK_COLS.some((c) => c[0] === savedCrSort.key) && ["asc", "desc"].indexOf(savedCrSort.dir) >= 0) cryptoUi.sort = savedCrSort;
     const savedStIdx = store("stocksIndex");
     if (["XU030", "XU100", "FAV"].indexOf(savedStIdx) >= 0) stocks.index = savedStIdx;
+    const savedStView = store("stocksView");
+    if (STOCK_VIEW_TABS.some((t) => t[0] === savedStView)) stocks.view = savedStView;
     const savedStSort = store("stocksSort");
     if (savedStSort && stockCols().some((c) => c[0] === savedStSort.key) && ["asc", "desc"].indexOf(savedStSort.dir) >= 0) stocks.sort = savedStSort;
     const savedHm = store("heatmapIndex");
