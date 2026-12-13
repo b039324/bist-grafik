@@ -713,6 +713,63 @@ async function buildYahooRating(ctx, symbol) {
   return { source: "yahoo", analystLabel, analystMark, analystCount, targetAvg, targetLow, targetHigh };
 }
 
+async function buildYahooSummary(ctx, symbol) {
+  if (!ctx.env || !symbol) return null;
+  if (symbol.toUpperCase().startsWith(SYNTHETIC_PREFIX) || /[=^]/.test(symbol) || /-USD$/i.test(symbol)) return null;
+  let res0 = null;
+  let needReauth = false;
+  const mods = "assetProfile,defaultKeyStatistics,financialData,summaryDetail,majorHoldersBreakdown,price";
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const auth = await yahooAuth(ctx, needReauth);
+    needReauth = false;
+    if (!auth) break;
+    if (!spend(ctx)) return null;
+    const host = ["query2", "query1", "query2"][attempt];
+    const url = "https://" + host + ".finance.yahoo.com/v10/finance/quoteSummary/" +
+      encodeURIComponent(symbol) + "?modules=" + mods + "&crumb=" + encodeURIComponent(auth.crumb);
+    const res = await fetch(url, { headers: { ...V7_HEADERS, Cookie: auth.cookie } });
+    if (res.status === 401 || res.status === 403) { YAUTH.at = 0; needReauth = true; continue; }
+    if (res.status === 429) continue;
+    if (!res.ok) return null;
+    const d = await res.json();
+    res0 = d && d.quoteSummary && d.quoteSummary.result && d.quoteSummary.result[0];
+    break;
+  }
+  if (!res0) return null;
+  const ap = res0.assetProfile || {};
+  const ks = res0.defaultKeyStatistics || {};
+  const fd = res0.financialData || {};
+  const sd = res0.summaryDetail || {};
+  const mh = res0.majorHoldersBreakdown || {};
+  const pr = res0.price || {};
+  const first = (a, b) => (a !== null ? a : b);
+  return {
+    name: pr.longName || pr.shortName || null,
+    sector: ap.sector || null,
+    industry: ap.industry || null,
+    currency: pr.currency || sd.currency || "TRY",
+    marketCap: first(yRaw(sd.marketCap), yRaw(pr.marketCap)),
+    trailingPE: yRaw(sd.trailingPE),
+    forwardPE: first(yRaw(sd.forwardPE), yRaw(ks.forwardPE)),
+    priceToBook: yRaw(ks.priceToBook),
+    enterpriseToEbitda: yRaw(ks.enterpriseToEbitda),
+    profitMargins: first(yRaw(fd.profitMargins), yRaw(ks.profitMargins)),
+    operatingMargins: yRaw(fd.operatingMargins),
+    returnOnEquity: yRaw(fd.returnOnEquity),
+    returnOnAssets: yRaw(fd.returnOnAssets),
+    revenueGrowth: yRaw(fd.revenueGrowth),
+    earningsGrowth: yRaw(fd.earningsGrowth),
+    trailingEps: yRaw(ks.trailingEps),
+    forwardEps: yRaw(ks.forwardEps),
+    debtToEquity: yRaw(fd.debtToEquity),
+    currentRatio: yRaw(fd.currentRatio),
+    dividendYield: first(yRaw(sd.trailingAnnualDividendYield), yRaw(sd.dividendYield)),
+    payoutRatio: yRaw(sd.payoutRatio),
+    heldPercentInstitutions: first(yRaw(mh.institutionsPercentHeld), yRaw(ks.heldPercentInstitutions)),
+    heldPercentInsiders: first(yRaw(mh.insidersPercentHeld), yRaw(ks.heldPercentInsiders)),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Durum senkronu (KV)
 // ---------------------------------------------------------------------------
@@ -843,6 +900,17 @@ async function handle(request, env) {
       const body = { error: "Temel veriler alinamadi: " + (e && e.message ? e.message : e) };
       if (e && e.debug) body.debug = e.debug;
       return reply(body, 502);
+    }
+  }
+
+  if (path === "/api/summary") {
+    const sym = (url.searchParams.get("symbol") || "").trim();
+    if (!sym || !SYMBOL_RE.test(sym)) return reply({ error: "Gecersiz sembol: " + sym }, 400);
+    try {
+      const { value } = await memo("summary|" + sym.toUpperCase(), FUND_TTL, () => buildYahooSummary(ctx, sym));
+      return reply({ symbol: sym, summary: value, available: !!value, source: "yahoo" });
+    } catch (e) {
+      return reply({ symbol: sym, summary: null, available: false });
     }
   }
 
