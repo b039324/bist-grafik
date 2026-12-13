@@ -201,6 +201,7 @@
 
     // yeni özellikler
     chartType: "candle",
+    signalMode: "off",    // "off" | "supertrend" | "ema" | "combo"
     fullscreen: false,
 
     compare: [],          // [{ s, code, color, bars, pct }]
@@ -235,6 +236,7 @@
       "intervalGroup", "rangeGroup", "indicatorMenu", "btnIndicators",
       "btnScale", "btnRefresh", "btnTheme", "btnSidebar", "btnLogout", "btnPanelClose", "btnAdjust",
       "btnChartType", "chartTypeIcon", "chartTypeLabel", "typeMenu",
+      "btnSignal", "signalLabel", "signalMenu",
       "btnCompare", "compareMenu", "compareChips",
       "btnExport", "exportMenu", "backupFile",
       "btnAlerts", "alertsMenu", "alertDot",
@@ -984,6 +986,7 @@
   // ============================================================
   let chart = null;
   let sMain = null;
+  let sMarkers = null;
   let sVolume = null;
   let cmpSeries = [];
   let drawSeries = [];
@@ -1120,6 +1123,7 @@
 
   // Ana fiyat serisini secilen tipe gore olustur (mum / cizgi / alan / cubuk)
   function buildMainSeries() {
+    sMarkers = null;
     if (sMain) {
       try { chart.removeSeries(sMain); } catch (e) { /* yoksay */ }
       sMain = null;
@@ -1453,6 +1457,7 @@
     });
 
     if (!(opts && opts.keepView)) fitView();
+    applySignals();
     renderLegend();
     renderDrawings();
     if (state.compare.length) drawCompare();
@@ -2313,6 +2318,135 @@
     const cur = CHART_TYPES.find((t) => t.id === state.chartType) || CHART_TYPES[0];
     el.chartTypeIcon.textContent = cur.icon;
     el.chartTypeLabel.textContent = cur.label;
+  }
+
+  // ============================================================
+  // AL / SAT Sinyalleri (grafik marker'ları)
+  // ============================================================
+  const SIGNAL_MODES = [
+    { id: "off", label: "Kapalı", short: "Sinyal", desc: "Grafikte sinyal gösterme" },
+    { id: "supertrend", label: "Supertrend (10, 3)", short: "Sinyal · ST", desc: "Trend yeşile dönünce AL, kırmızıya dönünce SAT" },
+    { id: "ema", label: "EMA 21 / 50 Kesişimi", short: "Sinyal · EMA", desc: "EMA 21, EMA 50'yi yukarı kesince AL, aşağı kesince SAT" },
+    { id: "combo", label: "Karma (EMA 21 + MACD)", short: "Sinyal · Karma", desc: "Fiyat EMA 21 üstünde + MACD pozitifte AL; tersinde SAT" },
+  ];
+  const SHORT_INTRA = new Set(["1m", "2m", "5m", "10m", "15m", "30m"]);
+
+  function computeSignals(mode, warm, bars) {
+    if (!mode || mode === "off" || !bars || !bars.length) return [];
+    const w = Array.isArray(warm) ? warm : [];
+    const all = w.length ? w.concat(bars) : bars;
+    const off = w.length;
+    const n = all.length;
+    const closes = all.map((b) => b[4]);
+    const out = [];
+    const push = (i, side) => {
+      if (i < off) return;
+      out.push({
+        time: all[i][0],
+        position: side === "buy" ? "belowBar" : "aboveBar",
+        color: side === "buy" ? COLORS.up : COLORS.down,
+        shape: side === "buy" ? "arrowUp" : "arrowDown",
+        text: side === "buy" ? "AL" : "SAT",
+      });
+    };
+
+    if (mode === "supertrend") {
+      const st = supertrend(all, 10, 3);
+      for (let i = 1; i < n; i++) {
+        if (st.line[i] === null || st.line[i - 1] === null) continue;
+        if (st.dir[i] !== st.dir[i - 1]) push(i, st.dir[i] === 1 ? "buy" : "sell");
+      }
+    } else if (mode === "ema") {
+      const e21 = ema(closes, 21);
+      const e50 = ema(closes, 50);
+      for (let i = 1; i < n; i++) {
+        if (e21[i] === null || e50[i] === null || e21[i - 1] === null || e50[i - 1] === null) continue;
+        if (e21[i - 1] <= e50[i - 1] && e21[i] > e50[i]) push(i, "buy");
+        else if (e21[i - 1] >= e50[i - 1] && e21[i] < e50[i]) push(i, "sell");
+      }
+    } else if (mode === "combo") {
+      const e21 = ema(closes, 21);
+      const mc = macd(closes, 12, 26, 9);
+      const rs = rsi(closes, 14);
+      let pos = 0;
+      for (let i = 1; i < n; i++) {
+        if (e21[i] === null || mc.line[i] === null || mc.signal[i] === null) continue;
+        const c = all[i][4];
+        const bull = c > e21[i] && mc.line[i] > mc.signal[i] && (rs[i] === null || rs[i] < 72);
+        const bear = c < e21[i] && mc.line[i] < mc.signal[i];
+        if (bull && pos !== 1) { pos = 1; push(i, "buy"); }
+        else if (bear && pos !== -1) { pos = -1; push(i, "sell"); }
+      }
+    }
+    return out;
+  }
+
+  function applySignals() {
+    if (!sMain) return;
+    const markers = state.signalMode === "off"
+      ? []
+      : computeSignals(state.signalMode, state.warmup, state.bars);
+    try {
+      if (!sMarkers) {
+        if (markers.length && typeof LWC.createSeriesMarkers === "function") {
+          sMarkers = LWC.createSeriesMarkers(sMain, markers);
+        }
+      } else {
+        sMarkers.setMarkers(markers);
+      }
+    } catch (e) { /* yoksay */ }
+  }
+
+  function setSignalMode(id) {
+    if (!SIGNAL_MODES.some((m) => m.id === id)) id = "off";
+    state.signalMode = id;
+    store("signalMode", id);
+    renderSignalMenu();
+    applySignals();
+    if (id !== "off" && SHORT_INTRA.has(state.interval)) {
+      toast("3+ ay vade için Günlük / 1Y önerilir (Sinyal menüsünden tek tıkla geçebilirsin)");
+    }
+  }
+
+  function renderSignalMenu() {
+    if (!el.signalMenu) return;
+    const showDailyJump = state.interval !== "1d" || state.range !== "1y";
+    el.signalMenu.innerHTML =
+      SIGNAL_MODES.map((m) =>
+        '<div class="dd-item' + (state.signalMode === m.id ? " on" : "") + '" data-sig="' + m.id + '" title="' + esc(m.desc) + '">' +
+        '<span class="dd-check">' + (state.signalMode === m.id ? "✓" : "") + "</span>" +
+        "<span>" + esc(m.label) + "</span></div>"
+      ).join("") +
+      (showDailyJump
+        ? '<div class="dd-sep"></div>' +
+          '<div class="dd-item" data-sig-daily="1" title="3+ ay vade için en az gürültülü görünüm">' +
+          '<span class="dd-check"></span><span>Günlük / 1Y\'ye geç (3+ ay vade)</span></div>'
+        : "");
+
+    el.signalMenu.querySelectorAll("[data-sig]").forEach((n) => {
+      n.onclick = (ev) => {
+        ev.stopPropagation();
+        setSignalMode(n.dataset.sig);
+        el.signalMenu.classList.add("hidden");
+      };
+    });
+    const jump = el.signalMenu.querySelector("[data-sig-daily]");
+    if (jump) {
+      jump.onclick = (ev) => {
+        ev.stopPropagation();
+        el.signalMenu.classList.add("hidden");
+        state.interval = "1d";
+        state.range = "1y";
+        store("interval", "1d");
+        store("range", "1y");
+        buildButtons();
+        loadBars();
+      };
+    }
+
+    const cur = SIGNAL_MODES.find((m) => m.id === state.signalMode) || SIGNAL_MODES[0];
+    if (el.signalLabel) el.signalLabel.textContent = cur.short;
+    if (el.btnSignal) el.btnSignal.classList.toggle("active", state.signalMode !== "off");
   }
 
   // ============================================================
@@ -3563,7 +3697,7 @@
 
   // Tüm açılır menüleri kapat (istediğin menü hariç)
   function closeAllMenus(except) {
-    [el.indicatorMenu, el.typeMenu, el.compareMenu, el.exportMenu, el.alertsMenu,
+    [el.indicatorMenu, el.typeMenu, el.signalMenu, el.compareMenu, el.exportMenu, el.alertsMenu,
      el.wlDropdown, el.wlMenuDropdown,
      ...document.querySelectorAll(".more-menu")].forEach((m) => {
       if (!m || m === except) return;
@@ -6510,6 +6644,7 @@
       const sets = pcache[p.id];
       p.series.forEach((s, i) => { if (sets[i]) s.setData(sets[i]); });
     });
+    applySignals();
   }
 
   // ============================================================
@@ -7569,6 +7704,14 @@
         el.typeMenu.classList.toggle("hidden");
       };
     }
+    if (el.btnSignal) {
+      el.btnSignal.onclick = (e) => {
+        e.stopPropagation();
+        closeAllMenus(el.signalMenu);
+        renderSignalMenu();
+        el.signalMenu.classList.toggle("hidden");
+      };
+    }
 
     // --- tam ekran ---
     if (el.btnFullscreen) el.btnFullscreen.onclick = toggleFullscreen;
@@ -7847,6 +7990,10 @@
     if (typeof savedType === "string" && CHART_TYPES.some((t) => t.id === savedType)) {
       state.chartType = savedType;
     }
+    const savedSig = store("signalMode");
+    if (typeof savedSig === "string" && SIGNAL_MODES.some((m) => m.id === savedSig)) {
+      state.signalMode = savedSig;
+    }
 
     const sl = store("logScale");
     if (sl !== null && sl !== undefined) state.logScale = !!sl;
@@ -7887,6 +8034,7 @@
     buildButtons();
     buildIndicatorMenu();
     renderTypeMenu();
+    renderSignalMenu();
     bindEvents();
 
     // yeni ozelliklerin ust cubuk baglantilari
