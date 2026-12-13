@@ -7313,6 +7313,7 @@
       return;
     }
 
+    const canDrag = state.listMode === "fav" && !q;
     el.watchRows.innerHTML = shown.map((it) => {
       const s = it.s;
       const fav = isFav(s);
@@ -7322,8 +7323,10 @@
       const showDel = state.listMode === "fav";
 
       return (
-        '<div class="tv-row' + (active ? " active" : "") + '" data-s="' + esc(s) + '">' +
+        '<div class="tv-row' + (active ? " active" : "") + (canDrag ? " draggable" : "") + '"' +
+        (canDrag ? ' draggable="true"' : "") + ' data-s="' + esc(s) + '">' +
         '<span class="tv-row-sym">' +
+        (canDrag ? '<span class="tv-row-grip" title="Sürükleyip sırala">⋮⋮</span>' : "") +
         '<span class="tv-row-star' + (fav ? " on" : "") + '" data-fav="' + esc(s) + '" title="' +
         (fav ? "Favorilerden çıkar" : "Favorilere ekle") + '">' + (fav ? "★" : "☆") + "</span>" +
         '<span class="tv-row-code">' + esc(it.code) + "</span>" +
@@ -7348,8 +7351,15 @@
   }
 
   function bindRows() {
+    let dragSym = null;
+    const clearDragCls = () => {
+      el.watchRows.querySelectorAll(".tv-row").forEach((r) => {
+        r.classList.remove("dragging", "drag-over-top", "drag-over-bot");
+      });
+    };
     el.watchRows.querySelectorAll(".tv-row").forEach((n) => {
       n.onclick = (ev) => {
+        if (ev.target.closest(".tv-row-grip")) { ev.stopPropagation(); return; }
         const star = ev.target.closest("[data-fav]");
         if (star) { ev.stopPropagation(); toggleFavorite(star.dataset.fav); return; }
         const del = ev.target.closest("[data-del]");
@@ -7357,6 +7367,50 @@
         const s = n.dataset.s;
         const item = state.symbolMap[s] || { s: s, code: s.replace(/\..*$/, ""), name: "" };
         selectSymbol(item);
+      };
+      if (!n.classList.contains("draggable")) return;
+      n.ondragstart = (ev) => {
+        dragSym = n.dataset.s;
+        n.classList.add("dragging");
+        if (ev.dataTransfer) {
+          ev.dataTransfer.effectAllowed = "move";
+          ev.dataTransfer.setData("text/plain", dragSym);
+        }
+      };
+      n.ondragover = (ev) => {
+        if (!dragSym || n.dataset.s === dragSym) return;
+        ev.preventDefault();
+        if (ev.dataTransfer) ev.dataTransfer.dropEffect = "move";
+        const rect = n.getBoundingClientRect();
+        const topHalf = ev.clientY < rect.top + rect.height / 2;
+        n.classList.toggle("drag-over-top", topHalf);
+        n.classList.toggle("drag-over-bot", !topHalf);
+      };
+      n.ondragleave = () => {
+        n.classList.remove("drag-over-top", "drag-over-bot");
+      };
+      n.ondrop = (ev) => {
+        ev.preventDefault();
+        const targetSym = n.dataset.s;
+        if (!dragSym || !targetSym || dragSym === targetSym) { clearDragCls(); return; }
+        const rect = n.getBoundingClientRect();
+        const after = ev.clientY >= rect.top + rect.height / 2;
+        const favs = (state.favorites || []).slice();
+        const fromIdx = favs.indexOf(dragSym);
+        if (fromIdx < 0) { clearDragCls(); return; }
+        favs.splice(fromIdx, 1);
+        let toIdx = favs.indexOf(targetSym);
+        if (toIdx < 0) { clearDragCls(); return; }
+        if (after) toIdx += 1;
+        favs.splice(toIdx, 0, dragSym);
+        state.favorites = favs;
+        store("favorites", favs);
+        dragSym = null;
+        renderRows();
+      };
+      n.ondragend = () => {
+        dragSym = null;
+        clearDragCls();
       };
     });
   }

@@ -782,6 +782,22 @@ button { font-family: inherit; cursor: pointer; }
 }
 .tv-row-star:hover { color: var(--warn); transform: scale(1.3); }
 .tv-row-star.on { color: var(--warn); }
+.tv-row-grip {
+  flex: 0 0 auto;
+  width: 11px;
+  font-size: 10px;
+  letter-spacing: -1.5px;
+  color: var(--text-dim);
+  opacity: .35;
+  cursor: grab;
+  user-select: none;
+  text-align: center;
+  line-height: 1;
+}
+.tv-row:hover .tv-row-grip { opacity: .85; }
+.tv-row.dragging { opacity: .4; cursor: grabbing; }
+.tv-row.drag-over-top { box-shadow: inset 0 2px 0 0 var(--accent); }
+.tv-row.drag-over-bot { box-shadow: inset 0 -2px 0 0 var(--accent); }
 
 .tv-row-code {
   font-size: 12px;
