@@ -324,8 +324,8 @@ button { font-family: inherit; cursor: pointer; }
   flex: 0 0 var(--chartbar-h);
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 10px;
+  gap: 5px;
+  padding: 0 8px;
   background: var(--bg-elev);
   border-bottom: 1px solid var(--border);
   /* Menüler bu çubuğun içinde açılır; grafik alanının üstünde kalmalı */
@@ -334,15 +334,15 @@ button { font-family: inherit; cursor: pointer; }
 }
 
 .group { display: flex; align-items: center; gap: 1px; }
-.sep { width: 1px; height: 20px; background: var(--border); margin: 0 5px; flex: 0 0 auto; }
+.sep { width: 1px; height: 20px; background: var(--border); margin: 0 3px; flex: 0 0 auto; }
 .spacer { flex: 1; }
 
 .tb-btn {
   height: 27px;
-  padding: 0 9px;
+  padding: 0 7px;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   background: transparent;
   border: 0;
   border-radius: 4px;
@@ -1904,6 +1904,12 @@ body.theme-light .hm-box { border-color: #fff; }
 @media (max-height: 640px) { #todayBox { display: none; } }
 
 /* ---- dar ekranlar ---- */
+@media (max-width: 1440px) {
+  #chartbar { gap: 4px; padding: 0 6px; }
+  .tb-btn { padding: 0 6px; font-size: 11.5px; gap: 3px; }
+  .sep { margin: 0 2px; }
+  #topActions .icon-btn { width: 27px; }
+}
 @media (max-width: 1360px) {
   :root { --sidebar-w: 270px; }
   .brand span { display: none; }
