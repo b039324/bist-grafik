@@ -804,6 +804,252 @@ async function statePut(env, body) {
 }
 
 // ---------------------------------------------------------------------------
+// Mobil surum uclari (BIST Mobil PWA uyumlulugu)
+// ---------------------------------------------------------------------------
+const MOBIL_KV_SPEC = {
+  watchlist: "items",
+  portfolio: "positions",
+  realized: "items",
+  portfolio_history: "snapshots",
+  crypto_watchlist: "items",
+};
+
+const MOBIL_CRYPTO = [
+  ["BTC-USD","BTC","Bitcoin"],["ETH-USD","ETH","Ethereum"],["USDT-USD","USDT","Tether"],["XRP-USD","XRP","XRP"],
+  ["BNB-USD","BNB","BNB"],["SOL-USD","SOL","Solana"],["USDC-USD","USDC","USD Coin"],["DOGE-USD","DOGE","Dogecoin"],
+  ["TRX-USD","TRX","TRON"],["ADA-USD","ADA","Cardano"],["HYPE32196-USD","HYPE","Hyperliquid"],["LINK-USD","LINK","Chainlink"],
+  ["AVAX-USD","AVAX","Avalanche"],["XLM-USD","XLM","Stellar"],["SUI20947-USD","SUI","Sui"],["TON-USD","TON","Toncoin"],
+  ["BCH-USD","BCH","Bitcoin Cash"],["DOT-USD","DOT","Polkadot"],["LTC-USD","LTC","Litecoin"],["SHIB-USD","SHIB","Shiba Inu"],
+  ["HBAR-USD","HBAR","Hedera"],["UNI7083-USD","UNI","Uniswap"],["MNT-USD","MNT","Mantle"],["AAVE-USD","AAVE","Aave"],
+  ["NEAR-USD","NEAR","NEAR Protocol"],["APT21794-USD","APT","Aptos"],["ICP-USD","ICP","Internet Computer"],["ETC-USD","ETC","Ethereum Classic"],
+  ["CRO-USD","CRO","Cronos"],["XMR-USD","XMR","Monero"],["OKB-USD","OKB","OKB"],["FIL-USD","FIL","Filecoin"],
+  ["RENDER-USD","RENDER","Render"],["ATOM-USD","ATOM","Cosmos"],["ARB11841-USD","ARB","Arbitrum"],["VET-USD","VET","VeChain"],
+  ["INJ-USD","INJ","Injective"],["OP-USD","OP","Optimism"],["ALGO-USD","ALGO","Algorand"],["SEI-USD","SEI","Sei"],
+  ["KAS-USD","KAS","Kaspa"],["ONDO-USD","ONDO","Ondo"],["FET-USD","FET","Fetch.ai"],["TAO22974-USD","TAO","Bittensor"],
+  ["TIA-USD","TIA","Celestia"],["WLD-USD","WLD","Worldcoin"],["PEPE24478-USD","PEPE","Pepe"],["DAI-USD","DAI","Dai"],
+  ["LEO-USD","LEO","UNUS SED LEO"],["BGB-USD","BGB","Bitget Token"],
+];
+
+function mobilSym(s) {
+  const t = String(s || "").trim().toUpperCase();
+  if (!t) return "";
+  if (/[.=^-]/.test(t)) return t;
+  return t + ".IS";
+}
+
+async function mobilKvGet(env, key) {
+  const raw = await env.GRAFIK_KV.get("mobil:" + key);
+  if (raw !== null) {
+    try { const arr = JSON.parse(raw); return Array.isArray(arr) ? arr : []; } catch (e) { return []; }
+  }
+  // Ilk acilista masaustu KV kaydindan favori/portfoy aktar
+  if (key === "watchlist" || key === "portfolio") {
+    try {
+      const st = await stateGet(env);
+      const d = st && st.data;
+      if (key === "watchlist" && d && Array.isArray(d.favorites)) {
+        return d.favorites
+          .filter((s) => typeof s === "string" && /\.IS$/i.test(s) && !/^XU\d+/i.test(s))
+          .map((s) => ({ symbol: s.replace(/\.IS$/i, "").toUpperCase(), addedAt: Date.now() }));
+      }
+      if (key === "portfolio" && d && Array.isArray(d.portfolio)) {
+        return d.portfolio
+          .filter((p) => p && typeof p.s === "string" && p.qty > 0 && p.cost > 0)
+          .map((p) => ({ symbol: p.s.replace(/\.IS$/i, "").toUpperCase(), qty: p.qty, cost: p.cost }));
+      }
+    } catch (e) { /* yoksay */ }
+  }
+  return [];
+}
+
+async function mobilKvPost(env, key, body) {
+  const field = MOBIL_KV_SPEC[key];
+  const arr = body && Array.isArray(body[field]) ? body[field] : null;
+  if (!arr) return { status: 400, body: { error: field + " dizi olmali." } };
+  const text = JSON.stringify(arr);
+  if (text.length > STATE_MAX) return { status: 413, body: { error: "Veri cok buyuk." } };
+  await env.GRAFIK_KV.put("mobil:" + key, text);
+  return { status: 200, body: { ok: true } };
+}
+
+async function mobilV7Fetch(ctx, ySyms) {
+  let rows = null;
+  let needReauth = false;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const auth = await yahooAuth(ctx, needReauth);
+    needReauth = false;
+    if (!auth) break;
+    if (!spend(ctx)) break;
+    const host = ["query1", "query2", "query1"][attempt];
+    const url = "https://" + host + ".finance.yahoo.com/v7/finance/quote?symbols=" +
+      ySyms.map((x) => encodeURIComponent(x)).join(",") + "&crumb=" + encodeURIComponent(auth.crumb);
+    const res = await fetch(url, { headers: { ...V7_HEADERS, Cookie: auth.cookie } });
+    if (res.status === 401 || res.status === 403) { YAUTH.at = 0; needReauth = true; continue; }
+    if (res.status === 429) continue;
+    if (!res.ok) return null;
+    const d = await res.json();
+    rows = (d && d.quoteResponse && d.quoteResponse.result) || [];
+    break;
+  }
+  return rows;
+}
+
+async function mobilQuoteBatch(ctx, rawSyms) {
+  const ySyms = rawSyms.map(mobilSym).filter(Boolean).slice(0, 40);
+  if (!ySyms.length) return { quoteResponse: { result: [] } };
+  const key = "mqb|" + ySyms.slice().sort().join(",");
+  const { value } = await memo(key, V7_TTL, async () => {
+    const rows = await mobilV7Fetch(ctx, ySyms);
+    if (rows && rows.length) return { quoteResponse: { result: rows } };
+    // Yedek: chart tabanli buildQuotes
+    const qs = await buildQuotes(ctx, ySyms);
+    const fallback = qs.filter((q) => q && !q.error && isNum(q.price)).map((q) => ({
+      symbol: q.s,
+      shortName: q.s.replace(/\.IS$/i, ""),
+      regularMarketPrice: q.price,
+      regularMarketChangePercent: q.changePct,
+      regularMarketPreviousClose: isNum(q.change) ? q.price - q.change : q.price,
+      regularMarketVolume: q.volume || 0,
+    }));
+    return { quoteResponse: { result: fallback } };
+  });
+  return value;
+}
+
+async function mobilQuoteSummary(ctx, rawSym) {
+  const sym = mobilSym(rawSym);
+  if (!sym) throw new HttpError("symbol gerekli", 400);
+  const { value } = await memo("mqs|" + sym, 10 * 60 * 1000, async () => {
+    const mods = "summaryDetail,defaultKeyStatistics,financialData,price,assetProfile";
+    let needReauth = false;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const auth = await yahooAuth(ctx, needReauth);
+      needReauth = false;
+      if (!auth) break;
+      if (!spend(ctx)) throw new HttpError("Alt istek siniri doldu.", 429);
+      const host = ["query2", "query1", "query2"][attempt];
+      const url = "https://" + host + ".finance.yahoo.com/v10/finance/quoteSummary/" +
+        encodeURIComponent(sym) + "?modules=" + mods + "&crumb=" + encodeURIComponent(auth.crumb);
+      const res = await fetch(url, { headers: { ...V7_HEADERS, Cookie: auth.cookie } });
+      if (res.status === 401 || res.status === 403) { YAUTH.at = 0; needReauth = true; continue; }
+      if (res.status === 429) continue;
+      if (!res.ok) throw new HttpError("Yahoo hata (" + res.status + ")", 502);
+      return await res.json();
+    }
+    throw new HttpError("Yahoo quoteSummary alinamadi.", 502);
+  });
+  return value;
+}
+
+async function mobilChart(ctx, rawSym, rng, interval) {
+  const sym = mobilSym(rawSym);
+  if (!sym) throw new HttpError("symbol gerekli", 400);
+  const ttl = interval === "1d" || interval === "1wk" || interval === "1mo" ? 60000 : 20000;
+  const { value } = await memo("mch|" + sym + "|" + rng + "|" + interval, ttl, async () => {
+    const res = await yahooChart(ctx, sym, interval, { range: rng });
+    return { chart: { result: [res] } };
+  });
+  return value;
+}
+
+async function mobilFx(ctx) {
+  const { value } = await memo("mfx", 30000, async () => {
+    const qs = await buildQuotes(ctx, ["USDTRY=X", "EURTRY=X"]);
+    const map = {};
+    qs.forEach((q) => { if (q && q.s && !q.error && isNum(q.price)) map[q.s] = q; });
+    const rates = [];
+    if (map["USDTRY=X"]) rates.push({ pair: "USDTRY", price: map["USDTRY=X"].price, changePct: map["USDTRY=X"].changePct });
+    if (map["EURTRY=X"]) rates.push({ pair: "EURTRY", price: map["EURTRY=X"].price, changePct: map["EURTRY=X"].changePct });
+    if (!rates.length) throw new HttpError("Kur verisi alinamadi.", 502);
+    return { rates };
+  });
+  return value;
+}
+
+async function mobilCommodities(ctx) {
+  const { value } = await memo("mcom", 30000, async () => {
+    const qs = await buildQuotes(ctx, ["BZ=F", "GC=F", "USDTRY=X"]);
+    const map = {};
+    qs.forEach((q) => { if (q && q.s && !q.error && isNum(q.price)) map[q.s] = q; });
+    const items = [];
+    if (map["BZ=F"]) items.push({ id: "brent", price: map["BZ=F"].price, changePct: map["BZ=F"].changePct });
+    if (map["GC=F"]) items.push({ id: "gold_oz", price: map["GC=F"].price, changePct: map["GC=F"].changePct });
+    if (map["GC=F"] && map["USDTRY=X"]) {
+      const g = map["GC=F"], u = map["USDTRY=X"];
+      const gr = (g.price * u.price) / OUNCE_GRAM;
+      const gPrev = isNum(g.change) ? g.price - g.change : g.price;
+      const uPrev = isNum(u.change) ? u.price - u.change : u.price;
+      const grPrev = (gPrev * uPrev) / OUNCE_GRAM;
+      const grPct = grPrev > 0 ? ((gr - grPrev) / grPrev) * 100 : 0;
+      items.push({ id: "gold_gr", price: round(gr, 2), changePct: round(grPct, 2) });
+    }
+    return { items };
+  });
+  return value;
+}
+
+async function mobilCrypto(ctx) {
+  const { value } = await memo("mcrypto", 30000, async () => {
+    const allSyms = MOBIL_CRYPTO.map((x) => x[0]);
+    const [p1, p2, fx] = await Promise.all([
+      mobilV7Fetch(ctx, allSyms.slice(0, 25)),
+      mobilV7Fetch(ctx, allSyms.slice(25)),
+      mobilFx(ctx).catch(() => null),
+    ]);
+    const bySym = {};
+    (p1 || []).concat(p2 || []).forEach((q) => {
+      if (q && q.symbol && isNum(q.regularMarketPrice)) bySym[String(q.symbol).toUpperCase()] = q;
+    });
+    const coins = [];
+    MOBIL_CRYPTO.forEach(([ys, sym, name], idx) => {
+      const q = bySym[ys.toUpperCase()];
+      if (!q) return;
+      coins.push({
+        id: ys.toLowerCase(),
+        sym,
+        name: q.shortName ? q.shortName.replace(/\s+USD$/i, "") : name,
+        rank: idx + 1,
+        price: q.regularMarketPrice,
+        chg24: isNum(q.regularMarketChangePercent) ? q.regularMarketChangePercent : 0,
+        vol: isNum(q.regularMarketVolume) ? q.regularMarketVolume : 0,
+      });
+    });
+    if (!coins.length) throw new HttpError("Kripto verisi alinamadi.", 502);
+    const usdRow = fx && fx.rates && fx.rates.find((r) => r.pair === "USDTRY");
+    return { usdtry: usdRow ? usdRow.price : null, coins };
+  });
+  return value;
+}
+
+async function mobilCryptoChart(ctx, id, sym) {
+  let ys = "";
+  const idUp = String(id || "").trim().toUpperCase();
+  const symUp = String(sym || "").trim().toUpperCase();
+  if (/-USD$/.test(idUp)) ys = idUp;
+  else {
+    const hit = MOBIL_CRYPTO.find((x) => x[1] === symUp || x[0].toLowerCase() === String(id || "").toLowerCase());
+    ys = hit ? hit[0] : (symUp ? symUp + "-USD" : idUp + "-USD");
+  }
+  return await mobilChart(ctx, ys, "1y", "1d");
+}
+
+async function mobilMChart(ctx, id) {
+  const k = String(id || "").toLowerCase();
+  const direct = { usdtry: "USDTRY=X", eurtry: "EURTRY=X", brent: "BZ=F", gold: "GC=F" };
+  if (direct[k]) return await mobilChart(ctx, direct[k], "1y", "1d");
+  if (k === "gram") {
+    const { value } = await memo("mch|gram", 60000, async () => {
+      const { bars, meta } = await buildSynthetic(ctx, "SYN:GRAMALTIN", "1d", { range: "1y" });
+      const ts = [], o = [], h = [], l = [], c = [], v = [];
+      bars.forEach((b) => { ts.push(b[0]); o.push(b[1]); h.push(b[2]); l.push(b[3]); c.push(b[4]); v.push(0); });
+      return { chart: { result: [{ meta, timestamp: ts, indicators: { quote: [{ open: o, high: h, low: l, close: c, volume: v }] } }] } };
+    });
+    return value;
+  }
+  throw new HttpError("Bilinmeyen piyasa: " + id, 400);
+}
+
+// ---------------------------------------------------------------------------
 // Giris noktasi
 // ---------------------------------------------------------------------------
 function corsHeaders(env, request) {
@@ -813,7 +1059,7 @@ function corsHeaders(env, request) {
   if (allowed) allow = origin && allowed.split(",").map((s) => s.trim()).indexOf(origin) >= 0 ? origin : allowed.split(",")[0].trim();
   return {
     "Access-Control-Allow-Origin": allow,
-    "Access-Control-Allow-Methods": "GET, PUT, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, X-Pass",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",
@@ -847,6 +1093,20 @@ async function handle(request, env) {
       let body = null;
       try { body = await request.json(); } catch (e) { return reply({ error: "Gecersiz JSON." }, 400); }
       const r = await statePut(env, body);
+      return reply(r.body, r.status);
+    }
+    return reply({ error: "Desteklenmeyen metod." }, 405);
+  }
+
+  // Mobil KV uclari: /api/watchlist, /api/portfolio, /api/realized, /api/portfolio_history, /api/crypto_watchlist
+  const mKvKey = path.indexOf("/api/") === 0 ? path.slice(5) : "";
+  if (Object.prototype.hasOwnProperty.call(MOBIL_KV_SPEC, mKvKey)) {
+    if (!env.GRAFIK_KV) return reply({ error: "KV (GRAFIK_KV) Worker'a bagli degil." }, 500);
+    if (request.method === "GET") return reply(await mobilKvGet(env, mKvKey));
+    if (request.method === "POST") {
+      let body = null;
+      try { body = await request.json(); } catch (e) { return reply({ error: "Gecersiz JSON." }, 400); }
+      const r = await mobilKvPost(env, mKvKey, body);
       return reply(r.body, r.status);
     }
     return reply({ error: "Desteklenmeyen metod." }, 405);
@@ -926,6 +1186,43 @@ async function handle(request, env) {
       }
     }
     return reply({ updated: nowTs(), count: 0, ratings: {} });
+  }
+
+  if (path === "/api/quotebatch") {
+    const syms = (url.searchParams.get("symbols") || "").split(",").map((s) => s.trim()).filter(Boolean).slice(0, 40);
+    try { return reply(await mobilQuoteBatch(ctx, syms)); }
+    catch (e) { return reply({ error: "Fiyatlar alinamadi: " + (e && e.message ? e.message : e) }, 502); }
+  }
+  if (path === "/api/quote") {
+    try { return reply(await mobilQuoteSummary(ctx, url.searchParams.get("symbol") || "")); }
+    catch (e) { return reply({ error: "Ozet alinamadi: " + (e && e.message ? e.message : e) }, e instanceof HttpError ? e.status : 502); }
+  }
+  if (path === "/api/chart") {
+    const sym = url.searchParams.get("symbol") || "";
+    const rng = url.searchParams.get("range") || "1y";
+    const iv = url.searchParams.get("interval") || "1d";
+    try { return reply(await mobilChart(ctx, sym, rng, iv)); }
+    catch (e) { return reply({ error: "Grafik alinamadi: " + (e && e.message ? e.message : e) }, e instanceof HttpError ? e.status : 502); }
+  }
+  if (path === "/api/fx") {
+    try { return reply(await mobilFx(ctx)); }
+    catch (e) { return reply({ error: "Kur alinamadi: " + (e && e.message ? e.message : e) }, 502); }
+  }
+  if (path === "/api/commodities") {
+    try { return reply(await mobilCommodities(ctx)); }
+    catch (e) { return reply({ error: "Emtia alinamadi: " + (e && e.message ? e.message : e) }, 502); }
+  }
+  if (path === "/api/crypto") {
+    try { return reply(await mobilCrypto(ctx)); }
+    catch (e) { return reply({ error: "Kripto alinamadi: " + (e && e.message ? e.message : e) }, 502); }
+  }
+  if (path === "/api/cryptochart") {
+    try { return reply(await mobilCryptoChart(ctx, url.searchParams.get("id") || "", url.searchParams.get("sym") || "")); }
+    catch (e) { return reply({ error: "Kripto grafik alinamadi: " + (e && e.message ? e.message : e) }, 502); }
+  }
+  if (path === "/api/mchart") {
+    try { return reply(await mobilMChart(ctx, url.searchParams.get("id") || "")); }
+    catch (e) { return reply({ error: "Piyasa grafigi alinamadi: " + (e && e.message ? e.message : e) }, e instanceof HttpError ? e.status : 502); }
   }
 
   if (path === "/api/heatmap" || path === "/api/scan") {
