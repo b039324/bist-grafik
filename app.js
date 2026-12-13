@@ -2343,10 +2343,10 @@
       if (i < off) return;
       out.push({
         time: all[i][0],
-        position: side === "buy" ? "belowBar" : "aboveBar",
-        color: side === "buy" ? COLORS.up : COLORS.down,
-        shape: side === "buy" ? "arrowUp" : "arrowDown",
-        text: side === "buy" ? "AL" : "SAT",
+        side: side,
+        low: all[i][3],
+        high: all[i][2],
+        price: all[i][4],
       });
     };
 
@@ -2381,18 +2381,134 @@
     return out;
   }
 
+  function createSignalPrimitive() {
+    let _chart = null;
+    let _series = null;
+    let _reqUpdate = null;
+    let _signals = [];
+
+    const drawRoundRect = (ctx, x, y, w, h, r) => {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    };
+
+    const renderer = {
+      draw(target) {
+        if (!_chart || !_series || !_signals.length) return;
+        target.useMediaCoordinateSpace((scope) => {
+          const ctx = scope.context;
+          const W = scope.mediaSize.width;
+          const H = scope.mediaSize.height;
+          ctx.save();
+          ctx.font = "700 11px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          const bh = 21, rad = 5, arrow = 6, gap = 7;
+
+          for (let i = 0; i < _signals.length; i++) {
+            const s = _signals[i];
+            const x = _chart.timeScale().timeToCoordinate(s.time);
+            if (x === null || !isFinite(x) || x < -40 || x > W + 40) continue;
+            const yRef = state.chartType === "line" || state.chartType === "area"
+              ? s.price
+              : (s.side === "buy" ? s.low : s.high);
+            const y = _series.priceToCoordinate(yRef);
+            if (y === null || !isFinite(y)) continue;
+
+            const isBuy = s.side === "buy";
+            const label = isBuy ? "▲ AL" : "▼ SAT";
+            const fill = isBuy ? "#00b86b" : "#e53935";
+            const stroke = isBuy ? "#043320" : "#420a0a";
+            const bw = Math.round(ctx.measureText(label).width + 14);
+            const bx = Math.round(Math.max(2, Math.min(W - bw - 2, x - bw / 2)));
+
+            let tipY, by;
+            if (isBuy) {
+              tipY = Math.min(H - bh - arrow - 4, y + gap);
+              by = Math.round(tipY + arrow);
+            } else {
+              tipY = Math.max(bh + arrow + 4, y - gap);
+              by = Math.round(tipY - arrow - bh);
+            }
+
+            // Gölge + rozet kutusu
+            ctx.save();
+            ctx.shadowColor = "rgba(0,0,0,0.5)";
+            ctx.shadowBlur = 5;
+            ctx.shadowOffsetY = 2;
+            ctx.fillStyle = fill;
+            ctx.strokeStyle = stroke;
+            ctx.lineWidth = 1.2;
+            drawRoundRect(ctx, bx, by, bw, bh, rad);
+            ctx.fill();
+            ctx.stroke();
+
+            // Ok ucu (üçgen)
+            ctx.shadowColor = "transparent";
+            ctx.beginPath();
+            if (isBuy) {
+              ctx.moveTo(x, tipY);
+              ctx.lineTo(x - 5, by + 1);
+              ctx.lineTo(x + 5, by + 1);
+            } else {
+              ctx.moveTo(x, tipY);
+              ctx.lineTo(x - 5, by + bh - 1);
+              ctx.lineTo(x + 5, by + bh - 1);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+
+            // Kalın beyaz metin
+            ctx.fillStyle = "#ffffff";
+            ctx.fillText(label, bx + bw / 2, by + bh / 2 + 0.5);
+          }
+          ctx.restore();
+        });
+      },
+    };
+
+    const view = { zOrder: () => "top", renderer: () => renderer };
+    return {
+      attached(param) {
+        _chart = param.chart;
+        _series = param.series;
+        _reqUpdate = param.requestUpdate;
+      },
+      detached() {
+        _chart = null;
+        _series = null;
+        _reqUpdate = null;
+      },
+      paneViews() { return [view]; },
+      setSignals(list) {
+        _signals = list || [];
+        if (_reqUpdate) _reqUpdate();
+      },
+    };
+  }
+
   function applySignals() {
     if (!sMain) return;
-    const markers = state.signalMode === "off"
+    const list = state.signalMode === "off"
       ? []
       : computeSignals(state.signalMode, state.warmup, state.bars);
     try {
-      if (!sMarkers) {
-        if (markers.length && typeof LWC.createSeriesMarkers === "function") {
-          sMarkers = LWC.createSeriesMarkers(sMain, markers);
-        }
-      } else {
-        sMarkers.setMarkers(markers);
+      if (!sMarkers && typeof sMain.attachPrimitive === "function") {
+        sMarkers = createSignalPrimitive();
+        sMain.attachPrimitive(sMarkers);
+      }
+      if (sMarkers && typeof sMarkers.setSignals === "function") {
+        sMarkers.setSignals(list);
       }
     } catch (e) { /* yoksay */ }
   }
