@@ -128,6 +128,10 @@
         <svg viewBox="0 0 24 24" width="15" height="15"><path d="M5 7h14M5 12h14M5 17h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         Detay
       </button>
+      <button class="tb-btn" id="btnData" title="Teknik + temel düz metin analiz raporu (kopyalanabilir)">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+        Veri
+      </button>
     </div>
     <div class="spacer"></div>
 
@@ -314,6 +318,22 @@
           </div>
           <div class="sc-body" id="detailBody"></div>
           <div class="hm-foot" id="detailFoot"></div>
+        </div>
+        <div id="dataOverlay" class="heatmap-overlay hidden">
+          <div class="hm-head sc-head">
+            <span class="hm-title" id="dataTitle">Veri Raporu</span>
+            <button class="overlay-back data-copy-btn" id="btnDataCopy" title="Tüm metni panoya kopyala">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+              <span id="dataCopyLabel">Kopyala</span>
+            </button>
+            <button class="overlay-back" id="btnDataRefresh" title="Verileri yeniden çek">Yenile</button>
+            <button class="hm-close" id="btnDataClose" title="Kapat (Esc)">×</button>
+            <button class="overlay-back" id="btnDataBack" title="Grafiğe dön (Esc)">
+              ◀ Grafiğe dön
+            </button>
+          </div>
+          <div class="sc-body data-body"><pre id="dataPre" class="data-pre"></pre></div>
+          <div class="hm-foot" id="dataFoot"></div>
         </div>
         <div id="cryptoOverlay" class="heatmap-overlay hidden">
           <div class="hm-head sc-head">

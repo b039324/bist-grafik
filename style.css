@@ -2023,3 +2023,6 @@ body.theme-light .hm-box { border-color: #fff; }
 .st-fund-retry { background: none; border: 0; padding: 0; font: inherit; color: var(--warn); cursor: pointer; }
 .st-fund-retry:hover { text-decoration: underline; }
 .rt-iv { font-weight: 400; color: var(--text-dim); font-size: 10.5px; margin-left: 3px; }
+.data-body { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.data-pre { flex: 1 1 auto; margin: 0; padding: 16px 20px; overflow: auto; font-family: var(--font-mono); font-size: 12px; line-height: 1.5; color: var(--text-bright); background: var(--bg); white-space: pre; user-select: text; -webkit-user-select: text; }
+.data-copy-btn.copied { background: var(--up); border-color: var(--up); color: #fff; }

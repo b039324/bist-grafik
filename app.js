@@ -253,6 +253,7 @@
       "btnHeatmap", "heatmapOverlay", "heatmapBody", "heatmapFoot", "btnHeatmapClose", "btnHeatmapBack",
       "btnRisk", "riskOverlay", "riskTitle", "riskCapital", "riskPct", "riskEntry", "riskStop", "riskTarget", "riskComm", "riskResult", "btnRiskClose", "btnRiskBack",
       "btnDetail", "detailOverlay", "detailTitle", "detailBody", "detailFoot", "detailNewest", "btnDetailClose", "btnDetailBack",
+      "btnData", "dataOverlay", "dataTitle", "dataPre", "dataFoot", "btnDataCopy", "dataCopyLabel", "btnDataRefresh", "btnDataClose", "btnDataBack",
       "btnScanner", "scannerOverlay", "scannerBody", "scannerFoot", "scannerTabs", "scannerHideRisen",
       "btnScannerRefresh", "btnScannerClose", "btnScannerBack",
       "stocksFilter", "stocksToolbar", "cryptoFilter", "btnStocks", "stocksOverlay", "stocksBody", "stocksFoot", "stocksTabs", "btnStocksRefresh", "btnStocksClose", "btnStocksBack",
@@ -4607,6 +4608,640 @@
   }
 
   // ============================================================
+  // Veri Raporu (düz metin teknik + temel analiz + kopyala)
+  // ============================================================
+  const dataState = { sym: "", text: "", loading: false, at: 0, seq: 0, copyTimer: null };
+
+  function dataOpen() {
+    return el.dataOverlay && !el.dataOverlay.classList.contains("hidden");
+  }
+
+  function dPadL(s, n) {
+    s = String(s);
+    return s.length >= n ? s : " ".repeat(n - s.length) + s;
+  }
+
+  function dPadR(s, n) {
+    s = String(s);
+    return s.length >= n ? s : s + " ".repeat(n - s.length);
+  }
+
+  function dDateParts(t) {
+    if (typeof t === "string" && /^\d{4}-\d{2}-\d{2}/.test(t)) {
+      const p = t.slice(0, 10).split("-");
+      return { y: +p[0], m: +p[1], d: +p[2], key: t.slice(0, 10) };
+    }
+    const dt = new Date((Number(t) + 3 * 3600) * 1000);
+    const y = dt.getUTCFullYear(), m = dt.getUTCMonth() + 1, d = dt.getUTCDate();
+    const pad = (x) => (x < 10 ? "0" + x : "" + x);
+    return { y, m, d, key: y + "-" + pad(m) + "-" + pad(d) };
+  }
+
+  function dDateTR(t) {
+    const p = dDateParts(t);
+    const pad = (x) => (x < 10 ? "0" + x : "" + x);
+    return pad(p.d) + "." + pad(p.m) + "." + p.y;
+  }
+
+  function dNowTR() {
+    try {
+      const s = new Date().toLocaleString("tr-TR", {
+        timeZone: "Europe/Istanbul",
+        day: "2-digit", month: "2-digit", year: "numeric",
+        hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
+      });
+      return s.replace(",", "");
+    } catch (e) {
+      const dt = new Date();
+      const p = (x) => (x < 10 ? "0" + x : "" + x);
+      return p(dt.getDate()) + "." + p(dt.getMonth() + 1) + "." + dt.getFullYear() + " " +
+        p(dt.getHours()) + ":" + p(dt.getMinutes()) + ":" + p(dt.getSeconds());
+    }
+  }
+
+  function dNum(v, dec) {
+    return typeof v === "number" && isFinite(v) ? v.toFixed(dec === undefined ? 2 : dec) : "N/A";
+  }
+
+  function dPct(v, dec, signed) {
+    if (typeof v !== "number" || !isFinite(v)) return "N/A";
+    const s = (signed && v > 0 ? "+" : "") + v.toFixed(dec === undefined ? 2 : dec) + "%";
+    return s;
+  }
+
+  function dInt(v) {
+    if (typeof v !== "number" || !isFinite(v)) return "N/A";
+    return Math.round(v).toLocaleString("en-US");
+  }
+
+  function cmfCalc(bars, period) {
+    const n = bars.length;
+    if (n < period) return null;
+    let mfv = 0, vol = 0;
+    for (let i = n - period; i < n; i++) {
+      const h = bars[i][2], l = bars[i][3], c = bars[i][4], v = bars[i][5] || 0;
+      const mfm = h === l ? 0 : ((c - l) - (h - c)) / (h - l);
+      mfv += mfm * v;
+      vol += v;
+    }
+    return vol > 0 ? mfv / vol : null;
+  }
+
+  function vwapWindow(bars, period) {
+    const n = bars.length;
+    if (n < period) return null;
+    let pv = 0, vol = 0;
+    for (let i = n - period; i < n; i++) {
+      const tp = (bars[i][2] + bars[i][3] + bars[i][4]) / 3;
+      const v = bars[i][5] || 0;
+      pv += tp * v;
+      vol += v;
+    }
+    return vol > 0 ? pv / vol : null;
+  }
+
+  function aggWeekly(bars) {
+    const weeks = [];
+    let curKey = "", cur = null;
+    for (let i = 0; i < bars.length; i++) {
+      const b = bars[i];
+      const p = dDateParts(b[0]);
+      const dt = new Date(Date.UTC(p.y, p.m - 1, p.d));
+      const day = (dt.getUTCDay() + 6) % 7; // Mon=0..Sun=6
+      dt.setUTCDate(dt.getUTCDate() - day + 3);
+      const jan4 = new Date(Date.UTC(dt.getUTCFullYear(), 0, 4));
+      const wk = 1 + Math.round(((dt - jan4) / 86400000 - 3 + ((jan4.getUTCDay() + 6) % 7)) / 7);
+      const key = dt.getUTCFullYear() + "-W" + (wk < 10 ? "0" + wk : wk);
+      if (key !== curKey) {
+        if (cur) weeks.push(cur);
+        curKey = key;
+        cur = { date: dDateTR(b[0]), close: b[4] };
+      } else {
+        cur.date = dDateTR(b[0]);
+        cur.close = b[4];
+      }
+    }
+    if (cur) weeks.push(cur);
+    return weeks;
+  }
+
+  function aggMonthly(bars) {
+    const months = [];
+    let curKey = "", cur = null;
+    for (let i = 0; i < bars.length; i++) {
+      const b = bars[i];
+      const p = dDateParts(b[0]);
+      const pad = (x) => (x < 10 ? "0" + x : "" + x);
+      const key = p.y + "-" + pad(p.m);
+      if (key !== curKey) {
+        if (cur) months.push(cur);
+        curKey = key;
+        cur = { key, label: pad(p.m) + "." + p.y, close: b[4] };
+      } else {
+        cur.close = b[4];
+      }
+    }
+    if (cur) months.push(cur);
+    return months;
+  }
+
+  function calcSR(bars, win) {
+    const sub = bars.slice(-win);
+    if (!sub.length) return { hi: null, lo: null, res: [], sup: [] };
+    const close = sub[sub.length - 1][4];
+    let hi = -Infinity, lo = Infinity;
+    sub.forEach((b) => { if (b[2] > hi) hi = b[2]; if (b[3] < lo) lo = b[3]; });
+    const rawH = [], rawL = [];
+    const span = win >= 40 ? 2 : 1;
+    for (let i = span; i < sub.length - span; i++) {
+      let isH = true, isL = true;
+      for (let j = i - span; j <= i + span; j++) {
+        if (j === i) continue;
+        if (sub[j][2] > sub[i][2]) isH = false;
+        if (sub[j][3] < sub[i][3]) isL = false;
+      }
+      if (isH) rawH.push(sub[i][2]);
+      if (isL) rawL.push(sub[i][3]);
+    }
+    const cluster = (vals) => {
+      vals.sort((a, b) => a - b);
+      const groups = [];
+      vals.forEach((v) => {
+        const g = groups.length ? groups[groups.length - 1] : null;
+        if (g && Math.abs(v - g.avg) / g.avg <= 0.015) {
+          g.sum += v; g.cnt++; g.avg = g.sum / g.cnt;
+        } else {
+          groups.push({ sum: v, cnt: 1, avg: v });
+        }
+      });
+      return groups.map((g) => ({ price: g.avg, touches: g.cnt }));
+    };
+    const res = cluster(rawH).filter((g) => g.price > close * 1.001).sort((a, b) => a.price - b.price).slice(0, 3);
+    const sup = cluster(rawL).filter((g) => g.price < close * 0.999).sort((a, b) => b.price - a.price).slice(0, 3);
+    return { hi, lo, res, sup };
+  }
+
+  function calcVolProfile(bars, win, binCount) {
+    const sub = bars.slice(-win);
+    if (!sub.length) return null;
+    const close = sub[sub.length - 1][4];
+    let minL = Infinity, maxH = -Infinity, totV = 0;
+    sub.forEach((b) => { if (b[3] < minL) minL = b[3]; if (b[2] > maxH) maxH = b[2]; totV += (b[5] || 0); });
+    if (!(maxH > minL) || !(totV > 0)) return null;
+    const step = (maxH - minL) / binCount;
+    const bins = Array.from({ length: binCount }, (_, i) => ({
+      lo: minL + i * step,
+      hi: minL + (i + 1) * step,
+      vol: 0,
+    }));
+    sub.forEach((b) => {
+      const tp = (b[2] + b[3] + b[4]) / 3;
+      const idx = Math.max(0, Math.min(binCount - 1, Math.floor((tp - minL) / step)));
+      bins[idx].vol += (b[5] || 0);
+    });
+    let pocIdx = 0;
+    bins.forEach((b, i) => { if (b.vol > bins[pocIdx].vol) pocIdx = i; });
+    let vaLo = pocIdx, vaHi = pocIdx, vaVol = bins[pocIdx].vol;
+    while (vaVol < totV * 0.70 && (vaLo > 0 || vaHi < binCount - 1)) {
+      const vL = vaLo > 0 ? bins[vaLo - 1].vol : -1;
+      const vR = vaHi < binCount - 1 ? bins[vaHi + 1].vol : -1;
+      if (vL >= vR && vaLo > 0) { vaLo--; vaVol += bins[vaLo].vol; }
+      else if (vaHi < binCount - 1) { vaHi++; vaVol += bins[vaHi].vol; }
+      else break;
+    }
+    const vaLowP = bins[vaLo].lo, vaHighP = bins[vaHi].hi;
+    const pos = close > vaHighP ? "değer alanının ÜSTÜNDE" : close < vaLowP ? "değer alanının ALTINDA" : "değer alanının İÇİNDE";
+    const top5 = bins.map((b) => ({ ...b, pct: (b.vol / totV) * 100 }))
+      .sort((a, b) => b.vol - a.vol).slice(0, 5).sort((a, b) => b.hi - a.hi);
+    return { poc: { ...bins[pocIdx], pct: (bins[pocIdx].vol / totV) * 100 }, vaLowP, vaHighP, pos, top5 };
+  }
+
+  function calcRelPerf(stockBars, benchBars) {
+    if (!stockBars || !stockBars.length || !benchBars || !benchBars.length) return null;
+    const bMap = {};
+    benchBars.forEach((b) => { bMap[dDateParts(b[0]).key] = b[4]; });
+    const aligned = [];
+    stockBars.forEach((b) => {
+      const k = dDateParts(b[0]).key;
+      if (bMap[k] > 0 && b[4] > 0) aligned.push([b[4], bMap[k]]);
+    });
+    const n = aligned.length;
+    if (n < 6) return null;
+    const periods = [5, 20, 60, 120];
+    const rows = periods.map((p) => {
+      if (n <= p) return { p, sRet: null, bRet: null, diff: null };
+      const sRet = (aligned[n - 1][0] / aligned[n - 1 - p][0] - 1) * 100;
+      const bRet = (aligned[n - 1][1] / aligned[n - 1 - p][1] - 1) * 100;
+      return { p, sRet, bRet, diff: sRet - bRet };
+    });
+    const rsArr = aligned.map((x) => x[0] / x[1]);
+    const rs20 = n > 20 ? (rsArr[n - 1] / rsArr[n - 21] - 1) * 100 : null;
+    const rsEma = ema(rsArr, 21);
+    const lastRs = rsArr[n - 1], lastEma = rsEma[n - 1];
+    const trend = lastEma !== null ? (lastRs >= lastEma ? "YUKARI (RS > RS EMA21)" : "AŞAĞI (RS < RS EMA21)") : "N/A";
+    return { rows, rs20, trend };
+  }
+
+  function buildDataReportText(opts) {
+    const { symbol, code, bars, summary, xuBars, xbankBars, usdQuote } = opts;
+    const nowStr = dNowTR();
+    const n = bars.length;
+    const last = bars[n - 1];
+    const prev = n > 1 ? bars[n - 2] : null;
+    const dtStr = dDateTR(last[0]);
+    const close = last[4];
+    const chgPct = prev && prev[4] ? (close / prev[4] - 1) * 100 : null;
+    const closes = bars.map((b) => b[4]);
+
+    const e9 = ema(closes, 9)[n - 1];
+    const e21 = ema(closes, 21)[n - 1];
+    const e50 = ema(closes, 50)[n - 1];
+    const e100 = ema(closes, 100)[n - 1];
+    const e200 = ema(closes, 200)[n - 1];
+    const s20 = sma(closes, 20)[n - 1];
+    const s50 = sma(closes, 50)[n - 1];
+    const s200 = sma(closes, 200)[n - 1];
+    const dist = (ref) => (typeof ref === "number" && ref > 0 ? (close / ref - 1) * 100 : null);
+
+    const rsi14 = rsi(closes, 14)[n - 1];
+    const mc = macd(closes, 12, 26, 9);
+    const st = stochastic(bars, 14, 3);
+    const adxR = adxCalc(bars, 14);
+    const atr14 = atr(bars, 14)[n - 1];
+    const atrPct = atr14 !== null && close > 0 ? (atr14 / close) * 100 : null;
+    const bbMid = s20;
+    const bbSd = stdev(closes, 20, sma(closes, 20))[n - 1];
+    const bbUp = bbMid !== null && bbSd !== null ? bbMid + 2 * bbSd : null;
+    const bbLo = bbMid !== null && bbSd !== null ? bbMid - 2 * bbSd : null;
+    const bbW = bbMid && bbUp !== null && bbLo !== null ? ((bbUp - bbLo) / bbMid) * 100 : null;
+
+    const todayVol = typeof last[5] === "number" ? last[5] : null;
+    let vol20Sum = 0, vol20Cnt = 0;
+    for (let i = Math.max(0, n - 20); i < n; i++) {
+      if (typeof bars[i][5] === "number") { vol20Sum += bars[i][5]; vol20Cnt++; }
+    }
+    const vol20Avg = vol20Cnt ? vol20Sum / vol20Cnt : null;
+    const volRatio = todayVol !== null && vol20Avg > 0 ? todayVol / vol20Avg : null;
+    const vwap20 = vwapWindow(bars, 20);
+    const obvVal = obvCalc(bars)[n - 1];
+    const cmf20 = cmfCalc(bars, 20);
+    const mfi14 = mfiCalc(bars, 14)[n - 1];
+
+    // Temel veriler
+    const sm = summary || {};
+    const inf = state.symbolMap[symbol] || {};
+    const curUnit = sm.currency === "TRY" || !sm.currency ? "TL" : sm.currency;
+    const pct100 = (v) => (typeof v === "number" && isFinite(v) ? dPct(v * 100, 2, false) : "N/A");
+    const fundRows = [
+      ["Şirket", sm.name || inf.name || "N/A", false],
+      ["Sektör", sm.sector ? (SECTOR_TR[sm.sector] || sm.sector) : (inf.sector ? (SECTOR_TR[inf.sector] || inf.sector) : "N/A"), false],
+      ["Endüstri", sm.industry || "N/A", false],
+      ["Piyasa Değ.", typeof sm.marketCap === "number" ? dInt(sm.marketCap) + " " + curUnit : "N/A " + curUnit, typeof sm.marketCap !== "number"],
+      ["F/K (TTM)", dNum(sm.trailingPE, 2), typeof sm.trailingPE !== "number", "F/K"],
+      ["İleri F/K", dNum(sm.forwardPE, 2), typeof sm.forwardPE !== "number", "İleri F/K"],
+      ["PD/DD", dNum(sm.priceToBook, 2), typeof sm.priceToBook !== "number", "PD/DD"],
+      ["FD/FAVÖK", dNum(sm.enterpriseToEbitda, 2), typeof sm.enterpriseToEbitda !== "number", "FD/FAVÖK"],
+      ["Kâr Marjı", pct100(sm.profitMargins), typeof sm.profitMargins !== "number", "Kâr Marjı"],
+      ["Faaliyet Marjı", pct100(sm.operatingMargins), typeof sm.operatingMargins !== "number", "Faaliyet Marjı"],
+      ["ROE", pct100(sm.returnOnEquity), typeof sm.returnOnEquity !== "number", "ROE"],
+      ["ROA", pct100(sm.returnOnAssets), typeof sm.returnOnAssets !== "number", "ROA"],
+      ["Gelir Büyüme", pct100(sm.revenueGrowth), typeof sm.revenueGrowth !== "number", "Gelir Büyüme"],
+      ["Kâr Büyüme", pct100(sm.earningsGrowth), typeof sm.earningsGrowth !== "number", "Kâr Büyüme"],
+      ["EPS (TTM)", dNum(sm.trailingEps, 2), typeof sm.trailingEps !== "number", "EPS (TTM)"],
+      ["İleri EPS", dNum(sm.forwardEps, 2), typeof sm.forwardEps !== "number", "İleri EPS"],
+      ["Borç/Özkaynak", dNum(sm.debtToEquity, 2), typeof sm.debtToEquity !== "number", "Borç/Özkaynak"],
+      ["Cari Oran", dNum(sm.currentRatio, 2), typeof sm.currentRatio !== "number", "Cari Oran"],
+      ["Temettü Ver.", pct100(sm.dividendYield), typeof sm.dividendYield !== "number", "Temettü Verimi"],
+      ["Dağıtım Oranı", pct100(sm.payoutRatio), typeof sm.payoutRatio !== "number", "Dağıtım Oranı"],
+    ];
+    const missingNames = fundRows.filter((r) => r[2] && r[3]).map((r) => r[3]);
+
+    // 52 haftalık
+    const sub52 = bars.slice(-252);
+    let hi52 = -Infinity, lo52 = Infinity;
+    sub52.forEach((b) => { if (b[2] > hi52) hi52 = b[2]; if (b[3] < lo52) lo52 = b[3]; });
+    const pos52 = hi52 > lo52 ? ((close - lo52) / (hi52 - lo52)) * 100 : null;
+
+    // Haftalık & Aylık
+    const weeks = aggWeekly(bars);
+    const wCloses = weeks.map((x) => x.close);
+    const wEma21 = ema(wCloses, 21)[wCloses.length - 1];
+    const wEma50 = ema(wCloses, 50)[wCloses.length - 1];
+    const months = aggMonthly(bars);
+    const mCloses = months.map((x) => x.close);
+    const mEma10 = ema(mCloses, 10)[mCloses.length - 1];
+
+    const tDay = e21 !== null ? close > e21 : null;
+    const tWk = wEma21 !== null ? close > wEma21 : null;
+    const tMo = mEma10 !== null ? close > mEma10 : null;
+    const upCnt = [tDay, tWk, tMo].filter((x) => x === true).length;
+
+    const sr60 = calcSR(bars, 60);
+    const sr20 = calcSR(bars, 20);
+    const vp = calcVolProfile(bars, 60, 20);
+    const relXu = calcRelPerf(bars, xuBars);
+    const relXb = calcRelPerf(bars, xbankBars);
+
+    const L = [];
+    L.push("# " + code + " Analiz");
+    L.push("");
+    L.push("_Veri çekim zamanı: " + nowStr + " (İstanbul)_");
+    L.push("");
+    L.push("==================================================");
+    L.push("  " + symbol + " - TEKNİK + TEMEL VERİ");
+    L.push("  Tarih: " + dtStr);
+    L.push("==================================================");
+    L.push("");
+    L.push("FİYAT (" + dtStr + ")");
+    L.push("  Kapanış      : " + dNum(close, 2));
+    L.push("  Açılış       : " + dNum(last[1], 2));
+    L.push("  Yüksek       : " + dNum(last[2], 2));
+    L.push("  Düşük        : " + dNum(last[3], 2));
+    L.push("  Değişim      : " + dPct(chgPct, 2, true));
+    L.push("");
+    L.push("EMA / SMA DEĞERLERİ (" + dtStr + ")");
+    L.push("  EMA 9        : " + dNum(e9, 2));
+    L.push("  EMA 21       : " + dNum(e21, 2));
+    L.push("  EMA 50       : " + dNum(e50, 2));
+    L.push("  EMA 100      : " + dNum(e100, 2));
+    L.push("  EMA 200      : " + dNum(e200, 2));
+    L.push("  SMA 20       : " + dNum(s20, 2));
+    L.push("  SMA 50       : " + dNum(s50, 2));
+    L.push("  SMA 200      : " + dNum(s200, 2));
+    L.push("");
+    L.push("FİYATIN EMA'LARA UZAKLIĞI (" + dtStr + ")");
+    L.push("  EMA 21       : " + dPct(dist(e21), 2, true));
+    L.push("  EMA 50       : " + dPct(dist(e50), 2, true));
+    L.push("  EMA 100      : " + dPct(dist(e100), 2, true));
+    L.push("  EMA 200      : " + dPct(dist(e200), 2, true));
+    L.push("");
+    L.push("MOMENTUM (" + dtStr + ")");
+    L.push("  RSI (14)     : " + dNum(rsi14, 2));
+    L.push("  MACD         : " + dNum(mc.line[n - 1], 3));
+    L.push("  MACD Sinyal  : " + dNum(mc.signal[n - 1], 3));
+    L.push("  MACD Hist    : " + dNum(mc.hist[n - 1], 3));
+    L.push("  Stoch %K     : " + dNum(st.k[n - 1], 2));
+    L.push("  Stoch %D     : " + dNum(st.d[n - 1], 2));
+    L.push("");
+    L.push("TREND GÜCÜ (" + dtStr + ")");
+    L.push("  ADX (14)     : " + dNum(adxR.adx[n - 1], 2));
+    L.push("  +DI          : " + dNum(adxR.plusDI[n - 1], 2));
+    L.push("  -DI          : " + dNum(adxR.minusDI[n - 1], 2));
+    L.push("");
+    L.push("VOLATİLİTE (" + dtStr + ")");
+    L.push("  ATR (14)     : " + dNum(atr14, 2));
+    L.push("  ATR %        : " + dPct(atrPct, 2, false));
+    L.push("  BB Üst       : " + dNum(bbUp, 2));
+    L.push("  BB Orta      : " + dNum(bbMid, 2));
+    L.push("  BB Alt       : " + dNum(bbLo, 2));
+    L.push("  BB Genişlik  : " + dPct(bbW, 2, false));
+    L.push("");
+    L.push("HACİM (" + dtStr + ")");
+    L.push("  Bugünkü      : " + dInt(todayVol));
+    L.push("  20g Ortalama : " + dInt(vol20Avg));
+    L.push("  Oran         : " + (volRatio !== null ? volRatio.toFixed(2) + "x" : "N/A"));
+    L.push("  VWAP (20g)   : " + dNum(vwap20, 2));
+    L.push("  OBV (bugün)  : " + dInt(obvVal));
+    L.push("");
+    L.push("HACİM BAZLI GÖSTERGELER (" + dtStr + ")");
+    L.push("  CMF (20)     : " + dNum(cmf20, 2));
+    L.push("  MFI (14)     : " + dNum(mfi14, 2));
+    L.push("  Kurumsal Sahip.: " + (typeof sm.heldPercentInstitutions === "number" ? pct100(sm.heldPercentInstitutions) : "N/A (Yahoo, varsa)"));
+    L.push("  İçeriden Sahip.: " + (typeof sm.heldPercentInsiders === "number" ? pct100(sm.heldPercentInsiders) : "N/A (Yahoo, varsa)"));
+    L.push("  Not          : Kurum alım-satım (AKD) verisi Yahoo'da yok.");
+    L.push("");
+    L.push("TEMEL VERİLER (" + dtStr + ")");
+    fundRows.forEach((r) => {
+      L.push("  " + dPadR(r[0], 13) + ": " + r[1]);
+    });
+    L.push("");
+    L.push("SON 10 GÜN (OHLC + Hacim)");
+    L.push("  " + dPadR("Tarih", 12) + dPadL("Açılış", 9) + dPadL("Yüksek", 9) + dPadL("Düşük", 9) + dPadL("Kapanış", 9) + dPadL("Hacim", 14));
+    bars.slice(-10).forEach((b) => {
+      L.push("  " + dPadR(dDateTR(b[0]), 12) + dPadL(dNum(b[1], 2), 9) + dPadL(dNum(b[2], 2), 9) + dPadL(dNum(b[3], 2), 9) + dPadL(dNum(b[4], 2), 9) + dPadL(dInt(b[5]), 14));
+    });
+    L.push("");
+    L.push("52 HAFTALIK (" + dtStr + ")");
+    L.push("  52h Yüksek   : " + dNum(hi52, 2));
+    L.push("  52h Düşük    : " + dNum(lo52, 2));
+    L.push("  52h Konum    : " + dPct(pos52, 2, false));
+    L.push("");
+    L.push("HAFTALIK KAPANIŞ (son 5, Cuma) (" + dtStr + ")");
+    const wStart = Math.max(0, weeks.length - 5);
+    for (let i = wStart; i < weeks.length; i++) {
+      const w = weeks[i];
+      const pw = i > 0 ? weeks[i - 1].close : null;
+      const wp = pw ? (w.close / pw - 1) * 100 : null;
+      L.push("  " + dPadR(w.date, 13) + dPadL(dNum(w.close, 2), 9) + dPadL(dPct(wp, 2, true), 10));
+    }
+    L.push("  EMA 21 (H)   : " + dNum(wEma21, 2) + (wEma21 ? "  (fiyat " + dPct(dist(wEma21), 2, true) + ")" : ""));
+    L.push("  EMA 50 (H)   : " + dNum(wEma50, 2) + (wEma50 ? "  (fiyat " + dPct(dist(wEma50), 2, true) + ")" : ""));
+    L.push("");
+    L.push("AYLIK KAPANIŞ (son 6) (" + dtStr + ")");
+    const mStart = Math.max(0, months.length - 6);
+    for (let i = mStart; i < months.length; i++) {
+      const m = months[i];
+      const pm = i > 0 ? months[i - 1].close : null;
+      const mp = pm ? (m.close / pm - 1) * 100 : null;
+      const suf = i === months.length - 1 ? "  (devam ediyor)" : "";
+      L.push("  " + dPadR(m.label, 13) + dPadL(dNum(m.close, 2), 9) + dPadL(dPct(mp, 2, true), 10) + suf);
+    }
+    L.push("  EMA 10 (A)   : " + dNum(mEma10, 2) + (mEma10 ? "  (fiyat " + dPct(dist(mEma10), 2, true) + ")" : ""));
+    L.push("");
+    L.push("TREND UYUMU (" + dtStr + ")");
+    L.push("  Günlük  (fiyat > EMA21)  : " + (tDay === null ? "N/A" : tDay ? "YUKARI" : "AŞAĞI"));
+    L.push("  Haftalık(fiyat > EMA21 H): " + (tWk === null ? "N/A" : tWk ? "YUKARI" : "AŞAĞI"));
+    L.push("  Aylık   (fiyat > EMA10 A): " + (tMo === null ? "N/A" : tMo ? "YUKARI" : "AŞAĞI"));
+    L.push("  Uyum         : " + upCnt + "/3 zaman diliminde YUKARI");
+    L.push("");
+    const pushSR = (title, sr, win) => {
+      L.push(title + " (" + dtStr + ")");
+      L.push("  " + win + "g Yüksek  : " + dNum(sr.hi, 2));
+      L.push("  " + win + "g Düşük   : " + dNum(sr.lo, 2));
+      if (sr.res.length) {
+        sr.res.forEach((r, i) => {
+          const pct = (r.price / close - 1) * 100;
+          L.push("  Direnç " + (i + 1) + "    : " + dNum(r.price, 2) + "  (" + r.touches + " temas, " + dPct(pct, 2, true) + ")");
+        });
+      } else {
+        L.push("  Direnç       : pivot direnç yok; " + win + "g tepe " + dNum(sr.hi, 2) + " (" + dPct(sr.hi ? (sr.hi / close - 1) * 100 : null, 2, true) + ")");
+      }
+      if (sr.sup.length) {
+        sr.sup.forEach((s, i) => {
+          const pct = (s.price / close - 1) * 100;
+          L.push("  Destek " + (i + 1) + "    : " + dNum(s.price, 2) + "  (" + s.touches + " temas, " + dPct(pct, 2, true) + ")");
+        });
+      } else {
+        L.push("  Destek       : pivot destek yok; " + win + "g dip " + dNum(sr.lo, 2) + " (" + dPct(sr.lo ? (sr.lo / close - 1) * 100 : null, 2, true) + ")");
+      }
+      L.push("");
+    };
+    pushSR("DESTEK / DİRENÇ - SON 60 GÜN", sr60, 60);
+    pushSR("DESTEK / DİRENÇ - SON 20 GÜN", sr20, 20);
+    if (vp) {
+      L.push("HACİM PROFİLİ - SON 60 GÜN (" + dtStr + ")");
+      L.push("  POC (en yoğun): " + dNum(vp.poc.lo, 2) + " - " + dNum(vp.poc.hi, 2) + "  (%" + vp.poc.pct.toFixed(1) + " hacim)");
+      L.push("  Değer alanı %70: " + dNum(vp.vaLowP, 2) + " - " + dNum(vp.vaHighP, 2));
+      L.push("  Fiyat konumu : " + vp.pos);
+      L.push("  En yoğun 5 bant (fiyata göre yüksekten düşüğe):");
+      vp.top5.forEach((b) => {
+        const barLen = Math.max(1, Math.round(b.pct));
+        L.push("         " + dPadL(dNum(b.lo, 2), 6) + " - " + dPadL(dNum(b.hi, 2), 6) + "      %" + dPadL(b.pct.toFixed(1), 5) + " " + "█".repeat(barLen));
+      });
+      L.push("");
+    }
+    const xuLast = xuBars && xuBars.length ? xuBars[xuBars.length - 1] : null;
+    const xuPrev = xuBars && xuBars.length > 1 ? xuBars[xuBars.length - 2] : null;
+    const xuChg = xuLast && xuPrev && xuPrev[4] ? (xuLast[4] / xuPrev[4] - 1) * 100 : null;
+    L.push("KARŞILAŞTIRMA (" + dtStr + ")");
+    L.push("  XU100        : " + (xuLast ? dNum(xuLast[4], 2) + " (" + dPct(xuChg, 2, true) + ")" : "N/A"));
+    L.push("  USD/TRY      : " + (usdQuote && typeof usdQuote.price === "number" ? dNum(usdQuote.price, 4) : "N/A"));
+    L.push("");
+    const pushRel = (label, rel) => {
+      if (!rel) return;
+      L.push("GÖRECELİ PERFORMANS - " + label + " KARŞISINDA (" + dtStr + ")");
+      L.push("  " + dPadR("Periyot", 10) + dPadL("Hisse", 9) + dPadL(label, 9) + dPadL("Fark(puan)", 12));
+      rel.rows.forEach((r) => {
+        L.push("  " + dPadR(r.p + "g", 10) + dPadL(dPct(r.sRet, 2, true), 9) + dPadL(dPct(r.bRet, 2, true), 9) + dPadL(r.diff !== null ? (r.diff > 0 ? "+" : "") + r.diff.toFixed(2) : "N/A", 12));
+      });
+      L.push("  RS 20g değ.  : " + dPct(rel.rs20, 2, true));
+      L.push("  RS trendi    : " + rel.trend);
+      L.push("");
+    };
+    pushRel("XU100", relXu);
+    pushRel("XBANK", relXb);
+    L.push("VERİ NOTU");
+    L.push("  Kaynak       : Yahoo Finance (gecikmeli olabilir)");
+    L.push("  Son mum      : " + dtStr);
+    L.push("  Gün sayısı   : " + n);
+    L.push("  Eksik alanlar: " + (missingNames.length ? missingNames.join(", ") : "Yok"));
+    L.push("  Yöntem       : RSI, ATR, ADX = Wilder (14); MFI 14; CMF 20");
+    L.push("");
+    L.push("==================================================");
+    L.push("  VERİ ÇEKİM ZAMANI: " + nowStr + " (İstanbul)");
+    L.push("==================================================");
+    L.push("");
+    L.push("Yalnız yukarıdaki verilere dayan. Veride olmayan bir şeyi tahmin etme.");
+    L.push("1) Trend, momentum, hacim ve temel verileri ayrı ayrı özetle.");
+    L.push("2) Birbiriyle çelişen göstergeleri belirt.");
+    L.push("3) Yukarı ve aşağı senaryo için izlenecek seviyeleri yaz.");
+    L.push("4) Eksik veriyi söyle.");
+    return L.join("\n");
+  }
+
+  async function fetchJsonSafe(url) {
+    const r = await apiFetch(url);
+    if (!r.ok) return null;
+    return await r.json();
+  }
+
+  async function loadDataReport(force) {
+    const sym = state.symbol;
+    const code = state.code || sym.replace(/\.IS$/i, "");
+    if (!sym) return;
+    if (!force && dataState.sym === sym && dataState.text && Date.now() - dataState.at < 120000) {
+      el.dataTitle.textContent = "Veri Raporu · " + code;
+      el.dataPre.textContent = dataState.text;
+      return;
+    }
+    const seq = ++dataState.seq;
+    dataState.loading = true;
+    el.dataTitle.textContent = "Veri Raporu · " + code;
+    el.dataPre.textContent = code + " verileri Yahoo Finance'ten çekiliyor…";
+    el.dataFoot.innerHTML = "<span>Yükleniyor…</span>";
+
+    const inf = state.symbolMap[sym] || {};
+    const wantXbank = inf.sector === "Finance" && /\.IS$/i.test(sym);
+    const jobs = [
+      fetchJsonSafe(barsUrl(sym, "1d", "5y") + "&nov7=1"),
+      conn.online ? fetchJsonSafe(API + "/api/summary?symbol=" + encodeURIComponent(sym)) : Promise.resolve(null),
+      fetchJsonSafe(barsUrl("XU100.IS", "1d", "1y") + "&nov7=1"),
+      fetchJsonSafe(API + "/api/quotes?symbols=" + encodeURIComponent("USDTRY=X")),
+      wantXbank ? fetchJsonSafe(barsUrl("XBANK.IS", "1d", "1y") + "&nov7=1") : Promise.resolve(null),
+    ];
+    const res = await Promise.allSettled(jobs);
+    if (seq !== dataState.seq) return;
+    dataState.loading = false;
+
+    const val = (i) => (res[i].status === "fulfilled" ? res[i].value : null);
+    const mainD = val(0);
+    const bars = mainD ? ((mainD.warmup || []).concat(mainD.bars || [])) : [];
+    if (!bars.length) {
+      el.dataPre.textContent = "Hata: " + sym + " için günlük mum verisi alınamadı.";
+      el.dataFoot.innerHTML = "<span>Veri alınamadı</span>";
+      return;
+    }
+    const sumD = val(1);
+    const xuD = val(2);
+    const usdD = val(3);
+    const xbD = val(4);
+    const xuBars = xuD ? ((xuD.warmup || []).concat(xuD.bars || [])) : [];
+    const xbankBars = xbD ? ((xbD.warmup || []).concat(xbD.bars || [])) : [];
+    const usdQuote = usdD && usdD.quotes && usdD.quotes[0] ? usdD.quotes[0] : null;
+
+    const text = buildDataReportText({
+      symbol: sym, code, bars,
+      summary: sumD && sumD.summary ? sumD.summary : null,
+      xuBars, xbankBars, usdQuote,
+    });
+    dataState.sym = sym;
+    dataState.text = text;
+    dataState.at = Date.now();
+    el.dataPre.textContent = text;
+    el.dataFoot.innerHTML =
+      "<span>" + code + " · " + bars.length + " günlük mum</span>" +
+      "<span>Güncellendi " + new Date(dataState.at).toLocaleTimeString("tr-TR") + "</span>" +
+      '<span class="sc-foot-note">Kaynak: Yahoo Finance (gecikmeli). Kopyala düğmesiyle tüm metni tek tıkla kopyalayabilirsiniz.</span>';
+  }
+
+  function openData() {
+    el.dataOverlay.classList.remove("hidden");
+    loadDataReport(false);
+  }
+
+  function closeData() {
+    el.dataOverlay.classList.add("hidden");
+  }
+
+  async function copyDataReport() {
+    const txt = dataState.text || (el.dataPre ? el.dataPre.textContent : "");
+    if (!txt) return;
+    let ok = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(txt);
+        ok = true;
+      }
+    } catch (e) { /* fallback */ }
+    if (!ok) {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = txt;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+      } catch (e2) { ok = false; }
+    }
+    if (ok) {
+      toast("Veri panoya kopyalandı");
+      if (el.btnDataCopy && el.dataCopyLabel) {
+        el.btnDataCopy.classList.add("copied");
+        el.dataCopyLabel.textContent = "Kopyalandı ✓";
+        clearTimeout(dataState.copyTimer);
+        dataState.copyTimer = setTimeout(() => {
+          el.btnDataCopy.classList.remove("copied");
+          el.dataCopyLabel.textContent = "Kopyala";
+        }, 2000);
+      }
+    } else {
+      toast("Kopyalama başarısız — metni seçip Ctrl+C ile kopyalayabilirsiniz", true);
+    }
+  }
+
+  // ============================================================
   // Scanner sayfası
   // ============================================================
   const SCAN_GROUPS = [
@@ -6775,6 +7410,11 @@
           closeDetail();
           return;
         }
+        // 2a1) Veri raporu açıksa kapat
+        if (dataOpen()) {
+          closeData();
+          return;
+        }
         // 2a3) Kripto açıksa kapat
         if (cryptoOpen()) {
           closeCrypto();
@@ -6854,6 +7494,11 @@
     if (el.btnDetail) el.btnDetail.onclick = openDetail;
     if (el.btnDetailClose) el.btnDetailClose.onclick = closeDetail;
     if (el.btnDetailBack) el.btnDetailBack.onclick = closeDetail;
+    if (el.btnData) el.btnData.onclick = openData;
+    if (el.btnDataClose) el.btnDataClose.onclick = closeData;
+    if (el.btnDataBack) el.btnDataBack.onclick = closeData;
+    if (el.btnDataRefresh) el.btnDataRefresh.onclick = () => loadDataReport(true);
+    if (el.btnDataCopy) el.btnDataCopy.onclick = copyDataReport;
     if (el.detailNewest) {
       el.detailNewest.onchange = () => {
         detailNewestFirst = el.detailNewest.checked;
