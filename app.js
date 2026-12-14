@@ -1469,6 +1469,10 @@
 
   function fitView() {
     if (!chart || !state.bars.length) return;
+    try {
+      chart.priceScale("right").applyOptions({ autoScale: true });
+      chart.priceScale("vol").applyOptions({ autoScale: true });
+    } catch (e) { /* yoksay */ }
     const n = state.bars.length;
     const visible = Math.min(n, 180);
     chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - visible), to: n + 2 });
