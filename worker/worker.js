@@ -771,6 +771,110 @@ async function buildYahooSummary(ctx, symbol) {
 }
 
 // ---------------------------------------------------------------------------
+// /api/news: Google News RSS (Turkce BIST 100 ve sirket haberleri)
+// ---------------------------------------------------------------------------
+const NEWS_TTL = 5 * 60 * 1000;
+
+function xmlDecode(s) {
+  return String(s || "")
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function parseRssItems(xml) {
+  const out = [];
+  const itemRe = /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
+  let m;
+  while ((m = itemRe.exec(xml)) !== null) {
+    const block = m[1];
+    const tag = (name) => {
+      const r = block.match(new RegExp("<" + name + "\\b[^>]*>([\\s\\S]*?)<\\/" + name + ">", "i"));
+      return r ? xmlDecode(r[1]) : "";
+    };
+    let title = tag("title");
+    const link = tag("link");
+    const source = tag("source");
+    const pub = tag("pubDate");
+    if (!title || !link) continue;
+    let src = source;
+    if (src && title.endsWith(" - " + src)) {
+      title = title.slice(0, title.length - src.length - 3).trim();
+    } else if (!src) {
+      const idx = title.lastIndexOf(" - ");
+      if (idx > 15 && title.length - idx < 45) {
+        src = title.slice(idx + 3).trim();
+        title = title.slice(0, idx).trim();
+      }
+    }
+    const ts = pub ? Math.floor(Date.parse(pub) / 1000) : 0;
+    out.push({ title, link, source: src || "Haber", ts: isFinite(ts) && ts > 0 ? ts : 0 });
+  }
+  return out;
+}
+
+function cleanNewsCompany(name) {
+  return String(name || "")
+    .replace(/\b(T\.A\.S\.|A\.S\.|A\.O\.|T\.A\.Ş\.|A\.Ş\.|SANAYI|SANAYİ|TICARET|TİCARET|VE|TURK|TÜRK|ANONIM|ANONİM|SIRKETI|ŞİRKETİ)\b/gi, " ")
+    .replace(/[.,()]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .split(" ")
+    .slice(0, 3)
+    .join(" ");
+}
+
+async function fetchGoogleNewsRss(ctx, query) {
+  if (!spend(ctx)) throw new HttpError("Alt istek siniri doldu.", 429);
+  const url = "https://news.google.com/rss/search?q=" + encodeURIComponent(query) + "&hl=tr&gl=TR&ceid=TR:tr";
+  const res = await fetch(url, {
+    headers: { "User-Agent": UA, Accept: "application/rss+xml, application/xml, text/xml, */*" },
+  });
+  if (!res.ok) throw new HttpError("Haber kaynagi hata verdi (" + res.status + ")", 502);
+  const xml = await res.text();
+  return parseRssItems(xml);
+}
+
+async function buildNews(ctx, mode, q, code, name, codesList) {
+  let queries = [];
+  if (q) {
+    queries = [q + " (hisse OR borsa OR BIST OR şirket) when:30d"];
+  } else if (mode === "stock" && code) {
+    const shortName = cleanNewsCompany(name);
+    const term = shortName && shortName.toUpperCase() !== code.toUpperCase()
+      ? '("' + code + '" OR "' + shortName + '")'
+      : '"' + code + '"';
+    queries = [term + " (hisse OR borsa OR BIST OR KAP) when:30d"];
+  } else if (mode === "fav" && codesList.length) {
+    const slice = codesList.slice(0, 12);
+    for (let i = 0; i < slice.length; i += 6) {
+      const grp = slice.slice(i, i + 6).map((c) => '"' + c + '"').join(" OR ");
+      queries.push("(" + grp + ") (hisse OR borsa OR BIST OR KAP) when:14d");
+    }
+  } else {
+    queries = ['("BIST 100" OR "Borsa İstanbul" OR "KAP") (hisse OR şirket OR bilanço OR temettü) when:7d'];
+  }
+
+  const results = await Promise.all(queries.map((qr) => fetchGoogleNewsRss(ctx, qr).catch(() => [])));
+  const seen = new Set();
+  const merged = [];
+  results.forEach((arr) => arr.forEach((it) => {
+    const k = it.title.toLowerCase().slice(0, 70);
+    if (seen.has(k)) return;
+    seen.add(k);
+    merged.push(it);
+  }));
+  merged.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  return { updated: nowTs(), mode, query: queries[0] || "", count: Math.min(merged.length, 40), items: merged.slice(0, 40) };
+}
+
+// ---------------------------------------------------------------------------
 // Durum senkronu (KV)
 // ---------------------------------------------------------------------------
 const STATE_KEY = "state";
@@ -1171,6 +1275,21 @@ async function handle(request, env) {
       return reply({ symbol: sym, summary: value, available: !!value, source: "yahoo" });
     } catch (e) {
       return reply({ symbol: sym, summary: null, available: false });
+    }
+  }
+
+  if (path === "/api/news") {
+    const mode = (url.searchParams.get("mode") || "market").trim().toLowerCase();
+    const q = (url.searchParams.get("q") || "").trim().slice(0, 80);
+    const code = (url.searchParams.get("code") || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
+    const name = (url.searchParams.get("name") || "").trim().slice(0, 80);
+    const codesList = (url.searchParams.get("codes") || "").split(",").map((s) => s.trim().toUpperCase().replace(/[^A-Z0-9]/g, "")).filter(Boolean).slice(0, 12);
+    const ckey = ["news", mode, q, code, codesList.slice().sort().join(",")].join("|");
+    try {
+      const { value } = await memo(ckey, NEWS_TTL, () => buildNews(ctx, mode, q, code, name, codesList));
+      return reply(value);
+    } catch (e) {
+      return reply({ error: "Haberler alinamadi: " + (e && e.message ? e.message : e) }, 502);
     }
   }
 
