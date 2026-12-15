@@ -256,6 +256,7 @@
       "btnRisk", "riskOverlay", "riskTitle", "riskCapital", "riskPct", "riskEntry", "riskStop", "riskTarget", "riskComm", "riskResult", "btnRiskClose", "btnRiskBack",
       "btnDetail", "detailOverlay", "detailTitle", "detailBody", "detailFoot", "detailNewest", "btnDetailClose", "btnDetailBack",
       "btnData", "dataOverlay", "dataTitle", "dataPre", "dataFoot", "btnDataCopy", "dataCopyLabel", "btnDataRefresh", "btnDataClose", "btnDataBack",
+      "btnNews", "newsOverlay", "newsTabs", "newsTabStock", "newsSearch", "btnNewsSearchGo", "btnNewsSearchClear", "newsBody", "newsFoot", "btnNewsRefresh", "btnNewsClose", "btnNewsBack",
       "btnScanner", "scannerOverlay", "scannerBody", "scannerFoot", "scannerTabs", "scannerHideRisen",
       "btnScannerRefresh", "btnScannerClose", "btnScannerBack",
       "stocksFilter", "stocksToolbar", "cryptoFilter", "btnStocks", "stocksOverlay", "stocksBody", "stocksFoot", "stocksTabs", "btnStocksRefresh", "btnStocksClose", "btnStocksBack",
@@ -5496,6 +5497,152 @@
   }
 
   // ============================================================
+  // Haberler (BIST 100 / Seçili Hisse / Favorilerim — Google News RSS)
+  // ============================================================
+  const newsState = { tab: "stock", q: "", items: [], updated: 0, loading: false, error: "", seq: 0, cache: {} };
+
+  function newsOpen() {
+    return el.newsOverlay && !el.newsOverlay.classList.contains("hidden");
+  }
+
+  function syncNewsTabs() {
+    if (el.newsTabStock) {
+      el.newsTabStock.textContent = state.code ? state.code : "Seçili Hisse";
+    }
+    if (el.newsTabs) {
+      el.newsTabs.querySelectorAll("[data-nw-tab]").forEach((b) => {
+        b.classList.toggle("active", !newsState.q && b.dataset.nwTab === newsState.tab);
+      });
+    }
+    if (el.btnNewsSearchClear) {
+      el.btnNewsSearchClear.classList.toggle("hidden", !newsState.q && !(el.newsSearch && el.newsSearch.value.trim()));
+    }
+  }
+
+  function fmtNewsTime(ts) {
+    if (!ts) return "";
+    const diff = Math.max(0, Math.floor(Date.now() / 1000) - ts);
+    if (diff < 3600) return Math.max(1, Math.floor(diff / 60)) + " dk önce";
+    if (diff < 86400) return Math.floor(diff / 3600) + " saat önce";
+    if (diff < 7 * 86400) return Math.floor(diff / 86400) + " gün önce";
+    const d = new Date(ts * 1000);
+    return d.toLocaleDateString("tr-TR", { day: "2-digit", month: "2-digit", year: "numeric" });
+  }
+
+  function renderNews() {
+    if (!el.newsBody) return;
+    syncNewsTabs();
+    if (newsState.loading && !newsState.items.length) {
+      el.newsBody.innerHTML = '<div class="sc-empty">Haberler yükleniyor…</div>';
+      el.newsFoot.innerHTML = "<span>Yükleniyor…</span>";
+      return;
+    }
+    if (newsState.error && !newsState.items.length) {
+      el.newsBody.innerHTML = '<div class="sc-empty">Haberler alınamadı: ' + esc(newsState.error) + "</div>";
+      el.newsFoot.innerHTML = "<span>Hata</span>";
+      return;
+    }
+    if (!newsState.items.length) {
+      el.newsBody.innerHTML = '<div class="sc-empty">Bu seçim için güncel haber bulunamadı.</div>';
+      el.newsFoot.innerHTML = "<span>0 haber</span>";
+      return;
+    }
+    el.newsBody.innerHTML = '<div class="nw-list">' + newsState.items.map((it) => {
+      const tStr = fmtNewsTime(it.ts);
+      const exact = it.ts ? new Date(it.ts * 1000).toLocaleString("tr-TR") : "";
+      return (
+        '<a class="nw-item" href="' + esc(it.link) + '" target="_blank" rel="noopener noreferrer">' +
+        '<div class="nw-title">' + esc(it.title) + "</div>" +
+        '<div class="nw-meta">' +
+        '<span class="nw-src">' + esc(it.source || "Haber") + "</span>" +
+        (tStr ? '<span class="nw-time" title="' + esc(exact) + '">' + esc(tStr) + "</span>" : "") +
+        "</div></a>"
+      );
+    }).join("") + "</div>";
+
+    const tabLabel = newsState.q
+      ? 'Arama: "' + newsState.q + '"'
+      : (newsState.tab === "stock" ? (state.code || "Seçili Hisse") : newsState.tab === "fav" ? "Favorilerim" : "BIST 100 / Piyasa");
+    el.newsFoot.innerHTML =
+      "<span>" + esc(tabLabel) + " · " + newsState.items.length + " haber</span>" +
+      (newsState.updated ? "<span>Güncellendi " + new Date(newsState.updated * 1000).toLocaleTimeString("tr-TR") + "</span>" : "") +
+      '<span class="sc-foot-note">Kaynak: Google News (Türkçe). Haberlere tıklayınca yeni sekmede açılır.</span>';
+  }
+
+  async function loadNews(force) {
+    const mode = newsState.tab;
+    const q = newsState.q;
+    const code = state.code || (state.symbol || "").replace(/\.IS$/i, "");
+    const name = state.name || "";
+    const favCodes = (state.favorites || [])
+      .filter((s) => /\.IS$/i.test(s) && !/^XU\d+/i.test(s))
+      .map((s) => s.replace(/\.IS$/i, "").toUpperCase())
+      .slice(0, 12);
+
+    if (!q && mode === "fav" && !favCodes.length) {
+      newsState.loading = false;
+      newsState.error = "";
+      newsState.items = [];
+      newsState.updated = 0;
+      el.newsBody.innerHTML = '<div class="sc-empty">Favori listenizde BIST hissesi yok. Sol/sağ listeden ★ ile hisse ekleyebilir veya "BIST 100 / Piyasa" sekmesine bakabilirsiniz.</div>';
+      el.newsFoot.innerHTML = "<span>Favorilerim · 0 haber</span>";
+      syncNewsTabs();
+      return;
+    }
+
+    const params = new URLSearchParams();
+    params.set("mode", mode);
+    if (q) params.set("q", q);
+    else if (mode === "stock") { params.set("code", code); params.set("name", name); }
+    else if (mode === "fav") { params.set("codes", favCodes.join(",")); }
+
+    const ckey = params.toString();
+    const cached = newsState.cache[ckey];
+    if (!force && cached && Date.now() - cached.at < 3 * 60 * 1000) {
+      newsState.items = cached.items;
+      newsState.updated = cached.updated;
+      newsState.error = "";
+      newsState.loading = false;
+      renderNews();
+      return;
+    }
+
+    const seq = ++newsState.seq;
+    newsState.loading = true;
+    newsState.error = "";
+    if (!cached) newsState.items = [];
+    renderNews();
+
+    try {
+      const r = await apiFetch(API + "/api/news?" + ckey);
+      const d = await r.json().catch(() => ({}));
+      if (seq !== newsState.seq) return;
+      if (!r.ok) throw new Error(d.error || "HTTP " + r.status);
+      newsState.items = Array.isArray(d.items) ? d.items : [];
+      newsState.updated = d.updated || Math.floor(Date.now() / 1000);
+      newsState.cache[ckey] = { at: Date.now(), items: newsState.items, updated: newsState.updated };
+    } catch (e) {
+      if (seq !== newsState.seq) return;
+      newsState.error = String(e && e.message ? e.message : e).slice(0, 120);
+    } finally {
+      if (seq === newsState.seq) {
+        newsState.loading = false;
+        if (newsOpen()) renderNews();
+      }
+    }
+  }
+
+  function openNews() {
+    el.newsOverlay.classList.remove("hidden");
+    syncNewsTabs();
+    loadNews(false);
+  }
+
+  function closeNews() {
+    el.newsOverlay.classList.add("hidden");
+  }
+
+  // ============================================================
   // Scanner sayfası
   // ============================================================
   const SCAN_GROUPS = [
@@ -7724,6 +7871,11 @@
           closeData();
           return;
         }
+        // 2a1b) Haberler açıksa kapat
+        if (newsOpen()) {
+          closeNews();
+          return;
+        }
         // 2a3) Kripto açıksa kapat
         if (cryptoOpen()) {
           closeCrypto();
@@ -7808,6 +7960,36 @@
     if (el.btnDataBack) el.btnDataBack.onclick = closeData;
     if (el.btnDataRefresh) el.btnDataRefresh.onclick = () => loadDataReport(true);
     if (el.btnDataCopy) el.btnDataCopy.onclick = copyDataReport;
+    if (el.btnNews) el.btnNews.onclick = openNews;
+    if (el.btnNewsClose) el.btnNewsClose.onclick = closeNews;
+    if (el.btnNewsBack) el.btnNewsBack.onclick = closeNews;
+    if (el.btnNewsRefresh) el.btnNewsRefresh.onclick = () => loadNews(true);
+    if (el.newsTabs) {
+      el.newsTabs.querySelectorAll("[data-nw-tab]").forEach((b) => {
+        b.onclick = () => {
+          newsState.tab = b.dataset.nwTab;
+          newsState.q = "";
+          if (el.newsSearch) el.newsSearch.value = "";
+          loadNews(false);
+        };
+      });
+    }
+    const runNewsSearch = () => {
+      newsState.q = (el.newsSearch ? el.newsSearch.value : "").trim();
+      loadNews(true);
+    };
+    if (el.btnNewsSearchGo) el.btnNewsSearchGo.onclick = runNewsSearch;
+    if (el.newsSearch) {
+      el.newsSearch.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); runNewsSearch(); } };
+      el.newsSearch.oninput = () => syncNewsTabs();
+    }
+    if (el.btnNewsSearchClear) {
+      el.btnNewsSearchClear.onclick = () => {
+        newsState.q = "";
+        if (el.newsSearch) el.newsSearch.value = "";
+        loadNews(false);
+      };
+    }
     if (el.detailNewest) {
       el.detailNewest.onchange = () => {
         detailNewestFirst = el.detailNewest.checked;

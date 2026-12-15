@@ -82,6 +82,7 @@
         <div id="alertsMenu" class="dropdown dropdown-right hidden"></div>
       </div>
       <button class="nav-btn" id="btnPortfolio" title="Portföyüm">Portföy</button>
+      <button class="nav-btn" id="btnNews" title="BIST 100 ve şirket haberleri">Haberler</button>
       <button id="btnLogout" class="icon-btn hidden" title="Çıkış yap (oturumu kilitle)">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
@@ -342,6 +343,29 @@
           </div>
           <div class="sc-body data-body"><pre id="dataPre" class="data-pre"></pre></div>
           <div class="hm-foot" id="dataFoot"></div>
+        </div>
+        <div id="newsOverlay" class="heatmap-overlay hidden">
+          <div class="hm-head sc-head">
+            <span class="hm-title">Haberler</span>
+            <span class="hm-seg" id="newsTabs">
+              <button data-nw-tab="stock" id="newsTabStock" title="Grafikte açık olan hissenin haberleri">Seçili Hisse</button>
+              <button data-nw-tab="fav" title="Favori listenizdeki hisselerin haberleri">★ Favorilerim</button>
+              <button data-nw-tab="market" title="BIST 100 ve Borsa İstanbul şirket haberleri">BIST 100 / Piyasa</button>
+            </span>
+            <button class="overlay-back" id="btnNewsRefresh" title="Haberleri yenile">Yenile</button>
+            <button class="hm-close" id="btnNewsClose" title="Kapat (Esc)">×</button>
+            <button class="overlay-back" id="btnNewsBack" title="Grafiğe dön (Esc)">
+              ◀ Grafiğe dön
+            </button>
+          </div>
+          <div class="st-filter nw-filter">
+            <input id="newsSearch" class="st-f-q nw-search" type="text" autocomplete="off" spellcheck="false"
+                   placeholder="Hisse veya konu ara (Enter ile Google News'te ara)">
+            <button type="button" class="overlay-back" id="btnNewsSearchGo" title="Yazdığınız terimle haber ara">Ara</button>
+            <button type="button" class="overlay-back hidden" id="btnNewsSearchClear" title="Aramayı temizle">Temizle</button>
+          </div>
+          <div class="sc-body" id="newsBody"></div>
+          <div class="hm-foot" id="newsFoot"></div>
         </div>
         <div id="cryptoOverlay" class="heatmap-overlay hidden">
           <div class="hm-head sc-head">
