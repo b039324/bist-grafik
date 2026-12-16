@@ -5499,7 +5499,7 @@
   // ============================================================
   // Haberler (BIST 100 / Seçili Hisse / Favorilerim — Google News RSS)
   // ============================================================
-  const newsState = { tab: "stock", q: "", items: [], updated: 0, loading: false, error: "", seq: 0, cache: {} };
+  const newsState = { tab: "stock", q: "", items: [], updated: 0, source: "", loading: false, error: "", seq: 0, cache: {} };
 
   function newsOpen() {
     return el.newsOverlay && !el.newsOverlay.classList.contains("hidden");
@@ -5566,7 +5566,7 @@
     el.newsFoot.innerHTML =
       "<span>" + esc(tabLabel) + " · " + newsState.items.length + " haber</span>" +
       (newsState.updated ? "<span>Güncellendi " + new Date(newsState.updated * 1000).toLocaleTimeString("tr-TR") + "</span>" : "") +
-      '<span class="sc-foot-note">Kaynak: Google News (Türkçe). Haberlere tıklayınca yeni sekmede açılır.</span>';
+      '<span class="sc-foot-note">Kaynak: ' + esc(newsState.source || "Google News") + ". Haberlere tıklayınca yeni sekmede açılır.</span>";
   }
 
   async function loadNews(force) {
@@ -5601,6 +5601,7 @@
     if (!force && cached && Date.now() - cached.at < 3 * 60 * 1000) {
       newsState.items = cached.items;
       newsState.updated = cached.updated;
+      newsState.source = cached.source || "";
       newsState.error = "";
       newsState.loading = false;
       renderNews();
@@ -5620,7 +5621,10 @@
       if (!r.ok) throw new Error(d.error || "HTTP " + r.status);
       newsState.items = Array.isArray(d.items) ? d.items : [];
       newsState.updated = d.updated || Math.floor(Date.now() / 1000);
-      newsState.cache[ckey] = { at: Date.now(), items: newsState.items, updated: newsState.updated };
+      newsState.source = d.source || "";
+      if (newsState.items.length) {
+        newsState.cache[ckey] = { at: Date.now(), items: newsState.items, updated: newsState.updated, source: newsState.source };
+      }
     } catch (e) {
       if (seq !== newsState.seq) return;
       newsState.error = String(e && e.message ? e.message : e).slice(0, 120);
