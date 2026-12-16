@@ -788,7 +788,7 @@ function xmlDecode(s) {
     .trim();
 }
 
-function parseRssItems(xml) {
+function parseRssItems(xml, defaultSource) {
   const out = [];
   const itemRe = /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
   let m;
@@ -800,8 +800,8 @@ function parseRssItems(xml) {
     };
     let title = tag("title");
     const link = tag("link");
-    const source = tag("source");
-    const pub = tag("pubDate");
+    const source = tag("source") || tag("news:Source") || tag("dc:creator");
+    const pub = tag("pubDate") || tag("dc:date");
     if (!title || !link) continue;
     let src = source;
     if (src && title.endsWith(" - " + src)) {
@@ -814,7 +814,7 @@ function parseRssItems(xml) {
       }
     }
     const ts = pub ? Math.floor(Date.parse(pub) / 1000) : 0;
-    out.push({ title, link, source: src || "Haber", ts: isFinite(ts) && ts > 0 ? ts : 0 });
+    out.push({ title, link, source: src || defaultSource || "Haber", ts: isFinite(ts) && ts > 0 ? ts : 0 });
   }
   return out;
 }
@@ -830,48 +830,108 @@ function cleanNewsCompany(name) {
     .join(" ");
 }
 
-async function fetchGoogleNewsRss(ctx, query) {
-  if (!spend(ctx)) throw new HttpError("Alt istek siniri doldu.", 429);
-  const url = "https://news.google.com/rss/search?q=" + encodeURIComponent(query) + "&hl=tr&gl=TR&ceid=TR:tr";
+async function fetchRssUrl(ctx, url, defaultSource) {
+  if (!spend(ctx)) return [];
   const res = await fetch(url, {
-    headers: { "User-Agent": UA, Accept: "application/rss+xml, application/xml, text/xml, */*" },
+    headers: { "User-Agent": UA, Accept: "application/rss+xml, application/xml, text/xml, */*", "Accept-Language": "tr-TR,tr;q=0.9,en;q=0.8" },
   });
-  if (!res.ok) throw new HttpError("Haber kaynagi hata verdi (" + res.status + ")", 502);
+  if (!res.ok) return [];
   const xml = await res.text();
-  return parseRssItems(xml);
+  return parseRssItems(xml, defaultSource);
 }
 
-async function buildNews(ctx, mode, q, code, name, codesList) {
-  let queries = [];
-  if (q) {
-    queries = [q + " (hisse OR borsa OR BIST OR şirket) when:30d"];
-  } else if (mode === "stock" && code) {
-    const shortName = cleanNewsCompany(name);
-    const term = shortName && shortName.toUpperCase() !== code.toUpperCase()
-      ? '("' + code + '" OR "' + shortName + '")'
-      : '"' + code + '"';
-    queries = [term + " (hisse OR borsa OR BIST OR KAP) when:30d"];
-  } else if (mode === "fav" && codesList.length) {
-    const slice = codesList.slice(0, 12);
-    for (let i = 0; i < slice.length; i += 6) {
-      const grp = slice.slice(i, i + 6).map((c) => '"' + c + '"').join(" OR ");
-      queries.push("(" + grp + ") (hisse OR borsa OR BIST OR KAP) when:14d");
-    }
-  } else {
-    queries = ['("BIST 100" OR "Borsa İstanbul" OR "KAP") (hisse OR şirket OR bilanço OR temettü) when:7d'];
-  }
+async function fetchGoogleNewsRss(ctx, query) {
+  const url = "https://news.google.com/rss/search?q=" + encodeURIComponent(query) + "&hl=tr&gl=TR&ceid=TR:tr";
+  return await fetchRssUrl(ctx, url, "Google News");
+}
 
-  const results = await Promise.all(queries.map((qr) => fetchGoogleNewsRss(ctx, qr).catch(() => [])));
+async function fetchBingNewsRss(ctx, query) {
+  const url = "https://www.bing.com/news/search?q=" + encodeURIComponent(query) + "&format=rss&mkt=tr-TR&setlang=tr";
+  return await fetchRssUrl(ctx, url, "Bing News");
+}
+
+async function fetchYahooNews(ctx, q) {
+  if (!spend(ctx)) return [];
+  const url = "https://query1.finance.yahoo.com/v1/finance/search?q=" + encodeURIComponent(q) + "&newsCount=20&quotesCount=0";
+  const res = await fetch(url, { headers: V7_HEADERS });
+  if (!res.ok) return [];
+  const d = await res.json();
+  const list = (d && d.news) || [];
+  return list.filter((n) => n && n.title && n.link).map((n) => ({
+    title: String(n.title).trim(),
+    link: String(n.link),
+    source: n.publisher || "Yahoo Finance",
+    ts: isNum(n.providerPublishTime) ? Math.floor(n.providerPublishTime) : 0,
+  }));
+}
+
+function mergeNewsLists(lists) {
   const seen = new Set();
   const merged = [];
-  results.forEach((arr) => arr.forEach((it) => {
+  lists.forEach((arr) => (arr || []).forEach((it) => {
     const k = it.title.toLowerCase().slice(0, 70);
     if (seen.has(k)) return;
     seen.add(k);
     merged.push(it);
   }));
   merged.sort((a, b) => (b.ts || 0) - (a.ts || 0));
-  return { updated: nowTs(), mode, query: queries[0] || "", count: Math.min(merged.length, 40), items: merged.slice(0, 40) };
+  return merged.slice(0, 40);
+}
+
+async function buildNews(ctx, mode, q, code, name, codesList) {
+  let gQueries = [];
+  let bQueries = [];
+  if (q) {
+    gQueries = [q + " (hisse OR borsa OR BIST OR şirket) when:30d"];
+    bQueries = [q + " borsa hisse"];
+  } else if (mode === "stock" && code) {
+    const shortName = cleanNewsCompany(name);
+    const term = shortName && shortName.toUpperCase() !== code.toUpperCase()
+      ? '("' + code + '" OR "' + shortName + '")'
+      : '"' + code + '"';
+    gQueries = [term + " (hisse OR borsa OR BIST OR KAP) when:30d"];
+    bQueries = [code + (shortName ? " " + shortName : "") + " hisse borsa"];
+  } else if (mode === "fav" && codesList.length) {
+    const slice = codesList.slice(0, 12);
+    for (let i = 0; i < slice.length; i += 6) {
+      const grp = slice.slice(i, i + 6).map((c) => '"' + c + '"').join(" OR ");
+      gQueries.push("(" + grp + ") (hisse OR borsa OR BIST OR KAP) when:14d");
+      bQueries.push(slice.slice(i, i + 4).join(" OR ") + " hisse borsa");
+    }
+  } else {
+    gQueries = ['("BIST 100" OR "Borsa İstanbul" OR "KAP") (hisse OR şirket OR bilanço OR temettü) when:7d'];
+    bQueries = ["BIST 100 Borsa İstanbul hisse"];
+  }
+
+  // 1) Google News RSS
+  let provider = "Google News";
+  let merged = mergeNewsLists(await Promise.all(gQueries.map((qr) => fetchGoogleNewsRss(ctx, qr).catch(() => []))));
+
+  // 2) Yedek: Bing News Turkce RSS
+  if (!merged.length) {
+    provider = "Bing News";
+    merged = mergeNewsLists(await Promise.all(bQueries.map((qr) => fetchBingNewsRss(ctx, qr).catch(() => []))));
+  }
+
+  // 3) Yedek: Dogrudan Turkce Ekonomi RSS (piyasa) veya Yahoo Finance News (hisse)
+  if (!merged.length) {
+    if (mode === "market" && !q) {
+      provider = "Bloomberg HT / Ekonomim";
+      const feeds = [
+        ["https://www.bloomberght.com/rss", "Bloomberg HT"],
+        ["https://www.ekonomim.com/export/rss", "Ekonomim"],
+        ["https://www.dunya.com/rss", "Dünya"],
+      ];
+      merged = mergeNewsLists(await Promise.all(feeds.map(([u, s]) => fetchRssUrl(ctx, u, s).catch(() => []))));
+    } else {
+      provider = "Yahoo Finance";
+      const yq = q || (code ? code + ".IS" : (codesList[0] ? codesList[0] + ".IS" : "XU100.IS"));
+      merged = mergeNewsLists([await fetchYahooNews(ctx, yq).catch(() => [])]);
+    }
+  }
+
+  if (!merged.length) throw new HttpError("Haber kaynaklari su an yanit vermedi, birazdan tekrar deneyin.", 502);
+  return { updated: nowTs(), mode, source: provider, query: gQueries[0] || "", count: merged.length, items: merged };
 }
 
 // ---------------------------------------------------------------------------
