@@ -827,11 +827,21 @@ function cleanNewsCompany(name) {
     .join(" ");
 }
 
+async function fetchTimeout(url, opts, ms) {
+  const ctl = typeof AbortController === "function" ? new AbortController() : null;
+  const t = ctl ? setTimeout(() => ctl.abort(), ms || 4000) : null;
+  try {
+    return await fetch(url, Object.assign({}, opts || {}, ctl ? { signal: ctl.signal } : {}));
+  } finally {
+    if (t) clearTimeout(t);
+  }
+}
+
 async function fetchRssUrl(ctx, url, defaultSource) {
   if (!spend(ctx)) return [];
-  const res = await fetch(url, {
+  const res = await fetchTimeout(url, {
     headers: { "User-Agent": UA, Accept: "application/rss+xml, application/xml, text/xml, */*", "Accept-Language": "tr-TR,tr;q=0.9,en;q=0.8" },
-  });
+  }, 4500);
   if (!res.ok) return [];
   const xml = await res.text();
   return parseRssItems(xml, defaultSource);
@@ -990,69 +1000,43 @@ async function fetchKapDirect(ctx, filterCode) {
     Referer: "https://www.kap.org.tr/tr/",
     Origin: "https://www.kap.org.tr",
   };
-  const mkSig = (ms) => (typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined);
-  let timedOut = false;
-  // 1) Son canli KAP bildirimleri (GET /tr/api/disclosures)
   if (spend(ctx)) {
     try {
-      const r = await fetch("https://www.kap.org.tr/tr/api/disclosures", { headers: kapHdr, signal: mkSig(3500) });
+      const r = await fetchTimeout("https://www.kap.org.tr/tr/api/disclosures", { headers: kapHdr }, 3000);
       if (r.ok) {
-        const rows = await r.json();
-        const items = normalizeKapRows(rows, filterCode);
-        if (items.length) return items;
+        const ct = r.headers && r.headers.get ? (r.headers.get("content-type") || "") : "";
+        if (ct.indexOf("json") >= 0) {
+          const rows = await r.json();
+          const items = normalizeKapRows(rows, filterCode);
+          if (items.length) return items;
+        }
       }
-    } catch (e) {
-      timedOut = true;
-    }
-  }
-  // Ilk istek zaman asimina ugradiysa (bulut IP paketi dusuruluyorsa) ikinci KAP isteginde bekleme
-  if (timedOut) return [];
-  // 2) Son 14 gunluk sorgu (POST /tr/api/memberDisclosureQuery)
-  if (spend(ctx)) {
-    try {
-      const toD = new Date(Date.now() + IST_OFFSET * 1000);
-      const frD = new Date(toD.getTime() - 14 * 86400 * 1000);
-      const iso = (d) => d.toISOString().slice(0, 10);
-      const payload = {
-        fromDate: iso(frD), toDate: iso(toD), year: "", prd: "", term: "", ruleType: "",
-        bdkReview: "", disclosureClass: "", index: "", market: "", isLate: "", subjectList: [],
-        mkkMemberOidList: [], inactiveMkkMemberOidList: [], bdkMemberOidList: [],
-        mainSector: "", sector: "", subSector: "", memberType: "IGS", fromSrc: "N", srcCategory: "",
-        discIndex: [],
-      };
-      const r2 = await fetch("https://www.kap.org.tr/tr/api/memberDisclosureQuery", {
-        method: "POST",
-        headers: { ...kapHdr, "Content-Type": "application/json; charset=UTF-8" },
-        body: JSON.stringify(payload),
-        signal: mkSig(3500),
-      });
-      if (r2.ok) {
-        const rows2 = await r2.json();
-        const items2 = normalizeKapRows(rows2, filterCode);
-        if (items2.length) return items2;
-      }
-    } catch (e) { /* yedek kaynak denenir */ }
+    } catch (e) { /* zaman asimi veya engel */ }
   }
   return [];
 }
 
 async function buildKapNews(ctx, q, code) {
   const filter = q || code || "";
-  const direct = await fetchKapDirect(ctx, filter);
+  const bq = (filter ? filter + " " : "") + "KAP bildirimi borsa";
+  // KAP ve Bing yedegini paralel calistir: KAP bulut IP'sini dusurse bile en cok 3-4 sn surer
+  const [direct, bing] = await Promise.all([
+    fetchKapDirect(ctx, filter).catch(() => []),
+    fetchBingNewsRss(ctx, bq).catch(() => []),
+  ]);
   if (direct.length) {
     return { updated: nowTs(), mode: "kap", source: "KAP (kap.org.tr)", query: filter, count: direct.length, items: direct };
   }
-  // KAP bulut IP'sini engellerse Google / Bing uzerinden KAP bildirim haberleri yedegi
-  const gq = (filter ? '"' + filter + '" ' : "") + '("KAP" OR "Kamuyu Aydınlatma Platformu" OR site:kap.org.tr) when:14d';
-  const bq = (filter ? filter + " " : "") + "KAP bildirimi borsa";
-  let provider = "KAP (Google News yedeği)";
-  let merged = mergeNewsLists([await fetchGoogleNewsRss(ctx, gq).catch(() => [])]);
-  if (!merged.length) {
-    provider = "KAP (Bing News yedeği)";
-    merged = mergeNewsLists([await fetchBingNewsRss(ctx, bq).catch(() => [])]);
+  const mergedBing = mergeNewsLists([bing]);
+  if (mergedBing.length) {
+    return { updated: nowTs(), mode: "kap", source: "KAP (Bing News yedeği)", query: filter, count: mergedBing.length, items: mergedBing };
   }
-  if (!merged.length) throw new HttpError("KAP bildirimleri su an alinamadi.", 502);
-  return { updated: nowTs(), mode: "kap", source: provider, query: filter, count: merged.length, items: merged };
+  const gq = (filter ? '"' + filter + '" ' : "") + '("KAP" OR "Kamuyu Aydınlatma Platformu") when:14d';
+  const mergedG = mergeNewsLists([await fetchGoogleNewsRss(ctx, gq).catch(() => [])]);
+  if (mergedG.length) {
+    return { updated: nowTs(), mode: "kap", source: "KAP (Google News yedeği)", query: filter, count: mergedG.length, items: mergedG };
+  }
+  throw new HttpError("KAP bildirimleri su an alinamadi.", 502);
 }
 
 // ---------------------------------------------------------------------------
