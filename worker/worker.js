@@ -990,17 +990,23 @@ async function fetchKapDirect(ctx, filterCode) {
     Referer: "https://www.kap.org.tr/tr/",
     Origin: "https://www.kap.org.tr",
   };
+  const mkSig = (ms) => (typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined);
+  let timedOut = false;
   // 1) Son canli KAP bildirimleri (GET /tr/api/disclosures)
   if (spend(ctx)) {
     try {
-      const r = await fetch("https://www.kap.org.tr/tr/api/disclosures", { headers: kapHdr });
+      const r = await fetch("https://www.kap.org.tr/tr/api/disclosures", { headers: kapHdr, signal: mkSig(3500) });
       if (r.ok) {
         const rows = await r.json();
         const items = normalizeKapRows(rows, filterCode);
         if (items.length) return items;
       }
-    } catch (e) { /* yedek uc denenir */ }
+    } catch (e) {
+      timedOut = true;
+    }
   }
+  // Ilk istek zaman asimina ugradiysa (bulut IP paketi dusuruluyorsa) ikinci KAP isteginde bekleme
+  if (timedOut) return [];
   // 2) Son 14 gunluk sorgu (POST /tr/api/memberDisclosureQuery)
   if (spend(ctx)) {
     try {
@@ -1018,6 +1024,7 @@ async function fetchKapDirect(ctx, filterCode) {
         method: "POST",
         headers: { ...kapHdr, "Content-Type": "application/json; charset=UTF-8" },
         body: JSON.stringify(payload),
+        signal: mkSig(3500),
       });
       if (r2.ok) {
         const rows2 = await r2.json();
