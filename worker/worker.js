@@ -931,6 +931,123 @@ async function buildNews(ctx, mode, q, code, name, codesList) {
   return { updated: nowTs(), mode, source: provider, query: gQueries[0] || "", count: merged.length, items: merged };
 }
 
+function parseKapDate(s) {
+  const str = String(s || "").trim();
+  if (!str) return 0;
+  // "17.12.2026 18:15:20" veya "17.12.26 18:15"
+  const m = str.match(/^(\d{2})\.(\d{2})\.(\d{2,4})(?:\s+(\d{2}):(\d{2})(?::(\d{2}))?)?/);
+  if (m) {
+    const dd = +m[1], mm = +m[2], yy = m[3].length === 2 ? 2000 + (+m[3]) : +m[3];
+    const hh = +(m[4] || 0), mi = +(m[5] || 0), ss = +(m[6] || 0);
+    return Math.floor(Date.UTC(yy, mm - 1, dd, hh, mi, ss) / 1000) - IST_OFFSET;
+  }
+  // "Bugün 18:15" / "Dün 17:40"
+  const rel = str.match(/^(Bug[üu]n|D[üu]n)\s+(\d{2}):(\d{2})/i);
+  if (rel) {
+    const nowIst = new Date(Date.now() + IST_OFFSET * 1000);
+    if (/^d/i.test(rel[1])) nowIst.setUTCDate(nowIst.getUTCDate() - 1);
+    return Math.floor(Date.UTC(nowIst.getUTCFullYear(), nowIst.getUTCMonth(), nowIst.getUTCDate(), +rel[2], +rel[3], 0) / 1000) - IST_OFFSET;
+  }
+  const parsed = Date.parse(str);
+  return isFinite(parsed) && parsed > 0 ? Math.floor(parsed / 1000) : 0;
+}
+
+function normalizeKapRows(rows, filterCode) {
+  const out = [];
+  const fUp = String(filterCode || "").trim().toUpperCase();
+  (Array.isArray(rows) ? rows : []).forEach((row) => {
+    const b = (row && row.basic) || row || {};
+    const id = b.disclosureIndex || b.id;
+    const title = String(b.title || b.subject || "").trim();
+    if (!id || !title) return;
+    const rawCodes = Array.isArray(b.stockCodes) ? b.stockCodes.join(", ") : String(b.stockCodes || "");
+    const codes = rawCodes.replace(/\s+/g, " ").trim().toUpperCase();
+    const comp = String(b.companyName || b.companyTitle || "").trim();
+    if (fUp) {
+      const hay = (codes + " " + comp + " " + title).toUpperCase();
+      if (hay.indexOf(fUp) < 0) return;
+    }
+    const pubText = String(b.publishDate || "").trim();
+    const ts = parseKapDate(pubText);
+    const label = codes ? "[" + codes + "] " + title : (comp ? comp + " — " + title : title);
+    out.push({
+      title: label,
+      link: "https://www.kap.org.tr/tr/Bildirim/" + encodeURIComponent(String(id)),
+      source: "KAP" + (codes ? " · " + codes.split(",")[0].trim() : ""),
+      ts,
+      pubText,
+    });
+  });
+  out.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  return out.slice(0, 40);
+}
+
+async function fetchKapDirect(ctx, filterCode) {
+  const kapHdr = {
+    "User-Agent": UA,
+    Accept: "application/json, text/plain, */*",
+    "Accept-Language": "tr-TR,tr;q=0.9,en;q=0.8",
+    Referer: "https://www.kap.org.tr/tr/",
+    Origin: "https://www.kap.org.tr",
+  };
+  // 1) Son canli KAP bildirimleri (GET /tr/api/disclosures)
+  if (spend(ctx)) {
+    try {
+      const r = await fetch("https://www.kap.org.tr/tr/api/disclosures", { headers: kapHdr });
+      if (r.ok) {
+        const rows = await r.json();
+        const items = normalizeKapRows(rows, filterCode);
+        if (items.length) return items;
+      }
+    } catch (e) { /* yedek uc denenir */ }
+  }
+  // 2) Son 14 gunluk sorgu (POST /tr/api/memberDisclosureQuery)
+  if (spend(ctx)) {
+    try {
+      const toD = new Date(Date.now() + IST_OFFSET * 1000);
+      const frD = new Date(toD.getTime() - 14 * 86400 * 1000);
+      const iso = (d) => d.toISOString().slice(0, 10);
+      const payload = {
+        fromDate: iso(frD), toDate: iso(toD), year: "", prd: "", term: "", ruleType: "",
+        bdkReview: "", disclosureClass: "", index: "", market: "", isLate: "", subjectList: [],
+        mkkMemberOidList: [], inactiveMkkMemberOidList: [], bdkMemberOidList: [],
+        mainSector: "", sector: "", subSector: "", memberType: "IGS", fromSrc: "N", srcCategory: "",
+        discIndex: [],
+      };
+      const r2 = await fetch("https://www.kap.org.tr/tr/api/memberDisclosureQuery", {
+        method: "POST",
+        headers: { ...kapHdr, "Content-Type": "application/json; charset=UTF-8" },
+        body: JSON.stringify(payload),
+      });
+      if (r2.ok) {
+        const rows2 = await r2.json();
+        const items2 = normalizeKapRows(rows2, filterCode);
+        if (items2.length) return items2;
+      }
+    } catch (e) { /* yedek kaynak denenir */ }
+  }
+  return [];
+}
+
+async function buildKapNews(ctx, q, code) {
+  const filter = q || code || "";
+  const direct = await fetchKapDirect(ctx, filter);
+  if (direct.length) {
+    return { updated: nowTs(), mode: "kap", source: "KAP (kap.org.tr)", query: filter, count: direct.length, items: direct };
+  }
+  // KAP bulut IP'sini engellerse Google / Bing uzerinden KAP bildirim haberleri yedegi
+  const gq = (filter ? '"' + filter + '" ' : "") + '("KAP" OR "Kamuyu Aydınlatma Platformu" OR site:kap.org.tr) when:14d';
+  const bq = (filter ? filter + " " : "") + "KAP bildirimi borsa";
+  let provider = "KAP (Google News yedeği)";
+  let merged = mergeNewsLists([await fetchGoogleNewsRss(ctx, gq).catch(() => [])]);
+  if (!merged.length) {
+    provider = "KAP (Bing News yedeği)";
+    merged = mergeNewsLists([await fetchBingNewsRss(ctx, bq).catch(() => [])]);
+  }
+  if (!merged.length) throw new HttpError("KAP bildirimleri su an alinamadi.", 502);
+  return { updated: nowTs(), mode: "kap", source: provider, query: filter, count: merged.length, items: merged };
+}
+
 // ---------------------------------------------------------------------------
 // Durum senkronu (KV)
 // ---------------------------------------------------------------------------
@@ -1343,7 +1460,10 @@ async function handle(request, env) {
     const codesList = (url.searchParams.get("codes") || "").split(",").map((s) => s.trim().toUpperCase().replace(/[^A-Z0-9]/g, "")).filter(Boolean).slice(0, 12);
     const ckey = ["news", mode, q, code, codesList.slice().sort().join(",")].join("|");
     try {
-      const { value } = await memo(ckey, NEWS_TTL, () => buildNews(ctx, mode, q, code, name, codesList));
+      const loader = mode === "kap"
+        ? () => buildKapNews(ctx, q, code)
+        : () => buildNews(ctx, mode, q, code, name, codesList);
+      const { value } = await memo(ckey, NEWS_TTL, loader);
       return reply(value);
     } catch (e) {
       return reply({ error: "Haberler alinamadi: " + (e && e.message ? e.message : e) }, 502);
