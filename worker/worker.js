@@ -167,6 +167,11 @@ async function yahooV7(ctx, symbols) {
   return out;
 }
 
+function isIndexSym(symbol, meta) {
+  if (meta && String(meta.instrumentType || "").toUpperCase() === "INDEX") return true;
+  return /^(\^|X[A-Z0-9]{2,6}\.IS$)/i.test(String(symbol || ""));
+}
+
 // Gecerli onceki kapanis: pozitif ve fiyattan en fazla %60 uzak
 function v7Prev(map, symbol, price) {
   const r = map && map[String(symbol).toUpperCase()];
@@ -512,9 +517,11 @@ async function buildBarsResponse(ctx, symbol, interval, rng, adjust, skipV7) {
     }
     return { bars, meta, daily, fetched: nowTs() };
   });
-  // Yahoo'nun kendi onceki kapanisi (varsa) gunluk cubuktan turetilenin onune gecer
+  // Yahoo'nun kendi onceki kapanisi (varsa) gunluk cubuktan turetilenin onune gecer.
+  // Endekslerde (XU100, XU030, XBANK vb.) Yahoo v7 seans kapanisinda regularMarketPreviousClose'u
+  // bugunku kapanisa cekip %0.02-%0.03 hatali degisim urettigi icin endekslerde gunluk mum kullanilir.
   let v7prev = null;
-  if (!skipV7 && ctx.env && !symbol.toUpperCase().startsWith(SYNTHETIC_PREFIX)) {
+  if (!skipV7 && ctx.env && !symbol.toUpperCase().startsWith(SYNTHETIC_PREFIX) && !isIndexSym(symbol, value.meta)) {
     const m = (await memo("v7|" + symbol, V7_TTL, () => yahooV7(ctx, [symbol]))).value;
     const lastBar = value.bars[value.bars.length - 1];
     const px = (value.meta && value.meta.regularMarketPrice) || (lastBar && lastBar[4]);
@@ -558,7 +565,7 @@ async function fetchOneQuote(ctx, symbol) {
       const marketTime = meta.regularMarketTime || (daily.length ? daily[daily.length - 1][0] : null);
       if (marketTime) prev = dailyPrevClose(daily, localDayKey(marketTime));
       const yp = v7Prev(ctx.v7map, symbol, price);
-      if (yp) prev = yp;
+      if (yp && (!isIndexSym(symbol, meta) || !prev)) prev = yp;
       if (!prev) prev = meta.regularMarketPreviousClose || meta.previousClose;
       let pct = meta.regularMarketChangePercent;
       if (!isNum(price)) throw new Error("fiyat yok");
