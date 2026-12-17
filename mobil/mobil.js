@@ -6,7 +6,7 @@
 (() => {
 "use strict";
 
-const APP_VER = "2026-12-13 · v15"; // her pakette değiştir
+const APP_VER = "2026-12-17 · v16"; // her pakette değiştir
 const WORKER_URL = ((window.BIST_CONFIG && window.BIST_CONFIG.apiBase) || "").replace(/\/+$/, "");
 const LS_PASS_KEY = "bist_terminal_pass"; // masaüstü sürümle uyumlu anahtar
 const LS_SIG_KEY = "bist_mobil_signals";
@@ -81,7 +81,7 @@ const getPass = () => {
   const p = localStorage.getItem(LS_PASS_KEY);
   if (p) return p;
   try {
-    const c = JSON.parse(localStorage.getItem("bistTerminal.conn.v1") || "{}");
+    const c = JSON.parse(localStorage.getItem("bistTerminal.conn") || "{}");
     if (c && typeof c.pass === "string" && c.pass) return c.pass;
   } catch (e) { /* yoksay */ }
   return "";
