@@ -5567,7 +5567,7 @@
 
     const tabLabel = newsState.q
       ? 'Arama: "' + newsState.q + '"'
-      : (newsState.tab === "stock" ? (state.code || "Seçili Hisse") : newsState.tab === "fav" ? "Favorilerim" : newsState.tab === "kap" ? "KAP Bildirimleri" : "BIST 100 / Piyasa");
+      : (newsState.tab === "stock" ? (state.code || "Seçili Hisse") : newsState.tab === "fav" ? "Favorilerim" : "BIST 100 / Piyasa");
     el.newsFoot.innerHTML =
       "<span>" + esc(tabLabel) + " · " + newsState.items.length + " haber</span>" +
       (newsState.updated ? "<span>Güncellendi " + new Date(newsState.updated * 1000).toLocaleTimeString("tr-TR") + "</span>" : "") +
