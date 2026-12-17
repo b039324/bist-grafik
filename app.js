@@ -5553,8 +5553,8 @@
       return;
     }
     el.newsBody.innerHTML = '<div class="nw-list">' + newsState.items.map((it) => {
-      const tStr = fmtNewsTime(it.ts);
-      const exact = it.ts ? new Date(it.ts * 1000).toLocaleString("tr-TR") : "";
+      const tStr = fmtNewsTime(it.ts) || it.pubText || "";
+      const exact = it.ts ? new Date(it.ts * 1000).toLocaleString("tr-TR") : (it.pubText || "");
       return (
         '<a class="nw-item" href="' + esc(it.link) + '" target="_blank" rel="noopener noreferrer">' +
         '<div class="nw-title">' + esc(it.title) + "</div>" +
@@ -5567,7 +5567,7 @@
 
     const tabLabel = newsState.q
       ? 'Arama: "' + newsState.q + '"'
-      : (newsState.tab === "stock" ? (state.code || "Seçili Hisse") : newsState.tab === "fav" ? "Favorilerim" : "BIST 100 / Piyasa");
+      : (newsState.tab === "stock" ? (state.code || "Seçili Hisse") : newsState.tab === "fav" ? "Favorilerim" : newsState.tab === "kap" ? "KAP Bildirimleri" : "BIST 100 / Piyasa");
     el.newsFoot.innerHTML =
       "<span>" + esc(tabLabel) + " · " + newsState.items.length + " haber</span>" +
       (newsState.updated ? "<span>Güncellendi " + new Date(newsState.updated * 1000).toLocaleTimeString("tr-TR") + "</span>" : "") +
