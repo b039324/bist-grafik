@@ -5620,7 +5620,14 @@
     renderNews();
 
     try {
-      const r = await apiFetch(API + "/api/news?" + ckey);
+      const ctl = typeof AbortController === "function" ? new AbortController() : null;
+      const tmr = ctl ? setTimeout(() => ctl.abort(), 12000) : null;
+      let r;
+      try {
+        r = await apiFetch(API + "/api/news?" + ckey, ctl ? { signal: ctl.signal } : undefined);
+      } finally {
+        if (tmr) clearTimeout(tmr);
+      }
       const d = await r.json().catch(() => ({}));
       if (seq !== newsState.seq) return;
       if (!r.ok) throw new Error(d.error || "HTTP " + r.status);
