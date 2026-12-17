@@ -2771,10 +2771,15 @@
 
   function syncFetchState(init) {
     const ctl = typeof AbortController === "function" ? new AbortController() : null;
-    const t = ctl ? setTimeout(() => ctl.abort(), 8000) : null;
+    const t = ctl ? setTimeout(() => ctl.abort(), 15000) : null;
     const o = Object.assign({}, init || {}, ctl ? { signal: ctl.signal } : {});
     o.headers = Object.assign({}, o.headers || {}, { "X-Pass": conn.pass });
     return fetch(conn.url + "/api/state", o).finally(() => { if (t) clearTimeout(t); });
+  }
+
+  function syncErrText(e) {
+    if (e && (e.name === "AbortError" || /aborted/i.test(String(e.message || "")))) return "zaman aşımı, tekrar denenecek";
+    return (e && e.message) || "hata";
   }
 
   // Bağlantı denemesi: { ok, status, error }
@@ -2922,7 +2927,7 @@
       else if (conn.dirty) syncBadge("↻ Senkron bekliyor", "wait");
       else syncBadge("");
     } catch (e) {
-      syncBadge("⚠ Senkron: " + (e.message || "hata"), "err");
+      syncBadge("⚠ Senkron: " + syncErrText(e), "err");
       if (conn.dirty) syncTimer = setTimeout(syncFlush, SYNC_TICK);
     } finally {
       syncBusy = false;
@@ -2963,7 +2968,7 @@
       if (res === "pulled") syncBadge("✓ Ayarlar sunucudan alındı", "ok");
       else if (res === "pushed") syncBadge("✓ Senkron tamam", "ok");
     } catch (e) {
-      syncBadge("⚠ Senkron: " + (e.message || "hata"), "err");
+      syncBadge("⚠ Senkron: " + syncErrText(e), "err");
     }
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" || conn.dirty) syncFlush(); });
     window.addEventListener("online", syncFlush);
