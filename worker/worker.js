@@ -93,7 +93,6 @@ const AUTH_TTL = 6 * 3600 * 1000;
 const AUTH_FAIL_BACKOFF = 15 * 1000;
 const V7_TTL = 20000;
 const YAUTH = { cookie: null, crumb: null, at: 0, failAt: 0 };
-let YAUTH_PROMISE = null;
 const V7_HEADERS = { "User-Agent": UA, Accept: "application/json,text/plain,*/*", "Accept-Language": "tr-TR,tr;q=0.9,en;q=0.8" };
 
 function spend(ctx) {
@@ -106,8 +105,8 @@ async function yahooAuth(ctx, force) {
   const now = Date.now();
   if (!force && YAUTH.crumb && now - YAUTH.at < AUTH_TTL) return YAUTH;
   if (!force && now - YAUTH.failAt < AUTH_FAIL_BACKOFF) return null;
-  if (YAUTH_PROMISE) return await YAUTH_PROMISE;
-  YAUTH_PROMISE = (async () => {
+  if (ctx && ctx.authPromise) return await ctx.authPromise;
+  const p = (async () => {
     try {
       if (!spend(ctx)) return null;
       const r1 = await fetch("https://fc.yahoo.com/", { headers: V7_HEADERS, redirect: "manual" });
@@ -131,10 +130,11 @@ async function yahooAuth(ctx, force) {
       YAUTH.failAt = Date.now();
       return null;
     } finally {
-      YAUTH_PROMISE = null;
+      if (ctx) ctx.authPromise = null;
     }
   })();
-  return await YAUTH_PROMISE;
+  if (ctx) ctx.authPromise = p;
+  return await p;
 }
 
 // symbols -> { SEMBOL: { prev, price } }; hata/eksik = bos nesne
@@ -475,24 +475,14 @@ function computeQuote(bars, meta, interval, dailyBars, prevOverride) {
 // Onbellek (isolate bellegi; alt istek ve KV yazma kotasi harcamaz)
 // ---------------------------------------------------------------------------
 const MEM = new Map();
-const INFLIGHT = new Map();
 async function memo(key, ttl, loader) {
   const now = Date.now();
   const hit = MEM.get(key);
   if (hit && now - hit.t < ttl) return { value: hit.v, cached: true };
-  if (INFLIGHT.has(key)) return { value: await INFLIGHT.get(key), cached: false };
-  const p = (async () => {
-    const v = await loader();
-    MEM.set(key, { t: Date.now(), v });
-    if (MEM.size > 80) MEM.delete(MEM.keys().next().value);
-    return v;
-  })();
-  INFLIGHT.set(key, p);
-  try {
-    return { value: await p, cached: false };
-  } finally {
-    INFLIGHT.delete(key);
-  }
+  const v = await loader();
+  MEM.set(key, { t: Date.now(), v });
+  if (MEM.size > 80) MEM.delete(MEM.keys().next().value);
+  return { value: v, cached: false };
 }
 
 // ---------------------------------------------------------------------------
