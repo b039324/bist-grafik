@@ -1200,7 +1200,7 @@ async function mobilMChart(ctx, id) {
   if (direct[k]) return await mobilChart(ctx, direct[k], "1y", "1d");
   if (k === "gram") {
     const { value } = await memo("mch|gram", 60000, async () => {
-      const { bars, meta } = await buildSynthetic(ctx, "SYN:GRAMALTIN", "1d", { range: "1y" });
+      const { bars, meta } = await buildSynthetic(ctx, "SYN:GRALTIN", "1d", { range: "1y" });
       const ts = [], o = [], h = [], l = [], c = [], v = [];
       bars.forEach((b) => { ts.push(b[0]); o.push(b[1]); h.push(b[2]); l.push(b[3]); c.push(b[4]); v.push(0); });
       return { chart: { result: [{ meta, timestamp: ts, indicators: { quote: [{ open: o, high: h, low: l, close: c, volume: v }] } }] } };
