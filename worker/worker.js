@@ -876,6 +876,8 @@ function mergeNewsLists(lists) {
   const seen = new Set();
   const merged = [];
   lists.forEach((arr) => (arr || []).forEach((it) => {
+    // yalniz http(s) baglanti: javascript:/data: gibi semalar tiklaninca kod calistirabilir
+    if (!it || !it.title || !/^https?:\/\//i.test(String(it.link || ""))) return;
     const k = it.title.toLowerCase().slice(0, 70);
     if (seen.has(k)) return;
     seen.add(k);
