@@ -5556,7 +5556,7 @@
       const tStr = fmtNewsTime(it.ts) || it.pubText || "";
       const exact = it.ts ? new Date(it.ts * 1000).toLocaleString("tr-TR") : (it.pubText || "");
       return (
-        '<a class="nw-item" href="' + esc(it.link) + '" target="_blank" rel="noopener noreferrer">' +
+        '<a class="nw-item" href="' + (/^https?:\/\//i.test(String(it.link || "")) ? esc(it.link) : "#") + '" target="_blank" rel="noopener noreferrer">' +
         '<div class="nw-title">' + esc(it.title) + "</div>" +
         '<div class="nw-meta">' +
         '<span class="nw-src">' + esc(it.source || "Haber") + "</span>" +
