@@ -991,6 +991,7 @@
   let sMain = null;
   let sMarkers = null;
   let sSR = null;
+  let sMeasure = null;
   let sVolume = null;
   let cmpSeries = [];
   let drawSeries = [];
@@ -1129,6 +1130,7 @@
   function buildMainSeries() {
     sMarkers = null;
     sSR = null;
+    sMeasure = null;
     if (sMain) {
       try { chart.removeSeries(sMain); } catch (e) { /* yoksay */ }
       sMain = null;
@@ -3478,6 +3480,7 @@
 
     const first = bars[0][0];
     const last = bars[bars.length - 1][0];
+    const measureItems = [];
 
     all.forEach((d) => {
       try {
@@ -3490,10 +3493,12 @@
         } else if (d.type === "fib") {
           renderFib(d);
         } else if (d.type === "measure") {
-          renderMeasure(d);
+          renderMeasure(d, measureItems);
         }
       } catch (e) { /* tek çizim hatası diğerlerini bozmasın */ }
     });
+
+    applyMeasurePrimitive(measureItems);
 
     el.drawBar.classList.toggle("has-drawings", state.drawings.length > 0);
 
@@ -3588,7 +3593,195 @@
     return fmtPct(m.pct) + " · " + fmtSigned(m.change) + (m.bars !== null ? " · " + m.bars + " mum" : "");
   }
 
-  function renderMeasure(d) {
+  function createMeasurePrimitive() {
+    let _chart = null;
+    let _series = null;
+    let _reqUpdate = null;
+    let _items = [];
+
+    const renderer = {
+      draw(target) {
+        if (!_chart || !_series || !_items.length) return;
+        target.useMediaCoordinateSpace((scope) => {
+          const ctx = scope.context;
+          const W = scope.mediaSize.width;
+          const H = scope.mediaSize.height;
+          const dark = isDark();
+          ctx.save();
+
+          for (let i = 0; i < _items.length; i++) {
+            const it = _items[i];
+            const x1 = _chart.timeScale().timeToCoordinate(it.p1.time);
+            const x2 = _chart.timeScale().timeToCoordinate(it.p2.time);
+            const y1 = _series.priceToCoordinate(it.p1.price);
+            const y2 = _series.priceToCoordinate(it.p2.price);
+            if (x1 === null || x2 === null || y1 === null || y2 === null) continue;
+            if (!isFinite(x1) || !isFinite(x2) || !isFinite(y1) || !isFinite(y2)) continue;
+
+            const up = it.m.change >= 0;
+            const left = Math.min(x1, x2);
+            const right = Math.max(x1, x2);
+            const top = Math.min(y1, y2);
+            const bot = Math.max(y1, y2);
+            const bw = Math.max(2, right - left);
+            const bh = Math.max(2, bot - top);
+
+            const fill = up
+              ? (dark ? "rgba(38, 166, 154, 0.16)" : "rgba(0, 150, 106, 0.14)")
+              : (dark ? "rgba(239, 83, 80, 0.16)" : "rgba(229, 57, 53, 0.14)");
+            const stroke = up
+              ? (dark ? "rgba(47, 212, 178, 0.72)" : "rgba(0, 137, 95, 0.72)")
+              : (dark ? "rgba(255, 107, 112, 0.72)" : "rgba(211, 47, 47, 0.72)");
+            const badgeBg = up
+              ? (dark ? "#0f9d76" : "#0b8763")
+              : (dark ? "#d9383a" : "#c62828");
+
+            // 1) Yari saydam olcum alani + ince cerceve
+            ctx.fillStyle = fill;
+            ctx.fillRect(left, top, bw, bh);
+            ctx.strokeStyle = stroke;
+            ctx.lineWidth = 1;
+            ctx.strokeRect(Math.round(left) + 0.5, Math.round(top) + 0.5, Math.round(bw), Math.round(bh));
+
+            // 2) Merkez yatay ve dikey yon oklari (TradingView stili)
+            const xm = (x1 + x2) / 2;
+            const ym = (y1 + y2) / 2;
+            ctx.strokeStyle = stroke;
+            ctx.fillStyle = stroke;
+            ctx.lineWidth = 1.25;
+
+            if (bh > 12) {
+              ctx.beginPath();
+              ctx.moveTo(xm, y1);
+              ctx.lineTo(xm, y2);
+              ctx.stroke();
+              const dirY = y2 >= y1 ? 1 : -1;
+              ctx.beginPath();
+              ctx.moveTo(xm, y2);
+              ctx.lineTo(xm - 4, y2 - dirY * 6);
+              ctx.lineTo(xm + 4, y2 - dirY * 6);
+              ctx.closePath();
+              ctx.fill();
+            }
+            if (bw > 12) {
+              ctx.beginPath();
+              ctx.moveTo(x1, ym);
+              ctx.lineTo(x2, ym);
+              ctx.stroke();
+              const dirX = x2 >= x1 ? 1 : -1;
+              ctx.beginPath();
+              ctx.moveTo(x2, ym);
+              ctx.lineTo(x2 - dirX * 6, ym - 4);
+              ctx.lineTo(x2 - dirX * 6, ym + 4);
+              ctx.closePath();
+              ctx.fill();
+            }
+
+            // Baslangic / bitis nokta isaretleri
+            ctx.fillStyle = badgeBg;
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 1.5;
+            [ [x1, y1], [x2, y2] ].forEach(([px, py]) => {
+              ctx.beginPath();
+              ctx.arc(px, py, 3.5, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            });
+
+            // 3) Yuksek kontrastli ters renkli sonuc kutucugu
+            const line1 = fmtPct(it.m.pct) + "  (" + fmtSigned(it.m.change) + ")";
+            const line2 = (it.m.bars !== null ? it.m.bars + " mum · " : "") +
+              fmtPrice(it.p1.price) + " → " + fmtPrice(it.p2.price);
+
+            ctx.font = "700 13px 'JetBrains Mono', ui-monospace, monospace";
+            const w1 = ctx.measureText(line1).width;
+            ctx.font = "500 10.5px 'JetBrains Mono', ui-monospace, monospace";
+            const w2 = ctx.measureText(line2).width;
+
+            const padX = 10;
+            const padY = 6;
+            const boxW = Math.ceil(Math.max(w1, w2) + padX * 2);
+            const boxH = 38;
+
+            let bx = xm - boxW / 2;
+            let by = up ? (top - boxH - 8) : (bot + 8);
+            // Ekrandan tasmamasi icin sinirlara sigdir
+            if (by < 8) by = bot + 8;
+            if (by + boxH > H - 8) by = Math.max(8, top - boxH - 8);
+            bx = Math.max(8, Math.min(W - boxW - 8, bx));
+
+            ctx.save();
+            ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
+            ctx.shadowBlur = 8;
+            ctx.shadowOffsetY = 2;
+            ctx.fillStyle = badgeBg;
+            ctx.beginPath();
+            if (typeof ctx.roundRect === "function") {
+              ctx.roundRect(bx, by, boxW, boxH, 6);
+            } else {
+              ctx.rect(bx, by, boxW, boxH);
+            }
+            ctx.fill();
+            ctx.restore();
+
+            ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            if (typeof ctx.roundRect === "function") {
+              ctx.roundRect(bx + 0.5, by + 0.5, boxW - 1, boxH - 1, 6);
+            } else {
+              ctx.rect(bx + 0.5, by + 0.5, boxW - 1, boxH - 1);
+            }
+            ctx.stroke();
+
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "700 13px 'JetBrains Mono', ui-monospace, monospace";
+            ctx.fillText(line1, bx + boxW / 2, by + padY + 8);
+            ctx.fillStyle = "rgba(255, 255, 255, 0.90)";
+            ctx.font = "500 10.5px 'JetBrains Mono', ui-monospace, monospace";
+            ctx.fillText(line2, bx + boxW / 2, by + padY + 23);
+          }
+          ctx.restore();
+        });
+      },
+    };
+
+    const view = { zOrder: () => "top", renderer: () => renderer };
+    return {
+      attached(param) {
+        _chart = param.chart;
+        _series = param.series;
+        _reqUpdate = param.requestUpdate;
+      },
+      detached() {
+        _chart = null;
+        _series = null;
+        _reqUpdate = null;
+      },
+      paneViews() { return [view]; },
+      setItems(list) {
+        _items = list || [];
+        if (_reqUpdate) _reqUpdate();
+      },
+    };
+  }
+
+  function applyMeasurePrimitive(items) {
+    if (!sMain) return;
+    try {
+      if (!sMeasure && items.length && typeof sMain.attachPrimitive === "function") {
+        sMeasure = createMeasurePrimitive();
+        sMain.attachPrimitive(sMeasure);
+      }
+      if (sMeasure && typeof sMeasure.setItems === "function") {
+        sMeasure.setItems(items);
+      }
+    } catch (e) { /* yoksay */ }
+  }
+
+  function renderMeasure(d, measureItems) {
     if (d.points.length < 2) {
       renderPointMarker(d.points[0], d.color);
       return;
@@ -3596,27 +3789,9 @@
     const [p1, p2] = d.points;
     const m = measureInfo(state.bars, p1, p2);
     if (!m) return;
-    const color = m.change >= 0 ? "#26a69a" : "#ef5350";
-    if (p1.time === p2.time) {
-      renderPointMarker(p2, color);
-      return;
+    if (measureItems) {
+      measureItems.push({ p1, p2, m });
     }
-    const line = chart.addSeries(LWC.LineSeries, {
-      color: color, lineWidth: 2, lineStyle: LWC.LineStyle.Dashed, priceLineVisible: false,
-      lastValueVisible: false, crosshairMarkerVisible: false,
-    });
-    const data = [{ time: p1.time, value: p1.price }, { time: p2.time, value: p2.price }];
-    data.sort((a, b) => (a.time > b.time ? 1 : a.time < b.time ? -1 : 0));
-    line.setData(data);
-    drawSeries.push(line);
-    renderPointMarker(p1, color);
-    try {
-      LWC.createSeriesMarkers(line, [{
-        time: p2.time,
-        position: m.change >= 0 ? "aboveBar" : "belowBar",
-        color: color, shape: "circle", text: measureLabel(m),
-      }]);
-    } catch (e) { /* etiket çizilemezse çizgi yine görünür */ }
   }
 
   // Dikdörtgen: iki yatay çizgi + iki dikey yaklaşımı (alan serisi ile)
