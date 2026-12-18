@@ -1,5 +1,5 @@
 /**
- * BIST Terminal - Cloudflare Worker (online surum, Paket 1)
+ * Borsa Takip - Cloudflare Worker (online surum, Paket 1)
  * ---------------------------------------------------------
  * Yerel server.py ile ayni JSON bicimini verir:
  *   GET  /api/health                  Worker ayakta mi (sifresiz)
@@ -1304,7 +1304,7 @@ async function handle(request, env) {
   const reply = (body, status) => new Response(JSON.stringify(body), { status: status || 200, headers: JSON_HEADERS });
 
   if (path === "/api/health" || path === "/") {
-    return reply({ ok: true, server: "BIST Terminal Worker", kv: !!(env && env.GRAFIK_KV), auth: !!(env && env.AUTH_PASSWORD), time: nowTs() });
+    return reply({ ok: true, server: "Borsa Takip Worker", kv: !!(env && env.GRAFIK_KV), auth: !!(env && env.AUTH_PASSWORD), time: nowTs() });
   }
   if (!env || !env.AUTH_PASSWORD) return reply({ error: "Sunucu ayari eksik: AUTH_PASSWORD tanimli degil." }, 500);
   if (!safeEq(request.headers.get("X-Pass") || "", String(env.AUTH_PASSWORD))) return reply({ error: "Yetkisiz erisim. Parola hatali." }, 401);

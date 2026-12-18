@@ -6,7 +6,7 @@
 (() => {
 "use strict";
 
-const APP_VER = "2026-12-18 · v17"; // her pakette değiştir
+const APP_VER = "2026-12-18 · v18"; // her pakette değiştir
 const WORKER_URL = (() => {
   const fromCfg = ((window.BIST_CONFIG && window.BIST_CONFIG.apiBase) || "").replace(/\/+$/, "");
   if (fromCfg) {

@@ -7,16 +7,16 @@
 <script>try{var t=localStorage.getItem("bist_theme")||"dark";if(t==="auto")t=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";document.documentElement.setAttribute("data-theme",t==="light"?"light":"dark");if(t==="light")document.querySelector('meta[name="theme-color"]').setAttribute("content","#F4F6F9");}catch(e){}</script>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>BIST Mobil</title>
+<title>Borsa Takip</title>
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="mobil.css?v=17">
+<link rel="stylesheet" href="mobil.css?v=18">
 </head>
 <body>
 
 <!-- Şifre ekranı (masaüstü sürümüyle aynı şifre ve aynı localStorage anahtarı) -->
 <div id="lock" class="lock" hidden>
   <form id="lockForm" class="lock-card" autocomplete="on">
-    <h1>BIST Mobil</h1>
+    <h1>Borsa Takip</h1>
     <p class="sub">Masaüstü sürümdeki şifreyi gir.</p>
     <label class="field">
       <span>Şifre</span>
@@ -85,6 +85,6 @@
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script src="../config.js"></script>
-<script src="mobil.js?v=17"></script>
+<script src="mobil.js?v=18"></script>
 </body>
 </html>

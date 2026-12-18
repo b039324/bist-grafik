@@ -1,5 +1,5 @@
 /* ============================================================
-   BIST Terminal - istemci uygulamasi
+   Borsa Takip - istemci uygulamasi
    Lightweight Charts v5 + saf JS
    ============================================================ */
 (function () {
@@ -2282,7 +2282,7 @@
     ctx.fillStyle = dim;
     ctx.fillText(stamp, out.width - pad, yBase);
     ctx.font = "bold " + small + "px -apple-system, 'Segoe UI', Roboto, Arial, sans-serif";
-    ctx.fillText("BIST Terminal", out.width - pad, yBase - Math.round(14 * dpr));
+    ctx.fillText("Borsa Takip", out.width - pad, yBase - Math.round(14 * dpr));
     ctx.textAlign = "left";
 
     // ayırıcı çizgi
@@ -3076,7 +3076,7 @@
       wrap.innerHTML =
         '<form class="conn-box" autocomplete="off">' +
         '<div class="conn-logo"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-6 4 4 8-9"/></svg></div>' +
-        '<div class="conn-title">BIST <span>Terminal</span></div>' +
+        '<div class="conn-title">Borsa <span>Takip</span></div>' +
         '<p class="conn-help">' + (lockUrl ? "Devam etmek için parolanı gir." : "Worker adresini ve parolayı gir. Bu cihazda saklanır.") + "</p>" +
         (lockUrl ? "" : '<input id="connUrl" type="url" placeholder="https://adin.hesap.workers.dev" spellcheck="false">') +
         '<input id="connPass" type="password" placeholder="Parola" spellcheck="false" autocomplete="current-password">' +
@@ -3272,7 +3272,8 @@
   // ============================================================
   // Yedekle / geri yükle (tüm yerel ayarlar tek JSON dosyasında)
   // ============================================================
-  const BACKUP_APP = "bist-terminal";
+  const BACKUP_APP = "borsa-takip";
+  const BACKUP_APP_LEGACY = "bist-terminal";
   const BACKUP_VERSION = 1;
   const BACKUP_MAX_CHARS = 5 * 1024 * 1024;
 
@@ -3289,8 +3290,8 @@
     if (text.length > BACKUP_MAX_CHARS) return { ok: false, error: "Dosya çok büyük (5 MB üstü)." };
     let o;
     try { o = JSON.parse(text); } catch (e) { return { ok: false, error: "Dosya okunamadı (geçerli JSON değil)." }; }
-    if (!o || typeof o !== "object" || Array.isArray(o) || o.app !== BACKUP_APP) {
-      return { ok: false, error: "Bu bir BIST Terminal yedeği değil." };
+    if (!o || typeof o !== "object" || Array.isArray(o) || (o.app !== BACKUP_APP && o.app !== BACKUP_APP_LEGACY)) {
+      return { ok: false, error: "Bu bir Borsa Takip yedeği değil." };
     }
     if (typeof o.version !== "number" || o.version > BACKUP_VERSION) {
       return { ok: false, error: "Yedek daha yeni bir sürümden; bu sürüm okuyamıyor." };
@@ -4313,7 +4314,7 @@
     // tarayıcı bildirimi
     try {
       if ("Notification" in window && Notification.permission === "granted") {
-        new Notification("BIST Terminal Alarm", { body: msg, tag: a.id });
+        new Notification("Borsa Takip Alarm", { body: msg, tag: a.id });
       }
     } catch (e) { /* yoksay */ }
   }

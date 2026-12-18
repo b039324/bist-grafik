@@ -1,6 +1,6 @@
 {
-  "name": "BIST Mobil",
-  "short_name": "BIST",
+  "name": "Borsa Takip",
+  "short_name": "Borsa Takip",
   "description": "BIST hisseleri: takip listesi, portföy ve teknik analiz sinyalleri",
   "start_url": "./",
   "scope": "./",

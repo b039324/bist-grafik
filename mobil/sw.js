@@ -1,8 +1,8 @@
 // BIST Mobil service worker: önce ağ, olmazsa önbellek.
 // Sadece kendi sitenin dosyalarını önbelleğe alır. Worker (veri) istekleri
 // şifre içerdiği için önbelleğe ALINMAZ.
-const CACHE = "bist-mobil-v17"; // her pakette bir artır: telefon eski dosyaları temizler
-const ASSETS = ["./", "./index.html", "./mobil.css?v=17", "./mobil.js?v=17", "./manifest.json", "./icon-192.png", "./icon-512.png"];
+const CACHE = "bist-mobil-v18"; // her pakette bir artır: telefon eski dosyaları temizler
+const ASSETS = ["./", "./index.html", "./mobil.css?v=18", "./mobil.js?v=18", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", (e) => {
   self.skipWaiting();
