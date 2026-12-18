@@ -78,9 +78,10 @@ function localDayKey(t) {
 // ---------------------------------------------------------------------------
 function yahooUrl(host, symbol, interval, spec) {
   const sym = encodeURIComponent(symbol).replace(/%3D/g, "=").replace(/%5E/g, "^");
+  const iv = encodeURIComponent(interval);
   const q = spec.period1 !== undefined
-    ? "period1=" + spec.period1 + "&period2=" + (nowTs() + 86400) + "&interval=" + interval
-    : "range=" + spec.range + "&interval=" + interval;
+    ? "period1=" + encodeURIComponent(spec.period1) + "&period2=" + (nowTs() + 86400) + "&interval=" + iv
+    : "range=" + encodeURIComponent(spec.range) + "&interval=" + iv;
   return "https://" + host + ".finance.yahoo.com/v8/finance/chart/" + sym + "?" + q + "&includePrePost=false&events=div%2Csplit";
 }
 
@@ -106,7 +107,8 @@ async function yahooAuth(ctx, force) {
   if (!force && YAUTH.crumb && now - YAUTH.at < AUTH_TTL) return YAUTH;
   if (!force && now - YAUTH.failAt < AUTH_FAIL_BACKOFF) return null;
   if (ctx && ctx.authPromise) return await ctx.authPromise;
-  const p = (async () => {
+  let p = null;
+  p = (async () => {
     try {
       if (!spend(ctx)) return null;
       const r1 = await fetch("https://fc.yahoo.com/", { headers: V7_HEADERS, redirect: "manual" });
@@ -130,11 +132,15 @@ async function yahooAuth(ctx, force) {
       YAUTH.failAt = Date.now();
       return null;
     } finally {
-      if (ctx) ctx.authPromise = null;
+      if (ctx && ctx.authPromise === p) ctx.authPromise = null;
     }
   })();
-  if (ctx) ctx.authPromise = p;
-  return await p;
+  if (ctx && p) ctx.authPromise = p;
+  try {
+    return await p;
+  } finally {
+    if (ctx && ctx.authPromise === p) ctx.authPromise = null;
+  }
 }
 
 // symbols -> { SEMBOL: { prev, price } }; hata/eksik = bos nesne
@@ -149,14 +155,19 @@ async function yahooV7(ctx, symbols) {
       const url = "https://query1.finance.yahoo.com/v7/finance/quote?symbols=" +
         symbols.map((x) => encodeURIComponent(x)).join(",") + "&crumb=" + encodeURIComponent(auth.crumb);
       const res = await fetch(url, { headers: { ...V7_HEADERS, Cookie: auth.cookie } });
-      if (res.status === 401 || res.status === 403 || res.status === 429) { YAUTH.at = 0; continue; }
-      if (!res.ok) return out;
+      if (res.status === 401 || res.status === 403) { YAUTH.at = 0; continue; }
+      if (res.status === 429 || !res.ok) return out;
       const d = await res.json();
       const rows = (d && d.quoteResponse && d.quoteResponse.result) || [];
       rows.forEach((q) => {
         const prev = q && q.regularMarketPreviousClose;
         if (q && q.symbol && isNum(prev) && prev > 0) {
-          out[String(q.symbol).toUpperCase()] = { prev: prev, price: isNum(q.regularMarketPrice) ? q.regularMarketPrice : null, vol: isNum(q.regularMarketVolume) ? q.regularMarketVolume : null };
+          out[String(q.symbol).toUpperCase()] = {
+            prev: prev,
+            price: isNum(q.regularMarketPrice) ? q.regularMarketPrice : null,
+            vol: isNum(q.regularMarketVolume) ? q.regularMarketVolume : null,
+            currency: (q && q.currency) || "TRY",
+          };
         }
       });
       return out;
@@ -478,10 +489,19 @@ const MEM = new Map();
 async function memo(key, ttl, loader) {
   const now = Date.now();
   const hit = MEM.get(key);
-  if (hit && now - hit.t < ttl) return { value: hit.v, cached: true };
+  if (hit && now - hit.t < ttl) {
+    // Gercek LRU: sicak anahtari sona tasi
+    MEM.delete(key);
+    MEM.set(key, hit);
+    return { value: hit.v, cached: true };
+  }
   const v = await loader();
-  MEM.set(key, { t: Date.now(), v });
-  if (MEM.size > 80) MEM.delete(MEM.keys().next().value);
+  const bad = v === null || v === undefined || (typeof v === "object" && v.error);
+  if (!bad) {
+    MEM.delete(key);
+    MEM.set(key, { t: Date.now(), v });
+    if (MEM.size > 80) MEM.delete(MEM.keys().next().value);
+  }
   return { value: v, cached: false };
 }
 
@@ -547,6 +567,26 @@ async function fetchOneQuote(ctx, symbol) {
         const q = computeQuote(bars, meta, "1d", null);
         return { s: symbol, price: q.price, change: q.change, changePct: q.changePct };
       }
+      // Endeks disindaki sembollerde v7 fiyati + onceki kapanisi hazirsa ekstra chart alt istegi harcama
+      const v7row = ctx.v7map && ctx.v7map[String(symbol).toUpperCase()];
+      if (v7row && !isIndexSym(symbol, null) && isNum(v7row.price) && v7row.price > 0) {
+        const ypFast = v7Prev(ctx.v7map, symbol, v7row.price);
+        if (ypFast) {
+          const priceFast = v7row.price;
+          const pctFast = ((priceFast - ypFast) / ypFast) * 100;
+          const volFast = isNum(v7row.vol) && v7row.vol > 0 ? v7row.vol : 0;
+          const volTlFast = volFast > 0 ? round(volFast * priceFast, 2) : 0;
+          return {
+            s: symbol,
+            price: round(priceFast, 6),
+            change: round(priceFast - ypFast, 6),
+            changePct: round(pctFast, 4),
+            volume: volFast > 0 ? Math.round(volFast) : 0,
+            volTl: volTlFast,
+            currency: v7row.currency || "TRY",
+          };
+        }
+      }
       const res = await yahooChart(ctx, symbol, "1d", { range: "5d" });
       const meta = res.meta || {};
       const price = meta.regularMarketPrice;
@@ -562,7 +602,6 @@ async function fetchOneQuote(ctx, symbol) {
       if (!isNum(prev) || prev <= 0) prev = isNum(pct) ? price / (1 + pct / 100) : price;
       pct = prev ? ((price - prev) / prev) * 100 : 0;
       let vol = 0;
-      const v7row = ctx.v7map && ctx.v7map[String(symbol).toUpperCase()];
       if (isNum(meta.regularMarketVolume) && meta.regularMarketVolume > 0) vol = meta.regularMarketVolume;
       else if (v7row && isNum(v7row.vol) && v7row.vol > 0) vol = v7row.vol;
       else if (daily.length && isNum(daily[daily.length - 1][5]) && daily[daily.length - 1][5] > 0) vol = daily[daily.length - 1][5];
@@ -772,15 +811,21 @@ async function buildYahooSummary(ctx, symbol) {
 // ---------------------------------------------------------------------------
 const NEWS_TTL = 5 * 60 * 1000;
 
+function safeCodePoint(cp) {
+  if (!isFinite(cp) || cp < 0 || cp > 0x10ffff) return "";
+  try { return String.fromCodePoint(cp); } catch (e) { return ""; }
+}
+
 function xmlDecode(s) {
   return String(s || "")
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
-    .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => safeCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, n) => safeCodePoint(Number(n)))
+    .replace(/&amp;/g, "&")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -1114,12 +1159,19 @@ async function mobilQuoteSummary(ctx, rawSym) {
   return value;
 }
 
+const MOBIL_RANGES = new Set(["1d", "5d", "1mo", "3mo", "6mo", "1y", "2y", "5y", "10y", "ytd", "max"]);
+const MOBIL_INTERVALS = new Set(["1m", "2m", "5m", "15m", "30m", "60m", "90m", "1h", "1d", "5d", "1wk", "1mo", "3mo"]);
+
 async function mobilChart(ctx, rawSym, rng, interval) {
   const sym = mobilSym(rawSym);
   if (!sym) throw new HttpError("symbol gerekli", 400);
-  const ttl = interval === "1d" || interval === "1wk" || interval === "1mo" ? 60000 : 20000;
-  const { value } = await memo("mch|" + sym + "|" + rng + "|" + interval, ttl, async () => {
-    const res = await yahooChart(ctx, sym, interval, { range: rng });
+  const rClean = String(rng || "1y").trim().toLowerCase();
+  const iClean = String(interval || "1d").trim().toLowerCase();
+  if (!MOBIL_RANGES.has(rClean)) throw new HttpError("Gecersiz range: " + rClean, 400);
+  if (!MOBIL_INTERVALS.has(iClean)) throw new HttpError("Gecersiz interval: " + iClean, 400);
+  const ttl = iClean === "1d" || iClean === "1wk" || iClean === "1mo" ? 60000 : 20000;
+  const { value } = await memo("mch|" + sym + "|" + rClean + "|" + iClean, ttl, async () => {
+    const res = await yahooChart(ctx, sym, iClean, { range: rClean });
     return { chart: { result: [res] } };
   });
   return value;
@@ -1263,6 +1315,7 @@ async function handle(request, env) {
     if (!env.GRAFIK_KV) return reply({ error: "KV (GRAFIK_KV) Worker'a bagli degil." }, 500);
     if (request.method === "GET") return reply(await stateGet(env));
     if (request.method === "PUT") {
+      if (Number(request.headers.get("content-length") || 0) > 1048576) return reply({ error: "Veri cok buyuk." }, 413);
       let body = null;
       try { body = await request.json(); } catch (e) { return reply({ error: "Gecersiz JSON." }, 400); }
       const r = await statePut(env, body);
@@ -1277,6 +1330,7 @@ async function handle(request, env) {
     if (!env.GRAFIK_KV) return reply({ error: "KV (GRAFIK_KV) Worker'a bagli degil." }, 500);
     if (request.method === "GET") return reply(await mobilKvGet(env, mKvKey));
     if (request.method === "POST") {
+      if (Number(request.headers.get("content-length") || 0) > 1048576) return reply({ error: "Veri cok buyuk." }, 413);
       let body = null;
       try { body = await request.json(); } catch (e) { return reply({ error: "Gecersiz JSON." }, 400); }
       const r = await mobilKvPost(env, mKvKey, body);
@@ -1326,7 +1380,7 @@ async function handle(request, env) {
     const cacheKey = "fundamentals|" + (rawSyms.length ? rawSyms.slice().sort().join(",") : "all");
     try {
       const { value } = await memo(cacheKey, FUND_TTL, () => buildFundamentals(ctx, rawSyms));
-      const out = { updated: value.updated, count: value.count, source: value.source || "isyatirim", items: value.items };
+      const out = { updated: value.updated, count: value.count, source: value.source || "yahoo", items: value.items };
       if (url.searchParams.get("debug") && value.debug) out.debug = value.debug;
       return reply(out);
     } catch (e) {

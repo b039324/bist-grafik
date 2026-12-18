@@ -285,7 +285,7 @@ body.sorting{-webkit-user-select:none;user-select:none;cursor:grabbing}
 .sgrp{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .sgrp small{font-size:12px;font-weight:500;color:var(--muted);margin-left:4px}
 .sgrp b{font-size:11px;font-weight:700}
-.hmg{position:absolute;box-sizing:border-box;background:#161B22;border-radius:6px}
+.hmg{position:absolute;box-sizing:border-box;background:var(--surface);border-radius:6px}
 .hmgl{position:absolute;left:6px;top:1px;right:4px;font-size:10px;font-weight:700;line-height:15px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hmgl em{font-style:normal;font-weight:600}
 .tile.sm b{font-size:9px}

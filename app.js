@@ -329,13 +329,16 @@
   }
 
   function store(key, val) {
+    let d = {};
     try {
       const raw = localStorage.getItem(STORE_KEY);
-      let d = {};
       if (raw) {
-        const parsed = JSON.parse(raw);
-        // Bozuk veri: dizi, sayi, null gibi durumlarda temiz baslangic
-        d = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+        try {
+          const parsed = JSON.parse(raw);
+          d = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+        } catch (parseErr) {
+          d = {};
+        }
       }
       if (val === undefined) return d[key];
       d[key] = val;
@@ -343,8 +346,8 @@
       syncTouch(key);
       return val;
     } catch (e) {
-      // Bozuksa temizle, uygulama calismaya devam etsin
-      try { localStorage.removeItem(STORE_KEY); } catch (e2) { /* yoksay */ }
+      // Yazma/kota hatasinda mevcut kullanici verisini SILME
+      if (val === undefined) return d[key];
       return null;
     }
   }
@@ -421,14 +424,14 @@
     }
     let ag = gain / period;
     let al = loss / period;
-    out[period] = al === 0 ? 100 : 100 - 100 / (1 + ag / al);
+    out[period] = al === 0 ? (ag === 0 ? 50 : 100) : 100 - 100 / (1 + ag / al);
     for (let i = period + 1; i < values.length; i++) {
       const d = values[i] - values[i - 1];
       const g = d > 0 ? d : 0;
       const l = d < 0 ? -d : 0;
       ag = (ag * (period - 1) + g) / period;
       al = (al * (period - 1) + l) / period;
-      out[i] = al === 0 ? 100 : 100 - 100 / (1 + ag / al);
+      out[i] = al === 0 ? (ag === 0 ? 50 : 100) : 100 - 100 / (1 + ag / al);
     }
     return out;
   }
@@ -459,10 +462,13 @@
       }
       k[i] = hh === ll ? 50 : ((bars[i][4] - ll) / (hh - ll)) * 100;
     }
-    const dRaw = sma(k.map((v) => (v === null ? 0 : v)), dPeriod);
-    const kOut = k.map((v, i) => (v === null || dRaw[i] === null ? null : v));
-    const dOut = k.map((v, i) => (v === null ? null : dRaw[i]));
-    return { k: kOut, d: dOut };
+    const dOut = new Array(bars.length).fill(null);
+    if (bars.length >= period) {
+      const valid = k.slice(period - 1);
+      const dSub = sma(valid, dPeriod);
+      for (let i = 0; i < dSub.length; i++) dOut[period - 1 + i] = dSub[i];
+    }
+    return { k: k, d: dOut };
   }
 
   // Wilder ATR: ilk deger basit ortalama, sonrasi yumusatma
@@ -493,25 +499,32 @@
   const VWAP_ANCHOR = { "1d": "week", "1wk": "month", "1mo": "year" };
 
   function vwapAnchorKey(t, interval) {
-    // BIST yerel saatiyle gun siniri (UTC degil)
-    // Gunluk ve ustu mumlarda zaman "YYYY-MM-DD" metnidir
-    const d = typeof t === "string"
-      ? new Date(+t.slice(0, 4), +t.slice(5, 7) - 1, +t.slice(8, 10))
-      // Sunucu gun ici zamana tzOffset ekler; yerel alanlar okunmadan once geri al
-      : new Date((t - ((typeof state !== "undefined" && state.meta && state.meta.tzOffset) || 0)) * 1000);
+    // BIST yerel saatiyle gun siniri: sunucu gun ici zamani zaten Istanbul (+3s) kaydirilmis saniye verir,
+    // bu yuzden tarayici saat diliminden bagimsiz olmasi icin UTC alanlari okunur.
     const p = (n) => (n < 10 ? "0" + n : "" + n);
-    const y = d.getFullYear();
-    const m = d.getMonth() + 1;
+    let y, m, day, wd;
+    if (typeof t === "string") {
+      y = +t.slice(0, 4);
+      m = +t.slice(5, 7);
+      day = +t.slice(8, 10);
+      const dt = new Date(Date.UTC(y, m - 1, day));
+      wd = (dt.getUTCDay() + 6) % 7;
+    } else {
+      const dt = new Date(t * 1000);
+      y = dt.getUTCFullYear();
+      m = dt.getUTCMonth() + 1;
+      day = dt.getUTCDate();
+      wd = (dt.getUTCDay() + 6) % 7;
+    }
     const anchor = VWAP_ANCHOR[interval] || "day";
 
     if (anchor === "year") return y + "";
     if (anchor === "month") return y + "-" + p(m);
     if (anchor === "week") {
-      const wd = (d.getDay() + 6) % 7;              // 0 = pazartesi
-      const mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() - wd);
-      return mon.getFullYear() + "-" + p(mon.getMonth() + 1) + "-" + p(mon.getDate());
+      const mon = new Date(Date.UTC(y, m - 1, day - wd));
+      return mon.getUTCFullYear() + "-" + p(mon.getUTCMonth() + 1) + "-" + p(mon.getUTCDate());
     }
-    return y + "-" + p(m) + "-" + p(d.getDate());
+    return y + "-" + p(m) + "-" + p(day);
   }
 
   function vwapSeries(bars, interval) {
@@ -631,28 +644,32 @@
       sar = sar + af * (ep - sar);
       const h = bars[i][2];
       const l = bars[i][3];
-      const ph = bars[i - 1][2];
-      const pl = bars[i - 1][3];
+      const ph1 = bars[i - 1][2];
+      const pl1 = bars[i - 1][3];
+      const ph2 = bars[i - 2][2];
+      const pl2 = bars[i - 2][3];
 
       if (isUp) {
+        sar = Math.min(sar, pl1, pl2);
         if (l < sar) {
           isUp = false;
           sar = ep;
           ep = l;
           af = step;
-        } else {
-          if (h > ep) { ep = h; af = Math.min(af + step, maxStep); }
-          if (sar > pl) sar = pl;
+        } else if (h > ep) {
+          ep = h;
+          af = Math.min(af + step, maxStep);
         }
       } else {
+        sar = Math.max(sar, ph1, ph2);
         if (h > sar) {
           isUp = true;
           sar = ep;
           ep = h;
           af = step;
-        } else {
-          if (l < ep) { ep = l; af = Math.min(af + step, maxStep); }
-          if (sar < ph) sar = ph;
+        } else if (l < ep) {
+          ep = l;
+          af = Math.min(af + step, maxStep);
         }
       }
       out[i] = sar;
@@ -966,7 +983,7 @@
         if (tp[j] > tp[j - 1]) pos += mf[j];
         else if (tp[j] < tp[j - 1]) neg += mf[j];
       }
-      out[i] = neg === 0 ? 100 : 100 - 100 / (1 + pos / neg);
+      out[i] = neg === 0 ? (pos === 0 ? 50 : 100) : 100 - 100 / (1 + pos / neg);
     }
     return out;
   }
@@ -1349,8 +1366,13 @@
 
       case "supertrend": {
         const st = supertrend(bars, p.period, p.mult);
-        // Tek seri: deger her barda dolu, yon ayri donduruluyor
-        return [zip(bars, st.line), st.dir];
+        const pts = [];
+        for (let i = 0; i < bars.length; i++) {
+          const v = st.line[i];
+          if (v === null || v === undefined || !isFinite(v)) continue;
+          pts.push({ time: bars[i][0], value: v, color: st.dir[i] === -1 ? "#ef5350" : "#26a69a" });
+        }
+        return [pts];
       }
 
       case "psar":
@@ -1447,10 +1469,15 @@
 
     // Ana grafik cizgileri: her seri kendi gostergesinin ilgili cizgisini alir
     const overlayCache = {};
+    legendMaps = {};
+    lastCrosshairBar = null;
     overlayLines.forEach((ln) => {
       if (!overlayCache[ln.id]) overlayCache[ln.id] = visibleIndicator(ln.id, bars);
       const data = overlayCache[ln.id][ln.lineIdx];
-      if (data) ln.series.setData(data);
+      if (data) {
+        ln.series.setData(data);
+        if (ln.lineIdx === 0) cacheLegendMap(ln.id, data);
+      }
     });
 
     // Alt paneller
@@ -1550,28 +1577,39 @@
     el.legend.innerHTML = parts.join("");
   }
 
-  // Aktif mumdaki gosterge degeri (efsane icin)
+  let legendMaps = {};
+  let lastCrosshairBar = null;
+
+  function cacheLegendMap(id, pts) {
+    const m = new Map();
+    if (Array.isArray(pts)) {
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        if (p && p.time !== undefined && isFinite(p.value)) m.set(p.time, p.value);
+      }
+    }
+    legendMaps[id] = { map: m, last: Array.isArray(pts) && pts.length ? pts[pts.length - 1].value : null };
+  }
+
+  // Aktif mumdaki gosterge degeri (efsane icin, O(1) onbellekten)
   function legendValue(id, bar) {
     const bars = state.bars;
     if (!bars.length || !bar) return null;
-    const idx = bars.indexOf(bar);
-    if (idx < 0) return null;
 
-    let sets;
-    try {
-      sets = visibleIndicator(id, bars);
-    } catch (e) {
-      return null;
+    let entry = legendMaps[id];
+    if (!entry) {
+      try {
+        const sets = visibleIndicator(id, bars);
+        if (sets && sets[0]) cacheLegendMap(id, sets[0]);
+        entry = legendMaps[id];
+      } catch (e) {
+        return null;
+      }
     }
-    if (!sets || !sets[0] || !sets[0].length) return null;
-
-    // Seri zip() ile sikistirildigi icin zaman eslesmesi gerekir
-    const target = bar[0];
-    const item = sets[0].find ? sets[0].find((p) => p.time === target) : null;
-    const v = item ? item.value : sets[0][sets[0].length - 1].value;
+    if (!entry || !entry.map.size) return null;
+    const v = entry.map.has(bar[0]) ? entry.map.get(bar[0]) : entry.last;
     if (v === null || v === undefined || !isFinite(v)) return null;
 
-    // Pane gostergeleri tam sayi, fiyat gostergeleri fiyat formatinda
     const def = IND_DEFS[id];
     if (def && def.grp === "pane") return NF.format(v);
     return fmtPrice(v);
@@ -1591,16 +1629,17 @@
   }
 
   function onCrosshair(param) {
-    if (!param || param.time === undefined || !state.bars.length) {
-      setOHLC(state.bars[state.bars.length - 1]);
-      return;
+    if (!state.bars.length) return;
+    let targetBar = state.bars[state.bars.length - 1];
+    if (param && param.time !== undefined) {
+      const key = timeKey(param.time);
+      for (let i = state.bars.length - 1; i >= 0; i--) {
+        if (state.bars[i][0] === key) { targetBar = state.bars[i]; break; }
+      }
     }
-    const key = timeKey(param.time);
-    let bar = null;
-    for (let i = state.bars.length - 1; i >= 0; i--) {
-      if (state.bars[i][0] === key) { bar = state.bars[i]; break; }
-    }
-    setOHLC(bar || state.bars[state.bars.length - 1]);
+    if (targetBar === lastCrosshairBar) return;
+    lastCrosshairBar = targetBar;
+    setOHLC(targetBar);
   }
 
   function setOHLC(bar) {
@@ -2049,7 +2088,6 @@
       applyData();
       renderQuote();
       setOHLC(state.bars[state.bars.length - 1]);
-      el.liveBadge.classList.remove("hidden");
       refreshQuoteOnly();   // başlık fiyatı listedeki ile aynı kaynaktan gelsin
 
       // Karsilastirma serileri ayni interval/range/adjust ile yenilenmeli
@@ -2642,9 +2680,10 @@
             if (yRaw < -20 || yRaw > H + 20) continue;
             const y = Math.round(yRaw) + 0.5;
 
-            let x0 = _chart.timeScale().timeToCoordinate(z.firstTime);
-            if (x0 === null || !isFinite(x0)) x0 = 0;
-            x0 = Math.max(0, Math.min(W - 40, x0));
+            let rawX0 = _chart.timeScale().timeToCoordinate(z.firstTime);
+            if (rawX0 !== null && isFinite(rawX0) && rawX0 > W) continue;
+            const hasVisiblePivot = rawX0 !== null && isFinite(rawX0) && rawX0 >= 0;
+            const x0 = hasVisiblePivot ? rawX0 : 0;
 
             const isRes = z.type === "res";
             const strong = z.touches > 1;
@@ -2667,12 +2706,14 @@
             ctx.lineTo(W, y);
             ctx.stroke();
 
-            // Baslangic pivot noktasi isareti
-            ctx.setLineDash([]);
-            ctx.fillStyle = lineCol;
-            ctx.beginPath();
-            ctx.arc(x0, y, strong ? 3 : 2.2, 0, Math.PI * 2);
-            ctx.fill();
+            // Baslangic pivot noktasi isareti (sadece ekran icindeyse)
+            if (hasVisiblePivot) {
+              ctx.setLineDash([]);
+              ctx.fillStyle = lineCol;
+              ctx.beginPath();
+              ctx.arc(x0, y, strong ? 3 : 2.2, 0, Math.PI * 2);
+              ctx.fill();
+            }
             ctx.restore();
 
             // Sag kenarda kompakt etiket: "D1 · 61.20 (3x)"
@@ -3117,6 +3158,13 @@
     return { conflict: false };
   }
 
+  function stableJson(v) {
+    if (v === null || typeof v !== "object") return JSON.stringify(v);
+    if (Array.isArray(v)) return "[" + v.map(stableJson).join(",") + "]";
+    const keys = Object.keys(v).sort();
+    return "{" + keys.map((k) => JSON.stringify(k) + ":" + stableJson(v[k])).join(",") + "}";
+  }
+
   // Sunucu ile bu cihazı eşitler. atBoot: açılışta (sayfa yenilemeden uygular).
   // Dönüş: none | same | pushed | pulled | skipped
   async function syncReconcile(atBoot) {
@@ -3126,7 +3174,15 @@
     const remote = await r.json();
     const localData = syncLocalData();
     let act = syncDecide({ rev: conn.rev, dirty: conn.dirty, hasData: syncHasData(localData) }, remote);
-    if (act === "conflict") act = syncAskConflict(localData, remote) ? "pull" : "force-push";
+    if (act === "conflict") {
+      if (stableJson(syncStrip(localData)) === stableJson(syncStrip(remote && remote.data))) {
+        conn.rev = remote.rev;
+        conn.dirty = false;
+        connSave();
+        return "same";
+      }
+      act = syncAskConflict(localData, remote) ? "pull" : "force-push";
+    }
     if (act === "pull") {
       if (!atBoot && (state.drawDraft || (state.replay && state.replay.on))) return "skipped";  // çizim/Replay sürerken sayfa yenilenmez
       localStorage.setItem(STORE_KEY, JSON.stringify(syncApply(localData, remote.data)));
@@ -3426,6 +3482,7 @@
     if (state.drawDraft.points.length >= def.points) {
       state.drawings.push({
         id: "d" + Date.now() + Math.random().toString(36).slice(2, 6),
+        symbol: state.symbol,
         type: tool,
         points: state.drawDraft.points.slice(),
         color: DRAW_COLORS[tool] || "#2962ff",
@@ -3441,20 +3498,23 @@
     }
   }
 
+  function isCurDrawing(d) {
+    return !!(d && (!d.symbol || d.symbol === state.symbol));
+  }
+
   function getPriceFromPoint(param) {
-    // param.seriesData içinden ana serinin değerini al
     try {
-      if (param.seriesData && sMain) {
+      // Oncelik: tiklanan piksel Y koordinatinin gercek fiyati
+      if (param && param.point && sMain && typeof sMain.coordinateToPrice === "function") {
+        const py = sMain.coordinateToPrice(param.point.y);
+        if (py !== null && isFinite(py)) return py;
+      }
+      if (param && param.seriesData && sMain) {
         const d = param.seriesData.get(sMain);
         if (d) {
           if (d.close !== undefined) return d.close;
           if (d.value !== undefined) return d.value;
         }
-      }
-      // yedek: crosshair fiyatı
-      if (param.point && chart) {
-        const ps = chart.priceScale("right");
-        if (ps && ps.coordinateToPrice) return ps.coordinateToPrice(param.point.y);
       }
     } catch (e) { /* yoksay */ }
     return null;
@@ -3470,16 +3530,18 @@
     });
     drawSeries = [];
 
-    const all = state.drawings.slice();
+    const curList = state.drawings.filter(isCurDrawing);
+    const all = curList.slice();
     if (state.drawDraft && state.drawDraft.points.length) {
       all.push({ ...state.drawDraft, color: DRAW_COLORS[state.drawDraft.type] || "#2962ff", draft: true });
     }
 
     const bars = state.bars;
-    if (!bars.length) return;
+    if (!bars.length) {
+      applyMeasurePrimitive([]);
+      return;
+    }
 
-    const first = bars[0][0];
-    const last = bars[bars.length - 1][0];
     const measureItems = [];
 
     all.forEach((d) => {
@@ -3500,26 +3562,30 @@
 
     applyMeasurePrimitive(measureItems);
 
-    el.drawBar.classList.toggle("has-drawings", state.drawings.length > 0);
+    el.drawBar.classList.toggle("has-drawings", curList.length > 0);
 
     // Tutamacları senkronize et
     try { renderDrawHandles(); } catch (e) { /* yoksay */ }
   }
 
-  // Yatay çizgi: priceLine ile
+  function cmpBarTime(a, b) {
+    return a > b ? 1 : a < b ? -1 : 0;
+  }
+
+  // Yatay çizgi
   function renderHLine(d) {
     if (!d.points.length) return;
     const p = d.points[0];
+    const tFirst = firstTime();
+    const tLast = lastTime();
     const line = chart.addSeries(LWC.LineSeries, {
       color: d.color, lineWidth: 1, lineStyle: LWC.LineStyle.Dashed,
       priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
     });
-    // Gorunur araliga iki nokta koyarak yatay cizgi olustur
-    line.setData([
-      { time: firstTime(), value: p.price },
-      { time: lastTime(), value: p.price },
-    ]);
     drawSeries.push(line);
+    line.setData(tFirst === tLast
+      ? [{ time: tFirst, value: p.price }]
+      : [{ time: tFirst, value: p.price }, { time: tLast, value: p.price }]);
   }
 
   function firstTime() { return state.bars[0][0]; }
@@ -3528,7 +3594,6 @@
   // Trend çizgisi / ışın: iki nokta arasında düz çizgi
   function renderTrendLine(d, isRay) {
     if (d.points.length < 2) {
-      // sadece ilk nokta var: geçici bir işaret koy
       renderPointMarker(d.points[0], d.color);
       return;
     }
@@ -3537,10 +3602,26 @@
     let t2 = p2.time;
     let price2 = p2.price;
 
-    // Işın: çizgiyi son bara kadar uzat
-    if (isRay) {
-      const tmax = lastTime();
-      if (typeof t1 === "number" && typeof t2 === "number" && t2 !== t1) {
+    // Işın: hem sayisal hem "YYYY-MM-DD" mumlarda son bara kadar uzat
+    if (isRay && state.bars.length > 1) {
+      let i1 = -1, i2 = -1;
+      for (let i = 0; i < state.bars.length; i++) {
+        if (state.bars[i][0] === t1) i1 = i;
+        if (state.bars[i][0] === t2) i2 = i;
+      }
+      if (i1 >= 0 && i2 >= 0 && i2 !== i1) {
+        const lastIdx = state.bars.length - 1;
+        if (i2 > i1 && lastIdx > i2) {
+          const slope = (p2.price - p1.price) / (i2 - i1);
+          price2 = p1.price + slope * (lastIdx - i1);
+          t2 = state.bars[lastIdx][0];
+        } else if (i2 < i1 && i2 > 0) {
+          const slope = (p2.price - p1.price) / (i2 - i1);
+          price2 = p1.price + slope * (0 - i1);
+          t2 = state.bars[0][0];
+        }
+      } else if (typeof t1 === "number" && typeof t2 === "number" && t2 !== t1) {
+        const tmax = lastTime();
         const slope = (p2.price - p1.price) / (t2 - t1);
         const tgt = Math.max(tmax, t2);
         price2 = p1.price + slope * (tgt - t1);
@@ -3548,15 +3629,16 @@
       }
     }
 
-    const line = chart.addSeries(LWC.LineSeries, {
-      color: d.color, lineWidth: 2, priceLineVisible: false,
-      lastValueVisible: false, crosshairMarkerVisible: false,
-    });
-    const data = [{ time: t1, value: p1.price }, { time: t2, value: price2 }];
-    // zaman sirasi onemli
-    data.sort((a, b) => (a.time > b.time ? 1 : a.time < b.time ? -1 : 0));
-    line.setData(data);
-    drawSeries.push(line);
+    if (t1 !== t2) {
+      const line = chart.addSeries(LWC.LineSeries, {
+        color: d.color, lineWidth: 2, priceLineVisible: false,
+        lastValueVisible: false, crosshairMarkerVisible: false,
+      });
+      drawSeries.push(line);
+      const data = [{ time: t1, value: p1.price }, { time: t2, value: price2 }];
+      data.sort((a, b) => cmpBarTime(a.time, b.time));
+      line.setData(data);
+    }
 
     renderPointMarker(p1, d.color);
     renderPointMarker(p2, d.color);
@@ -3568,8 +3650,8 @@
       pointMarkersRadius: 3, priceLineVisible: false,
       lastValueVisible: false, crosshairMarkerVisible: false,
     });
-    s.setData([{ time: p.time, value: p.price }]);
     drawSeries.push(s);
+    s.setData([{ time: p.time, value: p.price }]);
   }
 
   // Mum ölçümü: iki nokta arasındaki değişim (fiyat, %, mum sayısı)
@@ -3587,10 +3669,6 @@
       pct: (change / p1.price) * 100,
       bars: i1 >= 0 && i2 >= 0 ? Math.abs(i2 - i1) : null,
     };
-  }
-
-  function measureLabel(m) {
-    return fmtPct(m.pct) + " · " + fmtSigned(m.change) + (m.bars !== null ? " · " + m.bars + " mum" : "");
   }
 
   function createMeasurePrimitive() {
@@ -3794,7 +3872,7 @@
     }
   }
 
-  // Dikdörtgen: iki yatay çizgi + iki dikey yaklaşımı (alan serisi ile)
+  // Dikdörtgen: iki yatay çizgi
   function renderRect(d) {
     if (d.points.length < 2) {
       renderPointMarker(d.points[0], d.color);
@@ -3805,8 +3883,12 @@
     const lo = Math.min(p1.price, p2.price);
     const t1 = p1.time;
     const t2 = p2.time;
+    if (t1 === t2) {
+      renderPointMarker(p1, d.color);
+      renderPointMarker(p2, d.color);
+      return;
+    }
 
-    // Area serisi tek deger alir; dikdortgen icin iki yatay cizgi kullanilir.
     const top = chart.addSeries(LWC.LineSeries, {
       color: d.color, lineWidth: 1, priceLineVisible: false,
       lastValueVisible: false, crosshairMarkerVisible: false,
@@ -3815,10 +3897,10 @@
       color: d.color, lineWidth: 1, priceLineVisible: false,
       lastValueVisible: false, crosshairMarkerVisible: false,
     });
-    const sorted = [t1, t2].sort();
+    drawSeries.push(top, bot);
+    const sorted = [t1, t2].sort(cmpBarTime);
     top.setData([{ time: sorted[0], value: hi }, { time: sorted[1], value: hi }]);
     bot.setData([{ time: sorted[0], value: lo }, { time: sorted[1], value: lo }]);
-    drawSeries.push(top, bot);
   }
 
   // Fibonacci geri çekilme seviyeleri
@@ -3832,7 +3914,12 @@
     const [p1, p2] = d.points;
     const t1 = p1.time;
     const t2 = p2.time;
-    const sorted = [t1, t2].sort();
+    if (t1 === t2) {
+      renderPointMarker(p1, d.color);
+      renderPointMarker(p2, d.color);
+      return;
+    }
+    const sorted = [t1, t2].sort(cmpBarTime);
     const hi = Math.max(p1.price, p2.price);
     const lo = Math.min(p1.price, p2.price);
     const span = hi - lo;
@@ -3848,11 +3935,11 @@
         crosshairMarkerVisible: false,
         title: (lv * 100).toFixed(1) + "%",
       });
+      drawSeries.push(line);
       line.setData([
         { time: sorted[0], value: price },
         { time: sorted[1], value: price },
       ]);
-      drawSeries.push(line);
     });
 
     renderPointMarker(p1, d.color);
@@ -3865,18 +3952,23 @@
       renderDrawings();
       return;
     }
-    if (!state.drawings.length) return;
-    state.drawings.pop();
-    store("drawings", state.drawings);
-    renderDrawings();
+    for (let i = state.drawings.length - 1; i >= 0; i--) {
+      if (isCurDrawing(state.drawings[i])) {
+        state.drawings.splice(i, 1);
+        store("drawings", state.drawings);
+        renderDrawings();
+        return;
+      }
+    }
   }
 
   function clearDrawings() {
-    if (!state.drawings.length && !state.drawDraft) return;
-    if (!confirm("Tüm çizimler silinsin mi?")) return;
-    state.drawings = [];
+    const hasCur = state.drawings.some(isCurDrawing);
+    if (!hasCur && !state.drawDraft) return;
+    if (!confirm("Bu semboldeki tüm çizimler silinsin mi?")) return;
+    state.drawings = state.drawings.filter((d) => !isCurDrawing(d));
     state.drawDraft = null;
-    store("drawings", []);
+    store("drawings", state.drawings);
     renderDrawings();
   }
 
@@ -3935,7 +4027,7 @@
         '<span class="tv-row-star" style="opacity:1;color:' + (isFav(h.s) ? "var(--warn)" : "var(--text-dim)") +
         '" data-fav="' + esc(h.s) + '">' + (isFav(h.s) ? "★" : "☆") + "</span>" +
         '<span class="tv-row-code">' + esc(it.code) + "</span>" +
-        '<span class="tv-row-name">' + h.qty + " × " + fmtPrice(h.cost) + "</span>" +
+        '<span class="tv-row-name">' + esc(Number(h.qty) || 0) + " × " + fmtPrice(h.cost) + "</span>" +
         "</span>" +
         '<span class="tv-row-last">' + fmtPrice(price) + "</span>" +
         '<span class="tv-row-chg ' + (q.changePct !== undefined ? dirClass(q.changePct) : "flat") + '">' +
@@ -4059,7 +4151,7 @@
         const q = state.quotes[a.s] || {};
         const triggered = a.triggered && a.active;
         html +=
-          '<div class="dd-item alarm-item' + (triggered ? " on" : "") + '" data-alert="' + a.id + '">' +
+          '<div class="dd-item alarm-item' + (triggered ? " on" : "") + '" data-alert="' + esc(a.id) + '">' +
           '<span style="width:12px;text-align:center;color:' + (a.active ? (triggered ? "var(--warn)" : "var(--up)") : "var(--text-dim)") + '">' +
           (a.active ? (triggered ? "!" : "•") : "○") + "</span>" +
           '<span style="flex:1;min-width:0">' +
@@ -4067,7 +4159,7 @@
           (a.dir === "above" ? "≥" : "≤") + " <span style='font-family:var(--font-mono)'>" + fmtPrice(a.price) + "</span>" +
           (q.price !== undefined ? '<span style="color:var(--text-dim);font-size:10px"> (şu an ' + fmtPrice(q.price) + ")</span>" : "") +
           "</span>" +
-          '<button class="tv-row-del" style="display:flex;position:static;transform:none" data-del-alert="' + a.id + '">×</button>' +
+          '<button class="tv-row-del" style="display:flex;position:static;transform:none" data-del-alert="' + esc(a.id) + '">×</button>' +
           "</div>";
       });
     }
@@ -4155,18 +4247,21 @@
     renderAlerts();
   }
 
-  function checkAlerts() {
+  async function checkAlerts() {
     if (!state.alerts.length) return;
 
-    // Alarmlı sembollerin fiyatlarını çek
+    // Alarmlı sembollerin fiyatlarını çek (40'lik gruplarla)
     const syms = [...new Set(state.alerts.filter((a) => a.active).map((a) => a.s))];
     if (!syms.length) return;
 
-    apiFetch(API + "/api/quotes?symbols=" + encodeURIComponent(syms.slice(0, 40).join(",")))
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (!d || !d.quotes) return;
-        let changed = false;
+    let changed = false;
+    for (let offset = 0; offset < syms.length; offset += 40) {
+      const batch = syms.slice(offset, offset + 40);
+      try {
+        const r = await apiFetch(API + "/api/quotes?symbols=" + encodeURIComponent(batch.join(",")));
+        if (!r.ok) continue;
+        const d = await r.json();
+        if (!d || !d.quotes) continue;
 
         d.quotes.forEach((q) => {
           if (!q || q.error || q.price === undefined) return;
@@ -4182,13 +4277,13 @@
             }
           });
         });
+      } catch (e) { /* sessiz */ }
+    }
 
-        if (changed) {
-          store("alerts", state.alerts);
-          renderAlerts();
-        }
-      })
-      .catch(() => {});
+    if (changed) {
+      store("alerts", state.alerts);
+      renderAlerts();
+    }
   }
 
   function fireAlert(a, price) {
@@ -4209,6 +4304,7 @@
         gain.gain.setValueAtTime(0.0001, ctx.currentTime);
         gain.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + 0.02);
         gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.45);
+        osc.onended = () => { try { ctx.close(); } catch (e2) { /* yoksay */ } };
         osc.start();
         osc.stop(ctx.currentTime + 0.5);
       }
@@ -4409,6 +4505,7 @@
     cmpSeries = [];
 
     if (!state.compare.length || !state.bars.length) {
+      try { chart.priceScale("left").applyOptions({ visible: false }); } catch (e) { /* yoksay */ }
       renderChips();
       return;
     }
@@ -4503,6 +4600,10 @@
   }
 
   function destroyGrid() {
+    if (gridRO) {
+      try { gridRO.disconnect(); } catch (e) { /* yoksay */ }
+      gridRO = null;
+    }
     gridCharts.forEach((g) => {
       try { g.chart.remove(); } catch (e) { /* yoksay */ }
     });
@@ -4621,6 +4722,9 @@
       g.bars = d.bars || [];
       g.quote = d.quote || {};
 
+      const oldErr = g.cell && g.cell.querySelector(".grid-cell-err");
+      if (oldErr) oldErr.remove();
+
       g.series.setData(g.bars.map((b) => ({ time: b[0], open: b[1], high: b[2], low: b[3], close: b[4] })));
       if (!silent) g.chart.timeScale().fitContent();
 
@@ -4633,9 +4737,14 @@
         cEl.className = "grid-cell-chg " + dirClass(g.quote.change);
       }
     } catch (e) {
-      if (silent) return;
-      const bodyEl = g.bodyEl;
-      if (bodyEl) bodyEl.innerHTML = '<div class="tv-empty" style="padding:20px;font-size:10px">yüklenemedi</div>';
+      if (silent || g.symbol !== symbol || gridCharts.indexOf(g) < 0) return;
+      if (g.cell && !g.cell.querySelector(".grid-cell-err")) {
+        const errDiv = document.createElement("div");
+        errDiv.className = "grid-cell-err tv-empty";
+        errDiv.style.cssText = "position:absolute;inset:24px 0 0 0;display:flex;align-items:center;justify-content:center;font-size:10px;pointer-events:none;background:rgba(12,16,22,0.55)";
+        errDiv.textContent = "yüklenemedi";
+        g.cell.appendChild(errDiv);
+      }
     }
   }
 
@@ -4993,10 +5102,7 @@
     const pad = 6;
     const w = Math.floor(el.heatmapBody.clientWidth) - pad * 2;
     const h = Math.floor(el.heatmapBody.clientHeight) - pad * 2;
-    if (w < 40 || h < 40) {
-      requestAnimationFrame(() => { if (!el.heatmapOverlay.classList.contains("hidden")) renderHeatmap(); });
-      return;
-    }
+    if (w < 40 || h < 40) return;
 
     let total = 0, sumChg = 0, upCount = 0, downCount = 0, totalVolTl = 0;
     const list = heatmapData.items.filter((it) => it.change !== null && it.change !== undefined && isFinite(it.change));
@@ -5956,8 +6062,9 @@
     el.newsBody.innerHTML = '<div class="nw-list">' + newsState.items.map((it) => {
       const tStr = fmtNewsTime(it.ts) || it.pubText || "";
       const exact = it.ts ? new Date(it.ts * 1000).toLocaleString("tr-TR") : (it.pubText || "");
+      const safeHref = /^https?:\/\//i.test(String(it.link || "").trim()) ? esc(String(it.link).trim()) : "#";
       return (
-        '<a class="nw-item" href="' + esc(it.link) + '" target="_blank" rel="noopener noreferrer">' +
+        '<a class="nw-item" href="' + safeHref + '" target="_blank" rel="noopener noreferrer">' +
         '<div class="nw-title">' + esc(it.title) + "</div>" +
         '<div class="nw-meta">' +
         '<span class="nw-src">' + esc(it.source || "Haber") + "</span>" +
@@ -6337,6 +6444,16 @@
     box.querySelector(".st-f-info").onclick = () => box.querySelector(".st-f-help").classList.toggle("hidden");
   }
 
+  function syncFilterBar(box, f) {
+    if (!box || !box.dataset.built) return;
+    const cur = f || {};
+    const q = box.querySelector(".st-f-q");
+    if (q && document.activeElement !== q) q.value = cur.q || "";
+    box.querySelectorAll("select[data-f]").forEach((sel) => {
+      sel.value = cur[sel.dataset.f] || "";
+    });
+  }
+
   function setFilterCount(box, shown, total, active) {
     const c = box && box.querySelector(".st-f-count");
     if (c) c.textContent = active ? shown + " / " + total + " eşleşti" : "";
@@ -6686,6 +6803,7 @@
         }
         store("stocksFilter", stocks.filter);
         store("stocksSort", stocks.sort);
+        syncFilterBar(el.stocksFilter, stocks.filter);
         renderStocks();
       };
     });
@@ -7147,17 +7265,22 @@
   // ============================================================
   // Bar Replay (geçmişi adım adım oynatma)
   // ============================================================
+  function replayMinPos() {
+    return Math.min(20, Math.max(0, state.bars.length - 1));
+  }
+
   function toggleReplay() {
     if (state.replay.on) {
       stopReplay();
       return;
     }
-    if (!state.bars.length) {
-      toast("Replay için önce bir grafik aç.", true);
+    if (state.bars.length < 2) {
+      toast("Replay için en az 2 mum içeren bir grafik aç.", true);
       return;
     }
     state.replay.on = true;
-    state.replay.pos = Math.max(20, Math.floor(state.bars.length * 0.3));
+    const minP = replayMinPos();
+    state.replay.pos = Math.min(state.bars.length - 1, Math.max(minP, Math.floor(state.bars.length * 0.3)));
     state.replay.playing = false;
     el.replayBar.classList.remove("hidden");
     renderReplayBar();
@@ -7193,52 +7316,73 @@
 
   function renderReplayBar() {
     const total = state.bars.length;
-    const pos = state.replay.pos;
-    const bar = state.bars[Math.min(pos, total - 1)];
+    if (!total) return;
+    const minP = replayMinPos();
+    const maxP = Math.max(minP, total - 1);
+    const pos = Math.max(minP, Math.min(maxP, state.replay.pos));
+    state.replay.pos = pos;
+    const bar = state.bars[pos];
     const dateStr = replayDateLabel(bar ? bar[0] : null);
-
-    el.replayBar.innerHTML =
-      '<span class="rp-title" title="Geçmişi adım adım oynat">⏵ REPLAY</span>' +
-      '<button class="rp-btn" id="rpPrev" title="Bir mum geri">◀</button>' +
-      '<button class="rp-btn' + (state.replay.playing ? " playing" : "") + '" id="rpPlay" title="Oynat / Duraklat">' +
-      (state.replay.playing ? "❚❚" : "▶") + "</button>" +
-      '<button class="rp-btn" id="rpNext" title="Bir mum ileri">▶</button>' +
-      '<div class="rp-sep"></div>' +
-      '<input type="range" class="rp-slider" id="rpRange" min="20" max="' + (total - 1) + '" value="' + pos + '" title="İstediğin muma atla">' +
-      '<span class="rp-label">' + esc(dateStr) + " · " + (pos + 1) + "/" + total + "</span>" +
-      '<select class="rp-speed" id="rpSpeed" title="Oynatma hızı">' +
-      [1, 2, 4, 8].map((s) => '<option value="' + s + '"' + (state.replay.speed === s ? " selected" : "") + ">" + s + "×</option>").join("") +
-      "</select>" +
-      '<div class="rp-sep"></div>' +
-      '<button class="rp-btn rp-close-btn" id="rpClose" title="Replay\'i kapat, tam grafiğe dön (Esc)">✕ Kapat</button>';
-
     const $id = (x) => document.getElementById(x);
 
-    $id("rpPrev").onclick = () => stepReplay(-1);
-    $id("rpNext").onclick = () => stepReplay(1);
-    $id("rpPlay").onclick = toggleReplayPlay;
-    $id("rpClose").onclick = stopReplay;
+    if (!el.replayBar.dataset.built) {
+      el.replayBar.dataset.built = "1";
+      el.replayBar.innerHTML =
+        '<span class="rp-title" title="Geçmişi adım adım oynat">⏵ REPLAY</span>' +
+        '<button class="rp-btn" id="rpPrev" title="Bir mum geri">◀</button>' +
+        '<button class="rp-btn" id="rpPlay" title="Oynat / Duraklat">▶</button>' +
+        '<button class="rp-btn" id="rpNext" title="Bir mum ileri">▶</button>' +
+        '<div class="rp-sep"></div>' +
+        '<input type="range" class="rp-slider" id="rpRange" min="0" max="1" value="0" title="İstediğin muma atla">' +
+        '<span class="rp-label" id="rpLabel"></span>' +
+        '<select class="rp-speed" id="rpSpeed" title="Oynatma hızı">' +
+        [1, 2, 4, 8].map((s) => '<option value="' + s + '">' + s + "×</option>").join("") +
+        "</select>" +
+        '<div class="rp-sep"></div>' +
+        '<button class="rp-btn rp-close-btn" id="rpClose" title="Replay\'i kapat, tam grafiğe dön (Esc)">✕ Kapat</button>';
 
+      $id("rpPrev").onclick = () => stepReplay(-1);
+      $id("rpNext").onclick = () => stepReplay(1);
+      $id("rpPlay").onclick = toggleReplayPlay;
+      $id("rpClose").onclick = stopReplay;
+
+      const rangeEl = $id("rpRange");
+      rangeEl.oninput = () => {
+        state.replay.pos = parseInt(rangeEl.value, 10);
+        applyReplaySlice();
+        renderReplayBar();
+      };
+
+      $id("rpSpeed").onchange = function () {
+        state.replay.speed = parseInt(this.value, 10) || 1;
+        if (state.replay.playing) {
+          startReplayTimer();
+        }
+      };
+    }
+
+    const playBtn = $id("rpPlay");
+    if (playBtn) {
+      playBtn.classList.toggle("playing", !!state.replay.playing);
+      playBtn.textContent = state.replay.playing ? "❚❚" : "▶";
+    }
     const range = $id("rpRange");
-    range.oninput = () => {
-      state.replay.pos = parseInt(range.value, 10);
-      applyReplaySlice();
-      renderReplayBar();
-    };
-
-    $id("rpSpeed").onchange = function () {
-      state.replay.speed = parseInt(this.value, 10) || 1;
-      if (state.replay.playing) {
-        startReplayTimer();
-      }
-    };
+    if (range) {
+      range.min = String(minP);
+      range.max = String(maxP);
+      if (document.activeElement !== range) range.value = String(pos);
+    }
+    const lbl = $id("rpLabel");
+    if (lbl) lbl.textContent = dateStr + " · " + (pos + 1) + "/" + total;
+    const spd = $id("rpSpeed");
+    if (spd && document.activeElement !== spd) spd.value = String(state.replay.speed || 1);
   }
 
   function toggleReplayPlay() {
     state.replay.playing = !state.replay.playing;
     if (state.replay.playing) {
       // Sona geldiyse baştan başlat
-      if (state.replay.pos >= state.bars.length - 1) state.replay.pos = 20;
+      if (state.replay.pos >= state.bars.length - 1) state.replay.pos = replayMinPos();
       startReplayTimer();
     } else if (state.replay.timer) {
       clearInterval(state.replay.timer);
@@ -7267,7 +7411,7 @@
 
   function stepReplay(delta) {
     if (!state.replay.on) return;
-    state.replay.pos = Math.max(20, Math.min(state.bars.length - 1, state.replay.pos + delta));
+    state.replay.pos = Math.max(replayMinPos(), Math.min(state.bars.length - 1, state.replay.pos + delta));
     applyReplaySlice();
     renderReplayBar();
   }
@@ -7317,10 +7461,15 @@
     }
 
     const cache = {};
+    legendMaps = {};
+    lastCrosshairBar = null;
     overlayLines.forEach((ln) => {
       if (!cache[ln.id]) cache[ln.id] = visibleIndicator(ln.id, bars);
       const d = cache[ln.id][ln.lineIdx];
-      if (d) ln.series.setData(d);
+      if (d) {
+        ln.series.setData(d);
+        if (ln.lineIdx === 0) cacheLegendMap(ln.id, d);
+      }
     });
     const pcache = {};
     overlayPanes.forEach((p) => {
@@ -7409,7 +7558,7 @@
 
     const parts = [];
 
-    state.drawings.forEach((d, di) => {
+    state.drawings.filter(isCurDrawing).forEach((d, di) => {
       const isSel = d.id === drawSelId;
       const color = isSel ? "#2962ff" : d.color;
 
@@ -7494,7 +7643,8 @@
     renderDrawHandles();
 
     window.addEventListener("pointermove", onDrawDragMove);
-    window.addEventListener("pointerup", onDrawDragEnd, { once: true });
+    window.addEventListener("pointerup", onDrawDragEnd);
+    window.addEventListener("pointercancel", onDrawDragEnd);
   }
 
   function onDrawDragMove(ev) {
@@ -7518,6 +7668,9 @@
 
   function onDrawDragEnd() {
     window.removeEventListener("pointermove", onDrawDragMove);
+    window.removeEventListener("pointerup", onDrawDragEnd);
+    window.removeEventListener("pointercancel", onDrawDragEnd);
+    setDrawEditable(false);
     if (drawDrag) {
       store("drawings", state.drawings);
       drawDrag = null;
@@ -7545,7 +7698,7 @@
     let best = null;
     let bestDist = 14; // piksel tolerans
 
-    state.drawings.forEach((d) => {
+    state.drawings.filter(isCurDrawing).forEach((d) => {
       d.points.forEach((pt) => {
         const px = timeToX(pt.time);
         const py = priceToY(pt.price);
@@ -7672,16 +7825,23 @@
       const apply = () => {
         const id = inp.dataset.paramId;
         const key = inp.dataset.paramKey;
-        const v = parseFloat(inp.value);
-        if (!isFinite(v)) return;
+        const def = IND_DEFS[id];
+        const prm = def && def.params ? def.params.find((x) => x.key === key) : null;
+        let v = parseFloat(inp.value);
+        if (!isFinite(v)) {
+          if (prm) inp.value = String((state.indParams[id] && state.indParams[id][key]) !== undefined ? state.indParams[id][key] : prm.def);
+          return;
+        }
+        if (prm) {
+          if (typeof prm.min === "number" && v < prm.min) v = prm.min;
+          if (typeof prm.max === "number" && v > prm.max) v = prm.max;
+          inp.value = String(v);
+        }
         if (!state.indParams[id]) state.indParams[id] = {};
         state.indParams[id][key] = v;
         store("indParams", state.indParams);
         setupIndicators();
         applyData();
-        // Menu etiketini guncelle
-        const labelSpan = inp.closest(".dd-item") || null;
-        void labelSpan;
         refreshIndicatorMenu();
       };
       inp.addEventListener("change", apply);
@@ -8072,6 +8232,7 @@
     }
     renderRows();
     renderWlHeader();
+    renderFavCurrent();
   }
 
   function closeDropdowns() {
@@ -8245,9 +8406,13 @@
     });
 
     document.addEventListener("keydown", (e) => {
-      if (e.key === "/" && document.activeElement !== el.searchInput) {
-        e.preventDefault();
-        focusSearch();
+      if (e.key === "/" && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        const ae = document.activeElement;
+        const tag = ae ? ae.tagName : "";
+        if (tag !== "INPUT" && tag !== "SELECT" && tag !== "TEXTAREA" && !(ae && ae.isContentEditable)) {
+          e.preventDefault();
+          focusSearch();
+        }
       }
       // Ctrl+Shift+S -> ekran görüntüsü
       if (e.ctrlKey && e.shiftKey && (e.key === "S" || e.key === "s")) {
@@ -8788,7 +8953,7 @@
                typeof a.price === "number" && isFinite(a.price);
       })
       .map(function (a) {
-        return { ...a, active: a.active !== false, triggered: false };
+        return { ...a, active: a.active !== false, triggered: !!a.triggered };
       });
     state.portfolio = asArray(store("portfolio")).filter(function (h) {
       return h && typeof h === "object" && typeof h.s === "string" &&
@@ -8800,7 +8965,6 @@
     el.btnScale.classList.toggle("active", state.logScale);
     el.sidebar.classList.toggle("collapsed", !state.sidebar);
     if (el.btnSidebar) el.btnSidebar.classList.toggle("active", state.sidebar);
-    if (el.btnFavCurrent) el.btnFavCurrent.classList.toggle("active", state.sidebar);
     if (el.btnPanelClose) el.btnPanelClose.onclick = toggleSidebar;
     if (el.drawBar && store("drawCollapsed")) el.drawBar.classList.add("collapsed");
 
@@ -8887,14 +9051,6 @@
         return '<option value="' + esc(s) + '">' + esc(label) + " (" + counts[s] + ")</option>";
       }).join("");
   }
-
-  // Gecikmeli arama kutusu (haberlesme)
-  window.addEventListener("keydown", (e) => {
-    if (e.key === "/" && document.activeElement && document.activeElement.tagName !== "INPUT") {
-      const inp = document.getElementById("searchInput");
-      if (inp) { e.preventDefault(); inp.focus(); inp.select(); }
-    }
-  });
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();

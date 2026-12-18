@@ -1821,12 +1821,7 @@ body.theme-light .hm-box { border-color: #fff; }
 }
 ::-webkit-scrollbar-thumb:hover { background: #4a4f5c; }
 
-/* ---- dar ekran ---- */
-@media (max-width: 1100px) {
-  #ohlcBox { display: none; }
-  #searchBox { width: 210px; flex-basis: 210px; }
-  #symName { display: none; }
-}
+/* ---- dar ekran (yeni duzen oncesi eski blok asagi tasindi) ---- */
 @media (max-width: 860px) {
   :root { --sidebar-w: 250px; }
   #sidebar {
@@ -1933,10 +1928,13 @@ body.theme-light .hm-box { border-color: #fff; }
   #symName { max-width: 130px; }
   #quotePrice { font-size: 22px; }
   .nav-btn { padding: 0 7px; font-size: 12px; }
-  .tb-btn { padding: 0 7px; }
+  .tb-btn { padding: 0 5.5px; }
 }
 @media (max-width: 1100px) {
   #symName, #dataBadge { display: none; }
+  #searchBox { width: 200px; flex-basis: 200px; }
+  #headNav { overflow-x: auto; scrollbar-width: none; max-width: 48vw; }
+  #headNav::-webkit-scrollbar { display: none; }
   #chartbar { gap: 3px; padding: 0 6px; }
   .tb-btn { padding: 0 5px; font-size: 11px; gap: 3px; }
   .sep { margin: 0 2px; }
@@ -1986,7 +1984,7 @@ body.theme-light .hm-box { border-color: #fff; }
 #tvRatingBox .rt-scale { margin-bottom: 6px; }
 
 /* Online sürüm: senkron rozeti ve bağlantı penceresi */
-.sync-badge { position: fixed; right: 12px; bottom: 12px; z-index: 9000; padding: 6px 10px; border-radius: 6px; font-size: 12px; background: #1e222d; color: #d1d4dc; border: 1px solid #363a45; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
+.sync-badge { position: fixed; right: 12px; bottom: 12px; z-index: 9000; padding: 6px 10px; border-radius: 6px; font-size: 12px; background: var(--bg-elev); color: var(--text); border: 1px solid var(--border); box-shadow: 0 2px 8px rgba(0,0,0,.25); }
 .sync-badge.ok { color: #26a69a; }
 .sync-badge.wait { color: #f0a800; }
 .sync-badge.err { color: #ef5350; }

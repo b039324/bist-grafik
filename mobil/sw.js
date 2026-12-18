@@ -1,8 +1,8 @@
 // BIST Mobil service worker: önce ağ, olmazsa önbellek.
 // Sadece kendi sitenin dosyalarını önbelleğe alır. Worker (veri) istekleri
 // şifre içerdiği için önbelleğe ALINMAZ.
-const CACHE = "bist-mobil-v16"; // her pakette bir artır: telefon eski dosyaları temizler
-const ASSETS = ["./", "./index.html", "./mobil.css?v=16", "./mobil.js?v=16", "./manifest.json", "../config.js"];
+const CACHE = "bist-mobil-v17"; // her pakette bir artır: telefon eski dosyaları temizler
+const ASSETS = ["./", "./index.html", "./mobil.css?v=17", "./mobil.js?v=17", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", (e) => {
   self.skipWaiting();
@@ -18,7 +18,9 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return;
-  if (new URL(req.url).origin !== self.location.origin) return; // veri istekleri geçsin
+  const u = new URL(req.url);
+  if (u.origin !== self.location.origin) return; // farkli origin veri istekleri gecsin
+  if (u.pathname.startsWith("/api/") || u.pathname.includes("/api/")) return; // ayni-origin API istekleri ASLA onbellege alinmaz
   e.respondWith(
     fetch(req, { cache: "no-cache" }) // tarayıcı HTTP önbelleğini atla: her seferinde sunucuya sor
       .then((res) => {

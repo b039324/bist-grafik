@@ -6,8 +6,15 @@
 (() => {
 "use strict";
 
-const APP_VER = "2026-12-17 · v16"; // her pakette değiştir
-const WORKER_URL = ((window.BIST_CONFIG && window.BIST_CONFIG.apiBase) || "").replace(/\/+$/, "");
+const APP_VER = "2026-12-18 · v17"; // her pakette değiştir
+const WORKER_URL = (() => {
+  const fromCfg = ((window.BIST_CONFIG && window.BIST_CONFIG.apiBase) || "").replace(/\/+$/, "");
+  if (fromCfg) {
+    try { localStorage.setItem("bist_worker_url", fromCfg); } catch (e) { /* yoksay */ }
+    return fromCfg;
+  }
+  try { return (localStorage.getItem("bist_worker_url") || "").replace(/\/+$/, ""); } catch (e) { return ""; }
+})();
 const LS_PASS_KEY = "bist_terminal_pass"; // masaüstü sürümle uyumlu anahtar
 const LS_SIG_KEY = "bist_mobil_signals";
 const TTL_ANALYSIS = 10 * 60 * 1000;
@@ -87,8 +94,22 @@ const getPass = () => {
   return "";
 };
 
-function authFail() {
+function clearStoredPass() {
   localStorage.removeItem(LS_PASS_KEY);
+  try {
+    const raw = localStorage.getItem("bistTerminal.conn");
+    if (raw) {
+      const c = JSON.parse(raw);
+      if (c && typeof c === "object" && c.pass) {
+        c.pass = "";
+        localStorage.setItem("bistTerminal.conn", JSON.stringify(c));
+      }
+    }
+  } catch (e) { /* yoksay */ }
+}
+
+function authFail() {
+  clearStoredPass();
   showLock("Şifre hatalı.");
   const e = new Error("Şifre hatalı.");
   e.auth = true;
@@ -380,6 +401,7 @@ function makeSortable(list, onDrop) {
       const timer = setInterval(tick, 16);
       const end = () => {
         clearInterval(timer);
+        if (makeSortable._cleanup === end) makeSortable._cleanup = null;
         window.removeEventListener("pointermove", move);
         window.removeEventListener("pointerup", end);
         window.removeEventListener("pointercancel", end);
@@ -388,6 +410,7 @@ function makeSortable(list, onDrop) {
         document.body.classList.remove("sorting");
         onDrop(order());
       };
+      makeSortable._cleanup = end;
       window.addEventListener("pointermove", move);
       window.addEventListener("pointerup", end);
       window.addEventListener("pointercancel", end);
@@ -492,6 +515,10 @@ $("#lockForm").addEventListener("submit", async (e) => {
 });
 
 function route() {
+  if (makeSortable._cleanup) { try { makeSortable._cleanup(); } catch (e) { /* yoksay */ } }
+  $("#bsMenu")?.remove();
+  $("#bsMenuBg")?.remove();
+  BS.menu = false;
   if (!getPass()) { showLock(); return; }
   showApp();
   const id = ++RID;
@@ -586,7 +613,7 @@ async function viewTakip(id) {
     <button type="button" class="logout" id="logout">Çıkış yap</button>
     <div class="ver">Sürüm ${APP_VER}</div>`);
   $("#themeSeg").onclick = (e) => { const b = e.target.closest("button[data-th]"); if (!b) return; try { localStorage.setItem("bist_theme", b.dataset.th); } catch (x) { /* depolama yok */ } applyTheme(b.dataset.th); $$("#themeSeg button").forEach((x) => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-pressed", on); }); };
-  $("#logout").onclick = () => { localStorage.removeItem(LS_PASS_KEY); location.hash = "#/takip"; showLock(); };
+  $("#logout").onclick = () => { clearStoredPass(); location.hash = "#/takip"; showLock(); };
   $("#tkRefresh").onclick = () => { QC.clear(); AC.clear(); viewTakip(++RID); };
   loadIndexCard(id, "100", $("#tkIndex"));
   loadFxStrip(id, $("#tkFx"), true);
@@ -653,7 +680,7 @@ async function viewTakip(id) {
       const price = q ? q.price : a?.d.lastClose;
       const chg = q && q.changePct != null ? q.changePct : a?.d.changes.daily;
       const bd = a ? `<span class="bdg ${a.sig.key}">${a.sig.key} · ${a.sig.score}</span>` : '<span class="bdg ghost">…</span>';
-      return `<a class="row" href="#/hisse/${s}">
+      return `<a class="row" href="#/hisse/${esc(s)}">
         <div class="id"><span class="code">${esc(s)}${bd}</span><span class="name">${esc(q?.name || a?.f.companyName || "")}</span>${tgLine(itemOf[s], price)}</div>
         <div class="px num"><b class="${flash[s] ? "fl-" + flash[s] : ""}">${fmt(price)}${GM}</b></div>
         <span class="pctbox num ${cls(chg)}">${pct(chg)}</span></a>`;
@@ -691,7 +718,7 @@ async function viewTakip(id) {
 // ==========================================================================
 // 6) BIST (endeks seçici + tüm hisselerde arama)
 // ==========================================================================
-const BS = { idx: "100", sort: "az", q: "", menu: false, mode: "bist" };
+var BS = { idx: "100", sort: "az", q: "", menu: false, mode: "bist" };
 async function viewBist(id) {
   if (BS.mode === "kripto") return viewKripto(id);
   setView(`${modeSegHTML("bist")}<div id="mkFx" style="margin-top:8px"></div><div class="search">${ICON.search}<input id="bsQ" type="search" enterkeyhint="search" autocapitalize="characters" autocomplete="off" placeholder="Tüm BIST hisselerinde ara" aria-label="Hisse ara" value="${esc(BS.q)}"></div>
@@ -724,13 +751,13 @@ async function viewBist(id) {
     const exact = code.length >= 3 && code.length <= 6 && !rows.some((r) => r.symbol === code);
     $("#bsIdx").innerHTML = "";
     getQuotes([info.sym], live).then((m) => { const x = m[info.sym]; if (id === RID && x && $("#bsIdx")) $("#bsIdx").innerHTML = `<span class="${cls(x.changePct)}" style="font-size:14px;font-weight:600">${fmt(x.price)} · ${pct(x.changePct)}</span>`; }).catch(() => {});
-    $("#bsList").innerHTML = (exact ? `<a class="openrow" href="#/hisse/${code}"><span>“${esc(code)}” kodunu aç</span><span>→</span></a>` : "") +
+    $("#bsList").innerHTML = (exact ? `<a class="openrow" href="#/hisse/${esc(code)}"><span>“${esc(code)}” kodunu aç</span><span>→</span></a>` : "") +
       (rows.length ? rows.map((r) => {
         const on = wl.includes(r.symbol);
-        return `<div class="row"><a class="rowlink" href="#/hisse/${r.symbol}">
+        return `<div class="row"><a class="rowlink" href="#/hisse/${esc(r.symbol)}">
           <div class="id"><span class="code">${esc(r.symbol)}</span><span class="name">${esc(r.name)}</span></div>
           <div class="px num"><b>${fmt(r.price)}${GM}</b><span class="${cls(r.changePct)}">${pct(r.changePct)}</span></div></a>
-          <button type="button" class="star-btn ${on ? "on" : ""}" data-sym="${r.symbol}" data-price="${r.price}" aria-label="${on ? "Takipten çıkar" : "Takibe ekle"}">${on ? ICON.star : ICON.plus}</button></div>`;
+          <button type="button" class="star-btn ${on ? "on" : ""}" data-sym="${esc(r.symbol)}" data-price="${esc(r.price)}" aria-label="${on ? "Takipten çıkar" : "Takibe ekle"}">${on ? ICON.star : ICON.plus}</button></div>`;
       }).join("") : (exact ? "" : '<div class="empty">Sonuç yok.</div>'));
     $$("#bsList .star-btn").forEach((b) => (b.onclick = async () => {
       b.disabled = true;
@@ -1034,9 +1061,9 @@ async function viewSinyaller(id) {
     $("#sgChips").innerHTML = chips.map(([k, l, c]) => `<button type="button" class="chip ${c} ${SG.filter === k ? "on" : ""}" data-f="${k}">${l}</button>`).join("") + grpChip();
     $$("#sgChips .chip").forEach(chipClick(render));
     const ch = changedSignals(syms);
-    $("#sgChanged").innerHTML = ch.length ? `<div class="sec h">Son ziyarete göre değişenler</div><div class="grid2">${ch.map((c) => `<a class="cell" href="#/hisse/${c.sym}"><b style="font-size:15px">${esc(c.sym)}</b><span style="display:flex;align-items:center;gap:6px"><span class="badge ${c.from}" style="width:auto;padding:3px 8px">${c.from}</span>→<span class="badge ${c.to}" style="width:auto;padding:3px 8px">${c.to}</span></span></a>`).join("")}</div>` : "";
+    $("#sgChanged").innerHTML = ch.length ? `<div class="sec h">Son ziyarete göre değişenler</div><div class="grid2">${ch.map((c) => `<a class="cell" href="#/hisse/${esc(c.sym)}"><b style="font-size:15px">${esc(c.sym)}</b><span style="display:flex;align-items:center;gap:6px"><span class="badge ${esc(c.from)}" style="width:auto;padding:3px 8px">${esc(c.from)}</span>→<span class="badge ${esc(c.to)}" style="width:auto;padding:3px 8px">${esc(c.to)}</span></span></a>`).join("")}</div>` : "";
     const shown = ana.filter((a) => SG.filter === "all" || a.sig.key === SG.filter);
-    const rowOf = (a) => `<a class="row" href="#/hisse/${a.sym}">
+    const rowOf = (a) => `<a class="row" href="#/hisse/${esc(a.sym)}">
       <div class="id"><span class="code">${esc(a.sym)}</span><span class="name">${esc(reasonText(a.rec))}</span></div>
       <span class="sub num" style="margin:0">${a.sig.score}/100</span>${badgeHTML(a.sig)}</a>`;
     $("#sgList").innerHTML = (shown.length ? `<div class="sec h">${SG.filter === "all" ? "BIST 30 sinyalleri" : SG.filter + " sinyali veren hisseler"}</div>` + (SG.group ? groupHTML(shown, (a) => a.sym, (a) => a.sig.key, rowOf) : shown.map(rowOf).join("")) : (done < syms.length ? skeleton(4) : '<div class="empty">Bu filtrede hisse yok.</div>'));
@@ -1103,11 +1130,11 @@ async function sigScanView(id) {
     $("#sgChips").innerHTML = chips.map(([k, l, c]) => `<button type="button" class="chip ${c} ${SG.filter === k ? "on" : ""}" data-f="${k}">${l}</button>`).join("") + grpChip();
     $$("#sgChips .chip").forEach(chipClick(render));
     const ch = changedSignals(syms);
-    $("#sgChanged").innerHTML = ch.length ? `<div class="sec h">Son ziyarete göre değişenler</div><div class="grid2">${ch.map((c) => `<a class="cell" href="#/hisse/${c.sym}"><b style="font-size:15px">${esc(c.sym)}</b><span style="display:flex;align-items:center;gap:6px"><span class="badge ${c.from}" style="width:auto;padding:3px 8px">${c.from}</span>→<span class="badge ${c.to}" style="width:auto;padding:3px 8px">${c.to}</span></span></a>`).join("")}</div>` : "";
+    $("#sgChanged").innerHTML = ch.length ? `<div class="sec h">Son ziyarete göre değişenler</div><div class="grid2">${ch.map((c) => `<a class="cell" href="#/hisse/${esc(c.sym)}"><b style="font-size:15px">${esc(c.sym)}</b><span style="display:flex;align-items:center;gap:6px"><span class="badge ${esc(c.from)}" style="width:auto;padding:3px 8px">${esc(c.from)}</span>→<span class="badge ${esc(c.to)}" style="width:auto;padding:3px 8px">${esc(c.to)}</span></span></a>`).join("")}</div>` : "";
     const dir = SG.filter === "SAT" ? 1 : -1; // SAT'ta en zayıf skor üstte, diğerlerinde en yüksek
     const shown = syms.filter((s) => SG.filter === "all" || data[s].k === SG.filter).sort((a, b) => dir * (data[a].sc - data[b].sc) || (a < b ? -1 : 1));
     const partial = shown.some((s) => data[s].pt);
-    const rowScan = (s) => `<a class="row" href="#/hisse/${s}"><div class="id"><span class="code">${esc(s)}</span><span class="name">${esc(data[s].r)}</span></div>
+    const rowScan = (s) => `<a class="row" href="#/hisse/${esc(s)}"><div class="id"><span class="code">${esc(s)}</span><span class="name">${esc(data[s].r)}</span></div>
           <span class="sub num" style="margin:0">${data[s].sc}/100${data[s].pt ? "*" : ""}</span><span class="badge ${data[s].k}">${data[s].k}</span></a>`;
     $("#sgList").innerHTML = shown.length
       ? `<div class="sec h">${SG.filter === "all" ? "BIST 100 sinyalleri" : SG.filter + " sinyali veren hisseler"}</div>` +
@@ -1349,7 +1376,7 @@ async function drawIntraX(a, ix, force = false) {
   };
   el.addEventListener("pointerdown", show);
   el.addEventListener("pointermove", show);
-  el.addEventListener("pointerleave", () => { tip.textContent = idle; volIdle(); });
+  el.addEventListener("pointerleave", () => { tip.textContent = idle; });
 }
 function intraSVG(cs, prev, opt = {}) {
   let hi = -Infinity, lo = Infinity;
@@ -1395,7 +1422,7 @@ async function drawIntra(a, force = false) {
   };
   el.addEventListener("pointerdown", show);
   el.addEventListener("pointermove", show);
-  el.addEventListener("pointerleave", () => { tip.textContent = idle; volIdle(); });
+  el.addEventListener("pointerleave", () => { tip.textContent = idle; });
 }
 
 function drawChart(a) {
@@ -1429,7 +1456,7 @@ function drawDaily(a, note) {
   };
   el.addEventListener("pointerdown", show);
   el.addEventListener("pointermove", show);
-  el.addEventListener("pointerleave", () => { tip.textContent = idle; volIdle(); });
+  el.addEventListener("pointerleave", () => { tip.textContent = idle; });
 }
 
 // ---------- sektör etiketleri (genel sınıflama; BIST 100 listesi için) ----------
@@ -1438,12 +1465,13 @@ const SECTOR_LISTS = {
   "Sigorta/Finans": ["ANSGR","ANHYT","TURSG","ISMEN"],
   "Holding": ["AGHOL","ALARK","BERA","BINHO","BRYAT","DOHOL","ECZYT","GLYHO","KCHOL","PAHOL","SAHOL","TKFEN"],
   "Otomotiv": ["DOAS","EGEEN","FROTO","KARSN","OTKAR","TOASO","TTRAK"],
-  "Enerji": ["AKFYE","AKSEN","AYGAZ","CANTE","CWENE","ENERY","ENJSA","ENTRA","EUREN","GWIND","ODAS","TRENJ","TUPRS","ZOREN"],
+  "Enerji": ["AHGAZ","AKFYE","AKSEN","AYGAZ","CANTE","CWENE","ENERY","ENJSA","ENTRA","EUREN","GWIND","ODAS","TRENJ","TUPRS","ZOREN"],
   "Kimya": ["AKSA","EGGUB","GUBRF","HEKTS","PETKM","SASA"],
-  "Metal": ["BRSAN","CVKMD","EREGL","ISDMR","KCAER","KRDMD"],
+  "Metal": ["BRSAN","CVKMD","EREGL","ISDMR","KCAER","KRDMD","TCKRC"],
   "Madencilik": ["TRALT","TRMET"],
   "Sanayi": ["ARCLK","ASTOR","KATMR","KORDS","VESTL"],
-  "Savunma": ["ASELS"],
+  "Savunma": ["ALTNY","ASELS"],
+  "Spor": ["FENER"],
   "Perakende": ["BIMAS","MAVI","MGROS","SOKM"],
   "Gıda/İçecek": ["AEFES","CCOLA","OBAMS","TABGD","TUKAS","ULKER"],
   "Ulaştırma": ["GRSEL","PGSUS","RYSAS","TAVHL","THYAO"],
@@ -1501,7 +1529,7 @@ function histBind(h) {
   };
   el.addEventListener("pointerdown", show);
   el.addEventListener("pointermove", show);
-  el.addEventListener("pointerleave", () => { tip.textContent = idle; volIdle(); });
+  el.addEventListener("pointerleave", () => { tip.textContent = idle; });
 }
 
 // ---------- not ve hedef fiyat (takip listesi kaydına yazılır) ----------
@@ -1612,7 +1640,7 @@ async function viewHisse(id, sym) {
     try {
       const added = await wlToggle(sym, d.lastClose);
       toast(added ? `${sym} takibe eklendi` : `${sym} takipten çıkarıldı`);
-      viewHisse(id, sym);
+      if (id === RID) viewHisse(id, sym);
     } catch (e) { toast(e.message); btn.disabled = false; }
   };
   $("#dStar").onclick = (e) => toggle(e.currentTarget);
@@ -1644,7 +1672,7 @@ async function viewHisse(id, sym) {
     const q = (await getQuotes([sym], true))[sym];
     const el = $(".price");
     if (!q || q.price == null || !el) return;
-    const p0 = q.previousClose != null && q.previousClose > 0 ? q.previousClose : prev;
+    const p0 = q.prevClose != null && q.prevClose > 0 ? q.prevClose : prev;
     const df = q.price - p0, ch = q.changePct != null ? q.changePct : (p0 ? (df / p0) * 100 : 0);
     const dir = q.price > lastPx ? "up" : q.price < lastPx ? "down" : "";
     lastPx = q.price;
@@ -1670,7 +1698,7 @@ function cmpSVG(a, b, n) {
   const y = (v) => padT + ((hi - v) / (hi - lo || 1)) * (CH - padT - padB);
   const x = (i) => (CW * i) / (m - 1 || 1);
   const line = (arr, col) => `<polyline points="${arr.map((v, i) => x(i).toFixed(1) + "," + y(v).toFixed(1)).join(" ")}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
-  const svg = `<svg viewBox="0 0 ${CW} ${CH}" role="img" aria-label="Normalize edilmiş getiri karşılaştırması"><line x1="0" x2="${CW}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" stroke="#2B333E" stroke-dasharray="4 4"/>${line(ra, CMP_COL[0])}${line(rb, CMP_COL[1])}<text x="4" y="11" fill="var(--muted)" font-size="10">${pct(hi, 0)}</text><text x="4" y="${CH - 4}" fill="var(--muted)" font-size="10">${pct(lo, 0)}</text></svg>`;
+  const svg = `<svg viewBox="0 0 ${CW} ${CH}" role="img" aria-label="Normalize edilmiş getiri karşılaştırması"><line x1="0" x2="${CW}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" stroke="var(--line2)" stroke-dasharray="4 4"/>${line(ra, CMP_COL[0])}${line(rb, CMP_COL[1])}<text x="4" y="11" fill="var(--muted)" font-size="10">${pct(hi, 0)}</text><text x="4" y="${CH - 4}" fill="var(--muted)" font-size="10">${pct(lo, 0)}</text></svg>`;
   return { svg, ra, rb, times, m };
 }
 const trendTxt = (d) => (d.ma50 == null || d.ma200 == null ? "—" : d.lastClose > d.ma50 && d.ma50 > d.ma200 ? "Yükseliş" : d.lastClose < d.ma50 && d.ma50 < d.ma200 ? "Düşüş" : "Karışık");
@@ -1737,7 +1765,7 @@ async function viewKarsilastir(id, A, B) {
     };
     el.addEventListener("pointerdown", show);
     el.addEventListener("pointermove", show);
-    el.addEventListener("pointerleave", () => { tip.textContent = idle; volIdle(); });
+    el.addEventListener("pointerleave", () => { tip.textContent = idle; });
   };
   draw();
   $$("#cmpRanges .chip").forEach((bt) => (bt.onclick = () => {
@@ -1777,8 +1805,8 @@ const CM_KEY = { brent: "brent", gold_oz: "gold", gold_gr: "gram" };
 const CM_LABEL = { brent: "Brent ($/varil)", gold_oz: "Altın ($/ons)", gold_gr: "Gram altın (₺)" };
 function fxStripHTML(r) {
   if (!r || !r.rates) return "";
-  const cm = r.com ? `<div class="fxstrip fx3">${r.com.items.map((x) => `<a class="fxc" href="#/piyasa/${CM_KEY[x.id] || ""}" aria-label="${CM_LABEL[x.id] || x.id} ayrıntısı"><span>${CM_LABEL[x.id] || x.id}</span><b class="num">${fmt(x.price, 2)}</b><i class="num pctbox ${cls(x.changePct)}">${pct(x.changePct)}</i></a>`).join("")}</div>` : "";
-  return `<div class="fxstrip">${r.rates.map((x) => `<a class="fxc" href="#/piyasa/${String(x.pair).toLowerCase()}" aria-label="${FX_LABEL[x.pair] || x.pair} ayrıntısı"><span>${FX_LABEL[x.pair] || x.pair}</span><b class="num">${fmt(x.price, 4)}</b><i class="num pctbox ${cls(x.changePct)}">${pct(x.changePct)}</i></a>`).join("")}</div>${cm}${r.stale ? '<div class="sub" style="margin:-2px 0 8px">Kur eski olabilir (kaynak yanıt vermedi)</div>' : ""}`;
+  const cm = r.com ? `<div class="fxstrip fx3">${r.com.items.map((x) => `<a class="fxc" href="#/piyasa/${esc(CM_KEY[x.id] || "")}" aria-label="${esc(CM_LABEL[x.id] || x.id)} ayrıntısı"><span>${esc(CM_LABEL[x.id] || x.id)}</span><b class="num">${fmt(x.price, 2)}</b><i class="num pctbox ${cls(x.changePct)}">${pct(x.changePct)}</i></a>`).join("")}</div>` : "";
+  return `<div class="fxstrip">${r.rates.map((x) => `<a class="fxc" href="#/piyasa/${esc(String(x.pair || "").toLowerCase())}" aria-label="${esc(FX_LABEL[x.pair] || x.pair)} ayrıntısı"><span>${esc(FX_LABEL[x.pair] || x.pair)}</span><b class="num">${fmt(x.price, 4)}</b><i class="num pctbox ${cls(x.changePct)}">${pct(x.changePct)}</i></a>`).join("")}</div>${cm}${r.stale ? '<div class="sub" style="margin:-2px 0 8px">Kur eski olabilir (kaynak yanıt vermedi)</div>' : ""}`;
 }
 async function loadFxStrip(id, el, force = false) {
   try { const r = await loadFx(force); if (id === RID && el) el.innerHTML = fxStripHTML(r); }
@@ -1950,7 +1978,7 @@ async function viewKriptoDetay(id, cid) {
   $("#dBack").onclick = back;
   const tg = async (btn) => {
     btn.disabled = true;
-    try { const added = await cwToggle(cid, coin.price); toast(added ? `${coin.sym} takibe eklendi` : `${coin.sym} takipten çıkarıldı`); viewKriptoDetay(id, cid); }
+    try { const added = await cwToggle(cid, coin.price); toast(added ? `${coin.sym} takibe eklendi` : `${coin.sym} takipten çıkarıldı`); if (id === RID) viewKriptoDetay(id, cid); }
     catch (err) { toast(err.message); btn.disabled = false; }
   };
   $("#dStar").onclick = (e) => tg(e.currentTarget);
