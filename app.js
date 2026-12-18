@@ -86,7 +86,7 @@
               params: [P("step", "Adim", 0.02, 0.001, 0.2, 0.001), P("max", "Maks", 0.2, 0.01, 1, 0.01)] },
     vwap:   { label: "VWAP", grp: "band", overlay: true, special: "vwap", color: "#ff9800", lines: 1, params: [] },
     sr:     { label: "Destek / Direnç", grp: "band", overlay: true, special: "sr", color: "#2962ff", lines: 0,
-              params: [P("lookback", "Pencere", 120, 30, 300, 10), P("pivot", "Hassasiyet", 5, 2, 15, 1), P("zones", "Bölge", 3, 1, 6, 1)] },
+              params: [P("lookback", "Pencere", 120, 30, 300, 10), P("pivot", "Hassasiyet", 5, 2, 15, 1), P("zones", "Seviye", 3, 1, 6, 1)] },
     volume: { label: "Hacim", grp: "band", overlay: true, special: "volume", color: "#26a69a", lines: 0, params: [] },
 
     // --- Alt paneller ---
@@ -2635,57 +2635,70 @@
 
           for (let i = 0; i < _zones.length; i++) {
             const z = _zones[i];
-            const yTop = _series.priceToCoordinate(z.high);
-            const yBot = _series.priceToCoordinate(z.low);
-            if (yTop === null || yBot === null || !isFinite(yTop) || !isFinite(yBot)) continue;
-            const top = Math.min(yTop, yBot);
-            const bot = Math.max(yTop, yBot);
-            const bh = Math.max(3, bot - top);
-            if (bot < -20 || top > H + 20) continue;
+            const yRaw = _series.priceToCoordinate(z.mid);
+            if (yRaw === null || !isFinite(yRaw)) continue;
+            if (yRaw < -20 || yRaw > H + 20) continue;
+            const y = Math.round(yRaw) + 0.5;
 
             let x0 = _chart.timeScale().timeToCoordinate(z.firstTime);
             if (x0 === null || !isFinite(x0)) x0 = 0;
             x0 = Math.max(0, Math.min(W - 40, x0));
 
             const isRes = z.type === "res";
-            const fill = isRes
-              ? (dark ? "rgba(255, 92, 98, 0.14)" : "rgba(229, 57, 53, 0.13)")
-              : (dark ? "rgba(47, 196, 165, 0.14)" : "rgba(0, 150, 106, 0.13)");
+            const strong = z.touches > 1;
             const lineCol = isRes
-              ? (dark ? "rgba(255, 107, 112, 0.58)" : "rgba(211, 47, 47, 0.55)")
-              : (dark ? "rgba(47, 196, 165, 0.58)" : "rgba(0, 137, 95, 0.55)");
+              ? (dark ? (strong ? "rgba(255, 99, 105, 0.88)" : "rgba(255, 107, 112, 0.62)")
+                      : (strong ? "rgba(211, 47, 47, 0.85)" : "rgba(211, 47, 47, 0.58)"))
+              : (dark ? (strong ? "rgba(47, 212, 178, 0.88)" : "rgba(47, 196, 165, 0.62)")
+                      : (strong ? "rgba(0, 137, 95, 0.85)" : "rgba(0, 137, 95, 0.58)"));
             const txtCol = isRes
               ? (dark ? "#ff8a8f" : "#b71c1c")
               : (dark ? "#54e3c5" : "#0b6e4f");
 
-            // Yari saydam bolge dolgusu
-            ctx.fillStyle = fill;
-            ctx.fillRect(x0, top, W - x0, bh);
-
-            // Ust ve alt kesikli sinir cizgileri
+            // Yatay destek/direnc cizgisi (2+ temas duz ve kalin, 1 temas kesikli)
             ctx.save();
             ctx.strokeStyle = lineCol;
-            ctx.lineWidth = 1;
-            ctx.setLineDash([4, 3]);
+            ctx.lineWidth = strong ? 1.5 : 1;
+            if (!strong) ctx.setLineDash([5, 4]);
             ctx.beginPath();
-            ctx.moveTo(x0, Math.round(top) + 0.5);
-            ctx.lineTo(W, Math.round(top) + 0.5);
-            ctx.moveTo(x0, Math.round(bot) + 0.5);
-            ctx.lineTo(W, Math.round(bot) + 0.5);
+            ctx.moveTo(x0, y);
+            ctx.lineTo(W, y);
             ctx.stroke();
+
+            // Baslangic pivot noktasi isareti
+            ctx.setLineDash([]);
+            ctx.fillStyle = lineCol;
+            ctx.beginPath();
+            ctx.arc(x0, y, strong ? 3 : 2.2, 0, Math.PI * 2);
+            ctx.fill();
             ctx.restore();
 
             // Sag kenarda kompakt etiket: "D1 · 61.20 (3x)"
-            const label = z.tag + " · " + fmtPrice(z.mid) + (z.touches > 1 ? " (" + z.touches + "x)" : "");
-            const yMid = top + bh / 2;
-            if (yMid > 10 && yMid < H - 10) {
+            const label = z.tag + " · " + fmtPrice(z.mid) + (strong ? " (" + z.touches + "x)" : "");
+            if (y > 10 && y < H - 10) {
               const tw = ctx.measureText(label).width;
               const padX = 5;
-              const lx = W - 6;
-              ctx.fillStyle = dark ? "rgba(12, 16, 22, 0.72)" : "rgba(255, 255, 255, 0.82)";
-              ctx.fillRect(lx - tw - padX, yMid - 8, tw + padX * 2, 16);
+              const bh = 16;
+              const bw = tw + padX * 2;
+              const lx = W - 4;
+              const bx = lx - tw - padX;
+              const by = y - bh / 2;
+
+              ctx.save();
+              ctx.fillStyle = dark ? "rgba(12, 16, 22, 0.88)" : "rgba(255, 255, 255, 0.92)";
+              ctx.strokeStyle = lineCol;
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              if (typeof ctx.roundRect === "function") {
+                ctx.roundRect(bx, by, bw, bh, 3);
+              } else {
+                ctx.rect(bx, by, bw, bh);
+              }
+              ctx.fill();
+              ctx.stroke();
               ctx.fillStyle = txtCol;
-              ctx.fillText(label, lx, yMid + 0.5);
+              ctx.fillText(label, lx, y + 0.5);
+              ctx.restore();
             }
           }
           ctx.restore();
