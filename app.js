@@ -85,6 +85,8 @@
     psar:   { label: "Parabolic SAR", grp: "band", overlay: true, special: "psar", color: "#ff9800", lines: 1,
               params: [P("step", "Adim", 0.02, 0.001, 0.2, 0.001), P("max", "Maks", 0.2, 0.01, 1, 0.01)] },
     vwap:   { label: "VWAP", grp: "band", overlay: true, special: "vwap", color: "#ff9800", lines: 1, params: [] },
+    sr:     { label: "Destek / Direnç", grp: "band", overlay: true, special: "sr", color: "#2962ff", lines: 0,
+              params: [P("lookback", "Pencere", 120, 30, 300, 10), P("pivot", "Hassasiyet", 5, 2, 15, 1), P("zones", "Bölge", 3, 1, 6, 1)] },
     volume: { label: "Hacim", grp: "band", overlay: true, special: "volume", color: "#26a69a", lines: 0, params: [] },
 
     // --- Alt paneller ---
@@ -988,6 +990,7 @@
   let chart = null;
   let sMain = null;
   let sMarkers = null;
+  let sSR = null;
   let sVolume = null;
   let cmpSeries = [];
   let drawSeries = [];
@@ -1125,6 +1128,7 @@
   // Ana fiyat serisini secilen tipe gore olustur (mum / cizgi / alan / cubuk)
   function buildMainSeries() {
     sMarkers = null;
+    sSR = null;
     if (sMain) {
       try { chart.removeSeries(sMain); } catch (e) { /* yoksay */ }
       sMain = null;
@@ -1255,7 +1259,7 @@
     // --- Ana grafik üzerindekiler ---
     Object.keys(ind).forEach((id) => {
       const def = IND_DEFS[id];
-      if (!ind[id] || !def || def.grp === "pane" || id === "volume") return;
+      if (!ind[id] || !def || def.grp === "pane" || id === "volume" || id === "sr") return;
 
       const nLines = indLineCount(id);
       const colors = IND_LINE_COLORS[id] || [];
@@ -1459,6 +1463,7 @@
 
     if (!(opts && opts.keepView)) fitView();
     applySignals();
+    applySRZones();
     renderLegend();
     renderDrawings();
     if (state.compare.length) drawCompare();
@@ -2514,6 +2519,214 @@
       }
       if (sMarkers && typeof sMarkers.setSignals === "function") {
         sMarkers.setSignals(list);
+      }
+    } catch (e) { /* yoksay */ }
+  }
+
+  // ============================================================
+  // Destek / Direnç Bölgeleri Göstergesi (Swing Pivot + ATR Kümeleme)
+  // ============================================================
+  function calcSRZones(warm, bars, lookback, pivotLen, maxZones) {
+    const w = Array.isArray(warm) ? warm : [];
+    const all = w.length ? w.concat(bars) : (bars || []);
+    if (all.length < pivotLen * 2 + 5) return [];
+    const sub = all.slice(-Math.max(lookback, pivotLen * 2 + 5));
+    const n = sub.length;
+    const lastClose = sub[n - 1][4];
+    if (!(lastClose > 0)) return [];
+
+    // ATR(14) tabanli uyarlanabilir bant kalinligi ve kumeleme toleransi
+    const atrArr = atr(sub, 14);
+    let atrVal = null;
+    for (let i = n - 1; i >= 0; i--) {
+      if (atrArr[i] !== null && isFinite(atrArr[i]) && atrArr[i] > 0) { atrVal = atrArr[i]; break; }
+    }
+    const bandHalf = Math.max(atrVal ? atrVal * 0.35 : 0, lastClose * 0.004);
+    const tol = Math.max(atrVal ? atrVal * 0.95 : 0, lastClose * 0.015);
+
+    const pivots = [];
+    for (let i = pivotLen; i < n - pivotLen; i++) {
+      let isHigh = true;
+      let isLow = true;
+      const hi = sub[i][2];
+      const lo = sub[i][3];
+      for (let j = i - pivotLen; j <= i + pivotLen; j++) {
+        if (j === i) continue;
+        if (sub[j][2] > hi) isHigh = false;
+        if (sub[j][3] < lo) isLow = false;
+        if (!isHigh && !isLow) break;
+      }
+      if (isHigh) pivots.push({ price: hi, time: sub[i][0], idx: i });
+      if (isLow) pivots.push({ price: lo, time: sub[i][0], idx: i });
+    }
+    if (!pivots.length) return [];
+
+    // Fiyata gore sirala ve yakin pivotlari tek bolgede kumele
+    pivots.sort((a, b) => a.price - b.price);
+    const clusters = [];
+    for (let i = 0; i < pivots.length; i++) {
+      const pv = pivots[i];
+      const cur = clusters.length ? clusters[clusters.length - 1] : null;
+      if (cur && Math.abs(pv.price - cur.mid) <= tol) {
+        cur.sum += pv.price;
+        cur.touches++;
+        cur.mid = cur.sum / cur.touches;
+        cur.low = Math.min(cur.low, pv.price);
+        cur.high = Math.max(cur.high, pv.price);
+        if (pv.idx < cur.firstIdx) { cur.firstIdx = pv.idx; cur.firstTime = pv.time; }
+      } else {
+        clusters.push({
+          sum: pv.price,
+          touches: 1,
+          mid: pv.price,
+          low: pv.price,
+          high: pv.price,
+          firstIdx: pv.idx,
+          firstTime: pv.time,
+        });
+      }
+    }
+
+    // Her bolgeye en az bandHalf kalinlik ver (tek temaslar da bolge olarak gorunsun)
+    const zones = clusters.map((c) => {
+      const lo = Math.min(c.low, c.mid - bandHalf);
+      const hi = Math.max(c.high, c.mid + bandHalf);
+      const type = c.mid > lastClose ? "res" : "sup";
+      const dist = Math.abs(c.mid - lastClose) / lastClose;
+      return { type, low: lo, high: hi, mid: c.mid, touches: c.touches, firstTime: c.firstTime, dist };
+    });
+
+    // Fiyata en yakin maxZones direnc + maxZones destek sec (cok yakin cakisanlari ele)
+    const pick = (list) => {
+      list.sort((a, b) => a.dist - b.dist);
+      const out = [];
+      for (let i = 0; i < list.length && out.length < maxZones; i++) {
+        const z = list[i];
+        if (out.some((o) => !(z.high < o.low || z.low > o.high))) continue;
+        out.push(z);
+      }
+      return out;
+    };
+    const res = pick(zones.filter((z) => z.type === "res"));
+    const sup = pick(zones.filter((z) => z.type === "sup"));
+    res.forEach((z, i) => { z.tag = "D" + (i + 1); });
+    sup.forEach((z, i) => { z.tag = "S" + (i + 1); });
+    return res.concat(sup);
+  }
+
+  function createSRPrimitive() {
+    let _chart = null;
+    let _series = null;
+    let _reqUpdate = null;
+    let _zones = [];
+
+    const renderer = {
+      draw(target) {
+        if (!_chart || !_series || !_zones.length) return;
+        target.useMediaCoordinateSpace((scope) => {
+          const ctx = scope.context;
+          const W = scope.mediaSize.width;
+          const H = scope.mediaSize.height;
+          const dark = isDark();
+          ctx.save();
+          ctx.font = "600 10.5px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+          ctx.textAlign = "right";
+          ctx.textBaseline = "middle";
+
+          for (let i = 0; i < _zones.length; i++) {
+            const z = _zones[i];
+            const yTop = _series.priceToCoordinate(z.high);
+            const yBot = _series.priceToCoordinate(z.low);
+            if (yTop === null || yBot === null || !isFinite(yTop) || !isFinite(yBot)) continue;
+            const top = Math.min(yTop, yBot);
+            const bot = Math.max(yTop, yBot);
+            const bh = Math.max(3, bot - top);
+            if (bot < -20 || top > H + 20) continue;
+
+            let x0 = _chart.timeScale().timeToCoordinate(z.firstTime);
+            if (x0 === null || !isFinite(x0)) x0 = 0;
+            x0 = Math.max(0, Math.min(W - 40, x0));
+
+            const isRes = z.type === "res";
+            const fill = isRes
+              ? (dark ? "rgba(255, 92, 98, 0.14)" : "rgba(229, 57, 53, 0.13)")
+              : (dark ? "rgba(47, 196, 165, 0.14)" : "rgba(0, 150, 106, 0.13)");
+            const lineCol = isRes
+              ? (dark ? "rgba(255, 107, 112, 0.58)" : "rgba(211, 47, 47, 0.55)")
+              : (dark ? "rgba(47, 196, 165, 0.58)" : "rgba(0, 137, 95, 0.55)");
+            const txtCol = isRes
+              ? (dark ? "#ff8a8f" : "#b71c1c")
+              : (dark ? "#54e3c5" : "#0b6e4f");
+
+            // Yari saydam bolge dolgusu
+            ctx.fillStyle = fill;
+            ctx.fillRect(x0, top, W - x0, bh);
+
+            // Ust ve alt kesikli sinir cizgileri
+            ctx.save();
+            ctx.strokeStyle = lineCol;
+            ctx.lineWidth = 1;
+            ctx.setLineDash([4, 3]);
+            ctx.beginPath();
+            ctx.moveTo(x0, Math.round(top) + 0.5);
+            ctx.lineTo(W, Math.round(top) + 0.5);
+            ctx.moveTo(x0, Math.round(bot) + 0.5);
+            ctx.lineTo(W, Math.round(bot) + 0.5);
+            ctx.stroke();
+            ctx.restore();
+
+            // Sag kenarda kompakt etiket: "D1 · 61.20 (3x)"
+            const label = z.tag + " · " + fmtPrice(z.mid) + (z.touches > 1 ? " (" + z.touches + "x)" : "");
+            const yMid = top + bh / 2;
+            if (yMid > 10 && yMid < H - 10) {
+              const tw = ctx.measureText(label).width;
+              const padX = 5;
+              const lx = W - 6;
+              ctx.fillStyle = dark ? "rgba(12, 16, 22, 0.72)" : "rgba(255, 255, 255, 0.82)";
+              ctx.fillRect(lx - tw - padX, yMid - 8, tw + padX * 2, 16);
+              ctx.fillStyle = txtCol;
+              ctx.fillText(label, lx, yMid + 0.5);
+            }
+          }
+          ctx.restore();
+        });
+      },
+    };
+
+    const view = { zOrder: () => "bottom", renderer: () => renderer };
+    return {
+      attached(param) {
+        _chart = param.chart;
+        _series = param.series;
+        _reqUpdate = param.requestUpdate;
+      },
+      detached() {
+        _chart = null;
+        _series = null;
+        _reqUpdate = null;
+      },
+      paneViews() { return [view]; },
+      setZones(list) {
+        _zones = list || [];
+        if (_reqUpdate) _reqUpdate();
+      },
+    };
+  }
+
+  function applySRZones() {
+    if (!sMain) return;
+    let zones = [];
+    if (state.indicators && state.indicators.sr && state.bars && state.bars.length) {
+      const p = indParams("sr");
+      zones = calcSRZones(state.warmup, state.bars, p.lookback || 120, p.pivot || 5, p.zones || 3);
+    }
+    try {
+      if (!sSR && zones.length && typeof sMain.attachPrimitive === "function") {
+        sSR = createSRPrimitive();
+        sMain.attachPrimitive(sSR);
+      }
+      if (sSR && typeof sSR.setZones === "function") {
+        sSR.setZones(zones);
       }
     } catch (e) { /* yoksay */ }
   }
@@ -5556,7 +5769,7 @@
       const tStr = fmtNewsTime(it.ts) || it.pubText || "";
       const exact = it.ts ? new Date(it.ts * 1000).toLocaleString("tr-TR") : (it.pubText || "");
       return (
-        '<a class="nw-item" href="' + (/^https?:\/\//i.test(String(it.link || "")) ? esc(it.link) : "#") + '" target="_blank" rel="noopener noreferrer">' +
+        '<a class="nw-item" href="' + esc(it.link) + '" target="_blank" rel="noopener noreferrer">' +
         '<div class="nw-title">' + esc(it.title) + "</div>" +
         '<div class="nw-meta">' +
         '<span class="nw-src">' + esc(it.source || "Haber") + "</span>" +
@@ -6928,6 +7141,7 @@
       p.series.forEach((s, i) => { if (sets[i]) s.setData(sets[i]); });
     });
     applySignals();
+    applySRZones();
   }
 
   // ============================================================
