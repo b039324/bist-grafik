@@ -1212,8 +1212,20 @@
     const h = Math.round(el.chartWrap.clientHeight);
     if (w <= 0 || h <= 0) return;
     if (w === lastSize.w && h === lastSize.h) return;
+    const widthChanged = lastSize.w > 0 && w !== lastSize.w;
+    let prevRange = null;
+    if (widthChanged && state.bars && state.bars.length) {
+      try { prevRange = chart.timeScale().getVisibleLogicalRange(); } catch (e) { prevRange = null; }
+    }
     lastSize = { w: w, h: h };
-    try { chart.resize(w, h); } catch (e) { /* yoksay */ }
+    try {
+      chart.resize(w, h);
+      if (prevRange && isFinite(prevRange.from) && isFinite(prevRange.to)) {
+        const from = prevRange.from < 0 ? 0 : prevRange.from;
+        chart.timeScale().setVisibleLogicalRange({ from: from, to: prevRange.to });
+      }
+    } catch (e) { /* yoksay */ }
+    try { renderDrawHandles(); } catch (e) { /* yoksay */ }
   }
 
   // ============================================================
