@@ -14,6 +14,8 @@
   }
 
   let API = "";   // online surumde Worker adresi (connInit ayarlar)
+  const isDesktop = !!(window.BIST_CONFIG && window.BIST_CONFIG.desktop);
+  function useWorkerApi() { return conn.online || isDesktop; }
 
   // ============================================================
   // Mum / zaman araliklari
@@ -1804,7 +1806,7 @@
 
     // Önce eldeki veriyle çiz; tablo/ayrıntı eskiyse veya yoksa arka planda yenilenir
     // (hepsi kendi içinde sınırlı: TTL, hata sonrası bekleme, tek istek).
-    if (!conn.online) loadTvRatings();
+    if (!useWorkerApi()) loadTvRatings();
     fetchTvDetail(sym);
     const base = tvState.table ? tvState.table[sym] : null;
     const detail = (tvDetail[sym] || {}).data;
@@ -2038,8 +2040,8 @@
   // Sunucu
   // ============================================================
   async function loadSymbols() {
-    // online: sembol listesi sayfa ile birlikte gelen statik dosya; yerel: sunucudan
-    const r = await (conn.online ? fetch("data/symbols.json") : fetch(API + "/api/symbols"));
+    // online ve masaustu: sembol listesi statik dosya; eski yerel python sunucu: /api/symbols
+    const r = await (useWorkerApi() ? fetch("data/symbols.json") : fetch(API + "/api/symbols"));
     if (!r.ok) throw new Error("Sembol listesi alinamadi");
     const d = await r.json();
     state.groups = {};
@@ -3022,10 +3024,18 @@
     if (kind === "ok") syncBadgeTimer = setTimeout(() => syncBadge(""), 2500);
   }
 
-  // Tüm API istekleri bundan geçer: online'da parola başlığı eklenir
+  // Tüm API istekleri bundan geçer: online'da parola başlığı ve varsayılan zaman aşımı eklenir
   function apiFetch(url, opts) {
-    if (!conn.online) return fetch(url, opts);
     const o = Object.assign({}, opts || {});
+    let ctl = null;
+    let timer = null;
+    if (!o.signal && typeof AbortController === "function") {
+      ctl = new AbortController();
+      o.signal = ctl.signal;
+      timer = setTimeout(() => ctl.abort(), 15000);
+    }
+    const clear = () => { if (timer) clearTimeout(timer); };
+    if (!conn.online) return fetch(url, o).finally(clear);
     o.headers = Object.assign({}, o.headers || {}, { "X-Pass": conn.pass });
     return fetch(url, o).then((r) => {
       if (r.status === 401) {
@@ -3035,7 +3045,7 @@
         location.reload();
       }
       return r;
-    });
+    }).finally(clear);
   }
 
   function syncFetchState(init) {
@@ -4951,7 +4961,10 @@
       let bars = null;
       for (let attempt = 0; attempt < 2 && !bars; attempt++) {
         try {
-          const r = await apiFetch(barsUrl(code + ".IS", "1d", "1y") + "&nov7=1");
+          const sig = typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+            ? AbortSignal.timeout(10000)
+            : undefined;
+          const r = await apiFetch(barsUrl(code + ".IS", "1d", "1y") + "&nov7=1", sig ? { signal: sig } : undefined);
           if (!r.ok) throw new Error("HTTP " + r.status);
           bars = scanBarsOf(await r.json());
           if (!bars.length) bars = null;
@@ -4980,7 +4993,7 @@
     if (heatmapLoading[index]) return;
     heatmapLoading[index] = true;
     try {
-      if (conn.online) {
+      if (useWorkerApi()) {
         heatmapCache[index] = await fetchHeatmapOnline(index);
       } else {
         const r = await apiFetch(API + "/api/heatmap?index=" + index);
@@ -5922,7 +5935,7 @@
     const wantXbank = inf.sector === "Finance" && /\.IS$/i.test(sym);
     const jobs = [
       fetchJsonSafe(barsUrl(sym, "1d", "5y") + "&nov7=1"),
-      conn.online ? fetchJsonSafe(API + "/api/summary?symbol=" + encodeURIComponent(sym)) : Promise.resolve(null),
+      useWorkerApi() ? fetchJsonSafe(API + "/api/summary?symbol=" + encodeURIComponent(sym)) : Promise.resolve(null),
       fetchJsonSafe(barsUrl("XU100.IS", "1d", "1y") + "&nov7=1"),
       fetchJsonSafe(API + "/api/quotes?symbols=" + encodeURIComponent("USDTRY=X")),
       wantXbank ? fetchJsonSafe(barsUrl("XBANK.IS", "1d", "1y") + "&nov7=1") : Promise.resolve(null),
@@ -6243,7 +6256,7 @@
   const STOCKS_BARS_MS = 10 * 60 * 1000;
   // Tablo filtresi boş hali (Hisseler + Kripto ortak)
   const FILTER_EMPTY = { q: "", rsi: "", macd: "", tech: "", vol: "", day: "", pe: "", dy: "", h52: "" };
-  const stocks = { index: "XU100", view: "overview", preset: "", sort: { key: "code", dir: "asc" }, quotes: {}, ticks: {}, codes: {}, busy: false, quotesAt: 0, timer: null, codesError: "", fav: { bars: {}, at: 0, loading: false, last: {}, fail: {} }, filter: Object.assign({}, FILTER_EMPTY), fund: { items: null, at: 0, tried: 0, loading: false, error: "" } };
+  const stocks = { index: "XU100", view: "overview", preset: "", sort: { key: "code", dir: "asc" }, quotes: {}, ticks: {}, codes: {}, busy: false, quotesAt: 0, timer: null, codesError: "", fav: { bars: {}, at: 0, loading: false, last: {}, fail: {} }, extra: { bars: {}, loading: {}, error: {}, names: {} }, filter: Object.assign({}, FILTER_EMPTY), fund: { items: null, at: 0, tried: 0, loading: false, error: "" } };
 
   // Son mumun kapanışını canlı fiyatla değiştirir (gösterge değerleri canlı hesaplansın diye)
   function stockLiveBars(bars, price) {
@@ -6475,7 +6488,7 @@
     if (index === "XU100" || index === "FAV" || stocks.codes[index]) return true;
     try {
       let list;
-      if (conn.online) {
+      if (useWorkerApi()) {
         list = await loadIndexCodes(index);
       } else {
         const r = await apiFetch(API + "/api/heatmap?index=" + index);
@@ -6602,7 +6615,7 @@
   async function stocksLoadFund(force) {
     const f = stocks.fund;
     const now = Date.now();
-    if (f.loading || !conn.online) return;
+    if (f.loading || !useWorkerApi()) return;
     if (!force && f.items && now - f.at < FUND_TTL_MS) return;
     if (!force && !f.items && now - f.tried < FUND_RETRY_MS) return;
     f.loading = true;
@@ -6625,14 +6638,128 @@
     if (stocksOpen()) renderStocks();
   }
 
+  // Endeks disi BIST hisselerini aramadan anlik sorgula (gunluk mum + canli fiyat + temel veri)
+  function stocksFoldTr(s) {
+    return String(s || "").toLocaleLowerCase("tr-TR")
+      .replace(/ı/g, "i").replace(/ş/g, "s").replace(/ç/g, "c")
+      .replace(/ğ/g, "g").replace(/ö/g, "o").replace(/ü/g, "u");
+  }
+
+  function stocksExtraCandidates(qRaw, existingCodes) {
+    const q = String(qRaw || "").trim();
+    if (q.length < 2) return [];
+    const qUp = q.toUpperCase().replace(/\.IS$/, "");
+    const qFold = stocksFoldTr(q);
+    const pool = ((state.groups && state.groups.hisse && state.groups.hisse.items) || []);
+    const exact = [];
+    const pref = [];
+    const sub = [];
+    const seen = new Set(existingCodes || []);
+
+    for (let i = 0; i < pool.length; i++) {
+      const it = pool[i];
+      if (!it || !it.code) continue;
+      const code = String(it.code).toUpperCase();
+      if (seen.has(code)) continue;
+      const nameFold = stocksFoldTr(it.name || "");
+      const codeFold = stocksFoldTr(code);
+      if (code === qUp) {
+        exact.push({ code, name: it.name || "", s: it.s || (code + ".IS") });
+      } else if (codeFold.indexOf(qFold) === 0) {
+        pref.push({ code, name: it.name || "", s: it.s || (code + ".IS") });
+      } else if (codeFold.indexOf(qFold) >= 0 || nameFold.indexOf(qFold) >= 0) {
+        sub.push({ code, name: it.name || "", s: it.s || (code + ".IS") });
+      }
+    }
+    const out = exact.concat(pref, sub).slice(0, 8);
+    if (!exact.length && /^[A-Z0-9]{3,6}$/.test(qUp) && !seen.has(qUp) && !out.some((x) => x.code === qUp)) {
+      out.push({ code: qUp, name: "BIST hissesi olarak sorgula", s: qUp + ".IS", custom: true });
+    }
+    return out;
+  }
+
+  async function stocksLookupExtra(rawCode, nameHint) {
+    const code = String(rawCode || "").trim().toUpperCase().replace(/\.IS$/, "").replace(/[^A-Z0-9]/g, "");
+    if (!code || code.length < 2) return;
+    const ex = stocks.extra;
+    if (ex.loading[code]) return;
+    const sym = code + ".IS";
+    const inf = state.symbolMap[sym] || {};
+    if (!ex.names[code]) ex.names[code] = inf.name || nameHint || "";
+    ex.loading[code] = true;
+    delete ex.error[code];
+    if (stocksOpen()) renderStocks();
+
+    try {
+      const [rBars, rQuote, rFund] = await Promise.all([
+        apiFetch(barsUrl(sym, "1d", "1y") + "&nov7=1").catch(() => null),
+        apiFetch(API + "/api/quotes?symbols=" + encodeURIComponent(sym)).catch(() => null),
+        useWorkerApi() ? apiFetch(API + "/api/fundamentals?symbols=" + encodeURIComponent(sym)).catch(() => null) : Promise.resolve(null),
+      ]);
+
+      let bars = null;
+      if (rBars && rBars.ok) {
+        const d = await rBars.json().catch(() => null);
+        const all = ((d && d.warmup) || []).concat((d && d.bars) || []);
+        if (all.length) bars = all.slice(-CRYPTO_BARS_KEEP);
+      }
+      if (!bars || !bars.length) throw new Error(code + " için veri bulunamadı");
+      ex.bars[code] = bars;
+
+      if (rQuote && rQuote.ok) {
+        const dq = await rQuote.json().catch(() => null);
+        const q = dq && dq.quotes && dq.quotes[0];
+        if (q && q.s && !q.error && typeof q.price === "number") {
+          stocks.quotes[code] = { price: q.price, changePct: q.changePct };
+          state.quotes[q.s] = q;
+        }
+      }
+      if (rFund && rFund.ok) {
+        const df = await rFund.json().catch(() => null);
+        const fItem = df && df.items && df.items[code];
+        if (fItem) {
+          if (!stocks.fund.items) stocks.fund.items = {};
+          stocks.fund.items[code] = fItem;
+        }
+      }
+    } catch (e) {
+      ex.error[code] = String(e && e.message ? e.message : e).slice(0, 80);
+    } finally {
+      delete ex.loading[code];
+    }
+    if (stocksOpen()) renderStocks();
+  }
+
   function stocksViewRows() {
-    if (stocks.index === "FAV") return stocksFavRows();
-    const items = scanner.data ? scanner.data.items || [] : [];
-    const set = stocks.index === "XU100" ? null : stocks.codes[stocks.index];
-    if (stocks.index !== "XU100" && !set) return null;
-    return items
-      .filter((it) => !set || set.has(it.code))
-      .map((it) => ({ code: it.code, name: it.name, m: withFund(stockMetrics(it.bars, stocks.quotes[it.code]), it.code) }));
+    let base;
+    if (stocks.index === "FAV") {
+      base = stocksFavRows();
+    } else {
+      const items = scanner.data ? scanner.data.items || [] : [];
+      const set = stocks.index === "XU100" ? null : stocks.codes[stocks.index];
+      if (stocks.index !== "XU100" && !set) return null;
+      base = items
+        .filter((it) => !set || set.has(it.code))
+        .map((it) => ({ code: it.code, name: it.name, m: withFund(stockMetrics(it.bars, stocks.quotes[it.code]), it.code) }));
+    }
+    // Arama kutusuna yazildiginda daha once sorgulanmis endeks disi hisseleri de tabloya kat
+    if (stocks.filter && String(stocks.filter.q || "").trim()) {
+      const present = new Set(base.map((r) => String(r.code || "").toUpperCase()));
+      Object.keys(stocks.extra.bars).forEach((code) => {
+        if (present.has(code)) return;
+        const bars = stocks.extra.bars[code];
+        if (!bars || !bars.length) return;
+        const inf = state.symbolMap[code + ".IS"] || {};
+        base.push({
+          code: code,
+          name: inf.name || stocks.extra.names[code] || "",
+          s: code + ".IS",
+          extra: true,
+          m: withFund(stockMetrics(bars, stocks.quotes[code]), code),
+        });
+      });
+    }
+    return base;
   }
 
   async function stocksFetchQuotes(codes) {
@@ -6902,11 +7029,45 @@
       const cells = cols.slice(1).map((c) => stockCell(r, m, c[0], tick, usd)).join("");
       return '<tr data-st="' + esc(key) + '">' + first + cells + "</tr>";
     }).join("");
-    el.stocksBody.innerHTML = fRows.length
-      ? '<table class="sc-table st-table"><thead><tr>' + head + "</tr></thead><tbody>" + body + "</tbody></table>"
-      : '<div class="sc-empty">Filtreye uyan sembol yok. "Temizle" ile filtreleri kaldırabilirsin.</div>';
+    const qRaw = String((stocks.filter && stocks.filter.q) || "").trim();
+    const qUp = qRaw.toUpperCase().replace(/\.IS$/, "");
+    const existingCodes = rows.map((r) => String(r.code || "").toUpperCase());
+    const extraCands = qRaw.length >= 2 ? stocksExtraCandidates(qRaw, existingCodes) : [];
+    // BIST sembol listesinde tam kod eslesmesi varsa (orn. HUNER) otomatik cek
+    if (extraCands.length && extraCands[0].code === qUp && !extraCands[0].custom &&
+        !stocks.extra.bars[qUp] && !stocks.extra.loading[qUp] && !stocks.extra.error[qUp]) {
+      stocksLookupExtra(qUp, extraCands[0].name);
+    }
+    const loadingCands = extraCands.filter((c) => stocks.extra.loading[c.code]);
+    const readyCands = extraCands.filter((c) => !stocks.extra.bars[c.code] && !stocks.extra.loading[c.code]);
+    const errNotes = extraCands.filter((c) => stocks.extra.error[c.code]).map((c) => c.code + ": " + stocks.extra.error[c.code]);
+
+    let extraHtml = "";
+    if (loadingCands.length || readyCands.length || errNotes.length) {
+      extraHtml = '<div class="st-extra-bar">' +
+        (loadingCands.length ? '<span class="st-extra-info">⏳ ' + esc(loadingCands.map((c) => c.code).join(", ")) + " verileri indiriliyor…</span>" : "") +
+        (readyCands.length
+          ? '<span class="st-extra-lbl">Tüm BIST hisselerinde sorgula:</span>' +
+            readyCands.map((c) =>
+              '<button type="button" class="st-extra-btn" data-st-lookup="' + esc(c.code) + '" data-st-name="' + esc(c.name) + '">' +
+              "<b>" + esc(c.code) + "</b>" + (c.name ? " <span>" + esc(c.name) + "</span>" : "") + "</button>"
+            ).join("")
+          : "") +
+        (errNotes.length ? '<span class="st-extra-err">' + esc(errNotes.join(" · ")) + "</span>" : "") +
+        "</div>";
+    }
+
+    el.stocksBody.innerHTML =
+      (fRows.length
+        ? '<table class="sc-table st-table"><thead><tr>' + head + "</tr></thead><tbody>" + body + "</tbody></table>" + extraHtml
+        : (extraHtml
+            ? '<div class="sc-empty">' + (loadingCands.length ? esc(loadingCands[0].code) + " verileri yükleniyor…" : "Seçili endeks listesinde yok; aşağıdan doğrudan sorgulayabilirsin.") + "</div>" + extraHtml
+            : '<div class="sc-empty">Filtreye uyan sembol yok. "Temizle" ile filtreleri kaldırabilirsin.</div>'));
     el.stocksBody.scrollTop = top;
     el.stocksBody.scrollLeft = left;
+    el.stocksBody.querySelectorAll("[data-st-lookup]").forEach((btn) => {
+      btn.onclick = () => stocksLookupExtra(btn.dataset.stLookup, btn.dataset.stName);
+    });
     el.stocksBody.querySelectorAll("[data-st-sort]").forEach((th) => {
       th.onclick = () => {
         stocks.sort = stockNextSort(stocks.sort, th.dataset.stSort);
@@ -7173,7 +7334,7 @@
     renderScanner();
     try {
       let data;
-      if (conn.online) {
+      if (useWorkerApi()) {
         data = await fetchScanOnline("XU100", (n, total) => {
           scanner.progress = n + "/" + total;
           if (!scanner.data) renderScanner();
@@ -7901,6 +8062,11 @@
     state.symbol = item.s;
     state.code = item.code || item.s;
     state.name = item.name || "";
+    state.sector = item.sector || "";
+
+    if (el.symCode) el.symCode.textContent = state.code;
+    if (el.symName) el.symName.textContent = state.name;
+    renderFavCurrent();
 
     state.recent = [item.s].concat((state.recent || []).filter((s) => s !== item.s)).slice(0, MAX_RECENT);
     store("recent", state.recent);

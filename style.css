@@ -2055,3 +2055,10 @@ body.theme-light .hm-box { border-color: #fff; }
 .nw-meta { display: flex; align-items: center; gap: 10px; font-size: 11px; color: var(--text-dim); }
 .nw-src { display: inline-block; padding: 1px 7px; border-radius: 999px; background: var(--bg-elev-2); border: 1px solid var(--border); color: var(--text); font-weight: 600; }
 .nw-time { font-family: var(--font-mono); }
+.st-extra-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px 14px; border-top: 1px solid var(--border); background: var(--bg-elev); font-size: 12px; }
+.st-extra-lbl { color: var(--text-dim); font-size: 11.5px; }
+.st-extra-info { color: var(--accent); font-size: 12px; font-weight: 500; }
+.st-extra-err { color: var(--down); font-size: 11.5px; }
+.st-extra-btn { display: inline-flex; align-items: center; gap: 6px; max-width: 300px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg-elev-2); color: var(--text-bright); font: inherit; font-size: 11.5px; cursor: pointer; transition: border-color .14s, background .14s; }
+.st-extra-btn:hover { border-color: var(--accent); background: var(--bg-hover); }
+.st-extra-btn span { color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
