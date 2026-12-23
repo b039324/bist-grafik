@@ -448,6 +448,22 @@ function prevDayClose(bars, interval) {
   return bars[0][1] || bars[0][4];
 }
 
+// Yahoo v7 "onceki kapanis" bazen gun donumunden sonra bir seans eski kalir (evvelki gunun kapanisi).
+// Gunluk seride son TAMAMLANMIS gunun kapanisina uymayip daha eski bir gunun kapanisina uyuyorsa bayat sayilir.
+// (Hicbir gunluk kapanisa uymayan deger bayat sayilmaz: TOASO'da gunluk cubuk yanlisti, v7 dogruydu.)
+function v7PrevStale(prev, dailyBars, dayKey) {
+  if (!isNum(prev) || prev <= 0 || !dailyBars || dailyBars.length < 2) return false;
+  let i = -1;
+  for (let k = dailyBars.length - 1; k >= 0; k--) {
+    if (localDayKey(dailyBars[k][0]) < dayKey) { i = k; break; }
+  }
+  if (i < 1) return false;
+  const near = (a, b) => isNum(a) && a > 0 && Math.abs(a - b) / b <= 0.0005;
+  if (near(dailyBars[i][4], prev)) return false;
+  for (let k = i - 1; k >= 0; k--) if (near(dailyBars[k][4], prev)) return true;
+  return false;
+}
+
 function computeQuote(bars, meta, interval, dailyBars, prevOverride) {
   if (!bars.length) return {};
   meta = meta || {};
@@ -459,6 +475,11 @@ function computeQuote(bars, meta, interval, dailyBars, prevOverride) {
   let prev = null;
   if (isNum(prevOverride) && prevOverride > 0 && (!price || Math.abs(prevOverride - price) / price <= 0.6)) prev = prevOverride;
   if (prev !== null && prevEqualsPrice(prev, price)) prev = null;   // supheli: gunluk cubuga bak
+  if (prev !== null && isNum(prevOverride) && prev === prevOverride) {
+    const dly = dailyBars && dailyBars.length ? dailyBars : (interval === "1d" ? bars : null);
+    const ref = INTRADAY.has(interval) ? last[0] : (meta.regularMarketTime || last[0]);
+    if (v7PrevStale(prev, dly, localDayKey(ref))) prev = null;   // bayat v7: gunluk seriden hesapla
+  }
   if (prev === null && interval !== "1d" && dailyBars && dailyBars.length) {
     const ref = INTRADAY.has(interval) ? last[0] : (meta.regularMarketTime || dailyBars[dailyBars.length - 1][0]);
     prev = dailyPrevClose(dailyBars, localDayKey(ref));
@@ -574,26 +595,7 @@ async function fetchOneQuote(ctx, symbol) {
         const q = computeQuote(bars, meta, "1d", null);
         return { s: symbol, price: q.price, change: q.change, changePct: q.changePct };
       }
-      // Endeks disindaki sembollerde v7 fiyati + onceki kapanisi hazirsa ekstra chart alt istegi harcama
       const v7row = ctx.v7map && ctx.v7map[String(symbol).toUpperCase()];
-      if (v7row && !isIndexSym(symbol, null) && isNum(v7row.price) && v7row.price > 0) {
-        const ypFast = v7Prev(ctx.v7map, symbol, v7row.price);
-        if (ypFast && !prevEqualsPrice(ypFast, v7row.price)) {   // sifir degisim supheli: gunluk cubukla dogrula
-          const priceFast = v7row.price;
-          const pctFast = ((priceFast - ypFast) / ypFast) * 100;
-          const volFast = isNum(v7row.vol) && v7row.vol > 0 ? v7row.vol : 0;
-          const volTlFast = volFast > 0 ? round(volFast * priceFast, 2) : 0;
-          return {
-            s: symbol,
-            price: round(priceFast, 6),
-            change: round(priceFast - ypFast, 6),
-            changePct: round(pctFast, 4),
-            volume: volFast > 0 ? Math.round(volFast) : 0,
-            volTl: volTlFast,
-            currency: v7row.currency || "TRY",
-          };
-        }
-      }
       const res = await yahooChart(ctx, symbol, "1d", { range: "5d" });
       const meta = res.meta || {};
       const price = meta.regularMarketPrice;
@@ -602,7 +604,7 @@ async function fetchOneQuote(ctx, symbol) {
       const marketTime = meta.regularMarketTime || (daily.length ? daily[daily.length - 1][0] : null);
       if (marketTime) prev = dailyPrevClose(daily, localDayKey(marketTime));
       const yp = v7Prev(ctx.v7map, symbol, price);
-      const ypBad = yp && prev && prevEqualsPrice(yp, price) && Math.abs(prev - yp) / yp > 0.0005;
+      const ypBad = yp && prev && ((prevEqualsPrice(yp, price) && Math.abs(prev - yp) / yp > 0.0005) || v7PrevStale(yp, daily, localDayKey(marketTime)));
       if (yp && !ypBad && (!isIndexSym(symbol, meta) || !prev)) prev = yp;
       if (!prev) prev = meta.regularMarketPreviousClose || meta.previousClose;
       let pct = meta.regularMarketChangePercent;
