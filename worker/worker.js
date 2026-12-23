@@ -96,6 +96,12 @@ const V7_TTL = 20000;
 const YAUTH = { cookie: null, crumb: null, at: 0, failAt: 0 };
 const V7_HEADERS = { "User-Agent": UA, Accept: "application/json,text/plain,*/*", "Accept-Language": "tr-TR,tr;q=0.9,en;q=0.8" };
 
+function timeoutSig(ms) {
+  return typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+    ? AbortSignal.timeout(ms)
+    : undefined;
+}
+
 function spend(ctx) {
   if (ctx.subrequests >= SUBREQUEST_LIMIT) return false;
   ctx.subrequests++;
@@ -111,7 +117,7 @@ async function yahooAuth(ctx, force) {
   p = (async () => {
     try {
       if (!spend(ctx)) return null;
-      const r1 = await fetch("https://fc.yahoo.com/", { headers: V7_HEADERS, redirect: "manual" });
+      const r1 = await fetch("https://fc.yahoo.com/", { headers: V7_HEADERS, redirect: "manual", signal: timeoutSig(8000) });
       let cookies = [];
       if (r1.headers && typeof r1.headers.getSetCookie === "function") cookies = r1.headers.getSetCookie();
       else if (r1.headers && r1.headers.get && r1.headers.get("set-cookie")) cookies = [r1.headers.get("set-cookie")];
@@ -120,7 +126,7 @@ async function yahooAuth(ctx, force) {
       let crumb = "";
       for (const host of ["query2", "query1"]) {
         if (!spend(ctx)) break;
-        const r2 = await fetch("https://" + host + ".finance.yahoo.com/v1/test/getcrumb", { headers: { ...V7_HEADERS, Cookie: cookie } });
+        const r2 = await fetch("https://" + host + ".finance.yahoo.com/v1/test/getcrumb", { headers: { ...V7_HEADERS, Cookie: cookie }, signal: timeoutSig(8000) });
         if (!r2.ok) continue;
         const t = (await r2.text()).trim();
         if (t && t.length <= 40 && !/[<\s]/.test(t)) { crumb = t; break; }
@@ -154,7 +160,7 @@ async function yahooV7(ctx, symbols) {
       if (!spend(ctx)) return out;
       const url = "https://query1.finance.yahoo.com/v7/finance/quote?symbols=" +
         symbols.map((x) => encodeURIComponent(x)).join(",") + "&crumb=" + encodeURIComponent(auth.crumb);
-      const res = await fetch(url, { headers: { ...V7_HEADERS, Cookie: auth.cookie } });
+      const res = await fetch(url, { headers: { ...V7_HEADERS, Cookie: auth.cookie }, signal: timeoutSig(10000) });
       if (res.status === 401 || res.status === 403) { YAUTH.at = 0; continue; }
       if (res.status === 429 || !res.ok) return out;
       const d = await res.json();
@@ -206,6 +212,7 @@ async function yahooChart(ctx, symbol, interval, spec) {
     try {
       res = await fetch(yahooUrl(host, symbol, interval, spec), {
         headers: { "User-Agent": UA, Accept: "application/json,text/plain,*/*", "Accept-Language": "tr-TR,tr;q=0.9,en;q=0.8" },
+        signal: timeoutSig(10000),
       });
     } catch (e) {
       last = new HttpError("Yahoo'ya ulasilamadi: " + (e && e.message ? e.message : e), 502);
@@ -687,7 +694,7 @@ async function buildFundamentals(ctx, symbols) {
       const host = ["query1", "query2", "query1"][attempt];
       const url = "https://" + host + ".finance.yahoo.com/v7/finance/quote?symbols=" +
         chunk.map((x) => encodeURIComponent(x)).join(",") + "&crumb=" + encodeURIComponent(auth.crumb);
-      const res = await fetch(url, { headers: { ...V7_HEADERS, Cookie: auth.cookie } });
+      const res = await fetch(url, { headers: { ...V7_HEADERS, Cookie: auth.cookie }, signal: timeoutSig(10000) });
       if (res.status === 401 || res.status === 403) { YAUTH.at = 0; needReauth = true; continue; }
       if (res.status === 429) continue;
       if (!res.ok) throw new HttpError("Yahoo temel veri hata verdi (" + res.status + ")", 502);
@@ -738,7 +745,7 @@ async function buildYahooRating(ctx, symbol) {
     const host = ["query2", "query1", "query2"][attempt];
     const url = "https://" + host + ".finance.yahoo.com/v10/finance/quoteSummary/" +
       encodeURIComponent(symbol) + "?modules=financialData&crumb=" + encodeURIComponent(auth.crumb);
-    const res = await fetch(url, { headers: { ...V7_HEADERS, Cookie: auth.cookie } });
+    const res = await fetch(url, { headers: { ...V7_HEADERS, Cookie: auth.cookie }, signal: timeoutSig(10000) });
     if (res.status === 401 || res.status === 403) { YAUTH.at = 0; needReauth = true; continue; }
     if (res.status === 429) continue;
     if (!res.ok) return null;
@@ -773,7 +780,7 @@ async function buildYahooSummary(ctx, symbol) {
     const host = ["query2", "query1", "query2"][attempt];
     const url = "https://" + host + ".finance.yahoo.com/v10/finance/quoteSummary/" +
       encodeURIComponent(symbol) + "?modules=" + mods + "&crumb=" + encodeURIComponent(auth.crumb);
-    const res = await fetch(url, { headers: { ...V7_HEADERS, Cookie: auth.cookie } });
+    const res = await fetch(url, { headers: { ...V7_HEADERS, Cookie: auth.cookie }, signal: timeoutSig(10000) });
     if (res.status === 401 || res.status === 403) { YAUTH.at = 0; needReauth = true; continue; }
     if (res.status === 429) continue;
     if (!res.ok) return null;
@@ -915,7 +922,7 @@ async function fetchBingNewsRss(ctx, query) {
 async function fetchYahooNews(ctx, q) {
   if (!spend(ctx)) return [];
   const url = "https://query1.finance.yahoo.com/v1/finance/search?q=" + encodeURIComponent(q) + "&newsCount=20&quotesCount=0";
-  const res = await fetch(url, { headers: V7_HEADERS });
+  const res = await fetch(url, { headers: V7_HEADERS, signal: timeoutSig(8000) });
   if (!res.ok) return [];
   const d = await res.json();
   const list = (d && d.news) || [];
@@ -1111,7 +1118,7 @@ async function mobilV7Fetch(ctx, ySyms) {
     const host = ["query1", "query2", "query1"][attempt];
     const url = "https://" + host + ".finance.yahoo.com/v7/finance/quote?symbols=" +
       ySyms.map((x) => encodeURIComponent(x)).join(",") + "&crumb=" + encodeURIComponent(auth.crumb);
-    const res = await fetch(url, { headers: { ...V7_HEADERS, Cookie: auth.cookie } });
+    const res = await fetch(url, { headers: { ...V7_HEADERS, Cookie: auth.cookie }, signal: timeoutSig(10000) });
     if (res.status === 401 || res.status === 403) { YAUTH.at = 0; needReauth = true; continue; }
     if (res.status === 429) continue;
     if (!res.ok) return null;
@@ -1158,7 +1165,7 @@ async function mobilQuoteSummary(ctx, rawSym) {
       const host = ["query2", "query1", "query2"][attempt];
       const url = "https://" + host + ".finance.yahoo.com/v10/finance/quoteSummary/" +
         encodeURIComponent(sym) + "?modules=" + mods + "&crumb=" + encodeURIComponent(auth.crumb);
-      const res = await fetch(url, { headers: { ...V7_HEADERS, Cookie: auth.cookie } });
+      const res = await fetch(url, { headers: { ...V7_HEADERS, Cookie: auth.cookie }, signal: timeoutSig(10000) });
       if (res.status === 401 || res.status === 403) { YAUTH.at = 0; needReauth = true; continue; }
       if (res.status === 429) continue;
       if (!res.ok) throw new HttpError("Yahoo hata (" + res.status + ")", 502);
