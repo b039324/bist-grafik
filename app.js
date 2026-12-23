@@ -2154,16 +2154,18 @@
     if (!list.length) return;
 
     try {
-      const r = await apiFetch(API + "/api/quotes?symbols=" + encodeURIComponent(list.slice(0, 40).join(",")));
-      if (!r.ok) return;
-      const d = await r.json();
-      (d.quotes || []).forEach(shareQuote);
+      for (let i = 0; i < list.length; i += 25) {
+        const r = await apiFetch(API + "/api/quotes?symbols=" + encodeURIComponent(list.slice(i, i + 25).join(",")));
+        if (!r.ok) continue;
+        const d = await r.json();
+        (d.quotes || []).forEach(shareQuote);
+      }
       renderQuotePrice();
       renderRows();
     } catch (e) { /* sessiz */ }
   }
 
-  // Kripto listesi (tum liste modu): ekrandaki liste fiyatlari 40'arli parcalarla
+  // Kripto listesi (tum liste modu): ekrandaki liste fiyatlari 25'erli parcalarla
   let listQuotesBusy = false;
   async function loadListQuotes() {
     if (state.listMode !== "all" || state.allGroup !== "kripto") return;
@@ -2171,8 +2173,8 @@
     if (!items.length || listQuotesBusy) return;
     listQuotesBusy = true;
     try {
-      for (let i = 0; i < items.length; i += 40) {
-        const syms = items.slice(i, i + 40).map((it) => it.s);
+      for (let i = 0; i < items.length; i += 25) {
+        const syms = items.slice(i, i + 25).map((it) => it.s);
         const r = await apiFetch(API + "/api/quotes?symbols=" + encodeURIComponent(syms.join(",")));
         if (!r.ok) continue;
         const d = await r.json();
@@ -4125,12 +4127,14 @@
     const syms = state.portfolio.map((h) => h.s);
     if (!syms.length) return;
     try {
-      const r = await apiFetch(API + "/api/quotes?symbols=" + encodeURIComponent(syms.slice(0, 40).join(",")));
-      if (!r.ok) return;
-      const d = await r.json();
-      (d.quotes || []).forEach((q) => {
-        if (q && q.s && !q.error) state.pfPrices[q.s] = q;
-      });
+      for (let i = 0; i < syms.length; i += 25) {
+        const r = await apiFetch(API + "/api/quotes?symbols=" + encodeURIComponent(syms.slice(i, i + 25).join(",")));
+        if (!r.ok) continue;
+        const d = await r.json();
+        (d.quotes || []).forEach((q) => {
+          if (q && q.s && !q.error) state.pfPrices[q.s] = q;
+        });
+      }
       if (state.listMode === "portfolio") renderPortfolio();
     } catch (e) { /* sessiz */ }
   }
@@ -4273,13 +4277,13 @@
   async function checkAlerts() {
     if (!state.alerts.length) return;
 
-    // Alarmlı sembollerin fiyatlarını çek (40'lik gruplarla)
+    // Alarmlı sembollerin fiyatlarını çek (25'lik gruplarla)
     const syms = [...new Set(state.alerts.filter((a) => a.active).map((a) => a.s))];
     if (!syms.length) return;
 
     let changed = false;
-    for (let offset = 0; offset < syms.length; offset += 40) {
-      const batch = syms.slice(offset, offset + 40);
+    for (let offset = 0; offset < syms.length; offset += 25) {
+      const batch = syms.slice(offset, offset + 25);
       try {
         const r = await apiFetch(API + "/api/quotes?symbols=" + encodeURIComponent(batch.join(",")));
         if (!r.ok) continue;
@@ -4883,7 +4887,7 @@
   // Online: Scanner ve ısı haritası istemcide derlenir
   // (Worker ücretsiz planda çağrı başına 50 alt istekle sınırlı; 100 hisse tek çağrıya sığmaz)
   // ============================================================
-  const ONLINE_QUOTE_CHUNK = 40;     // /api/quotes çağrısı başına en çok sembol
+  const ONLINE_QUOTE_CHUNK = 25;     // /api/quotes çağrısı başına en çok sembol (Cloudflare 45 alt-istek sınırı için güvenli)
   const ONLINE_SCAN_PARALLEL = 6;    // aynı anda en çok günlük mum isteği
   const ONLINE_SCAN_BARS = 260;      // sunucudaki SCAN_BARS ile aynı
 
@@ -6775,7 +6779,7 @@
   }
 
   async function stocksFetchQuotes(codes) {
-    const chunks = chunkList(codes.map((c) => c + ".IS"), 40);
+    const chunks = chunkList(codes.map((c) => c + ".IS"), ONLINE_QUOTE_CHUNK);
     const parts = await poolRun(chunks, 3, async (list) => {
       try {
         const r = await apiFetch(API + "/api/quotes?symbols=" + encodeURIComponent(list.join(",")));
@@ -7195,7 +7199,7 @@
     if (!items.length) return;
     cryptoUi.busy = true;
     try {
-      const chunks = chunkList(items.map((it) => it.s), 40);
+      const chunks = chunkList(items.map((it) => it.s), ONLINE_QUOTE_CHUNK);
       const parts = await poolRun(chunks, 3, async (list) => {
         try {
           const r = await apiFetch(API + "/api/quotes?symbols=" + encodeURIComponent(list.join(",")));
