@@ -184,6 +184,12 @@ function isIndexSym(symbol, meta) {
 }
 
 // Gecerli onceki kapanis: pozitif ve fiyattan en fazla %60 uzak
+// Yahoo bazen seans kapanisinda "onceki kapanis" yerine bugunun kapanisini verir (degisim 0 cikar).
+// Boyle bir deger supheli sayilir; gunluk cubuktan turetilen onceki kapanis varsa o tercih edilir.
+function prevEqualsPrice(prev, price) {
+  return isNum(prev) && isNum(price) && price > 0 && Math.abs(prev - price) / price < 1e-7;
+}
+
 function v7Prev(map, symbol, price) {
   const r = map && map[String(symbol).toUpperCase()];
   if (!r || !isNum(r.prev) || r.prev <= 0) return null;
@@ -452,6 +458,7 @@ function computeQuote(bars, meta, interval, dailyBars, prevOverride) {
 
   let prev = null;
   if (isNum(prevOverride) && prevOverride > 0 && (!price || Math.abs(prevOverride - price) / price <= 0.6)) prev = prevOverride;
+  if (prev !== null && prevEqualsPrice(prev, price)) prev = null;   // supheli: gunluk cubuga bak
   if (prev === null && interval !== "1d" && dailyBars && dailyBars.length) {
     const ref = INTRADAY.has(interval) ? last[0] : (meta.regularMarketTime || dailyBars[dailyBars.length - 1][0]);
     prev = dailyPrevClose(dailyBars, localDayKey(ref));
@@ -571,7 +578,7 @@ async function fetchOneQuote(ctx, symbol) {
       const v7row = ctx.v7map && ctx.v7map[String(symbol).toUpperCase()];
       if (v7row && !isIndexSym(symbol, null) && isNum(v7row.price) && v7row.price > 0) {
         const ypFast = v7Prev(ctx.v7map, symbol, v7row.price);
-        if (ypFast) {
+        if (ypFast && !prevEqualsPrice(ypFast, v7row.price)) {   // sifir degisim supheli: gunluk cubukla dogrula
           const priceFast = v7row.price;
           const pctFast = ((priceFast - ypFast) / ypFast) * 100;
           const volFast = isNum(v7row.vol) && v7row.vol > 0 ? v7row.vol : 0;
@@ -595,7 +602,8 @@ async function fetchOneQuote(ctx, symbol) {
       const marketTime = meta.regularMarketTime || (daily.length ? daily[daily.length - 1][0] : null);
       if (marketTime) prev = dailyPrevClose(daily, localDayKey(marketTime));
       const yp = v7Prev(ctx.v7map, symbol, price);
-      if (yp && (!isIndexSym(symbol, meta) || !prev)) prev = yp;
+      const ypBad = yp && prev && prevEqualsPrice(yp, price) && Math.abs(prev - yp) / yp > 0.0005;
+      if (yp && !ypBad && (!isIndexSym(symbol, meta) || !prev)) prev = yp;
       if (!prev) prev = meta.regularMarketPreviousClose || meta.previousClose;
       let pct = meta.regularMarketChangePercent;
       if (!isNum(price)) throw new Error("fiyat yok");
