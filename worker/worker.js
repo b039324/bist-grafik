@@ -596,7 +596,7 @@ async function buildBarsResponse(ctx, symbol, interval, rng, adjust, skipV7) {
     v7prev = v7Prev(m, symbol, px);
   }
   let picked = null;
-  if (!symbol.toUpperCase().startsWith(SYNTHETIC_PREFIX) && value.bars.length) {
+  if (!skipV7 && !symbol.toUpperCase().startsWith(SYNTHETIC_PREFIX) && value.bars.length) {
     const lastT = value.bars[value.bars.length - 1][0];
     const dayKey = localDayKey((value.meta && value.meta.regularMarketTime) || lastT);
     let intra = INTRADAY.has(interval) ? value.bars : null;
