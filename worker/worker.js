@@ -471,7 +471,30 @@ function v7PrevStale(prev, dailyBars, dayKey) {
   return false;
 }
 
-function computeQuote(bars, meta, interval, dailyBars, prevOverride) {
+// Onceki kapanisin HANGI GUNE ait oldugunu gun ici mumlar belirler. Yahoo'nun gunluk serisinde dunun mumu
+// eksik olabiliyor; o zaman hem gunluk seri hem v7 evvelki gunu gosterip degisimi iki gunluk yapiyordu.
+// Resmi deger adaylari (v7, gunluk mum) yalniz o gunun son mumuna uyuyorsa kullanilir (kapanis seansi farki icin %2).
+function pickPrevClose(intraBars, dayKey, candidates) {
+  const days = new Map();
+  (intraBars || []).forEach((b) => { const k = localDayKey(b[0]); if (k < dayKey && b[4] > 0) days.set(k, b[4]); });
+  if (!days.size) return null;
+  const closes = [...days.keys()].sort().map((k) => days.get(k));
+  const last = closes.pop();
+  for (const v of candidates) {
+    if (!isNum(v) || v <= 0 || Math.abs(v - last) / last > 0.02) continue;
+    if (closes.every((o) => Math.abs(v - last) <= Math.abs(v - o))) return v;
+  }
+  return last;
+}
+
+function dailyCloseOn(dailyBars, intraBars, dayKey) {
+  let prevDay = null;
+  (intraBars || []).forEach((b) => { const k = localDayKey(b[0]); if (k < dayKey && (prevDay === null || k > prevDay)) prevDay = k; });
+  const row = (dailyBars || []).find((b) => localDayKey(b[0]) === prevDay);
+  return row ? row[4] : null;
+}
+
+function computeQuote(bars, meta, interval, dailyBars, prevOverride, trusted) {
   if (!bars.length) return {};
   meta = meta || {};
   const last = bars[bars.length - 1];
@@ -481,8 +504,8 @@ function computeQuote(bars, meta, interval, dailyBars, prevOverride) {
 
   let prev = null;
   if (isNum(prevOverride) && prevOverride > 0 && (!price || Math.abs(prevOverride - price) / price <= 0.6)) prev = prevOverride;
-  if (prev !== null && prevEqualsPrice(prev, price)) prev = null;   // supheli: gunluk cubuga bak
-  if (prev !== null && isNum(prevOverride) && prev === prevOverride) {
+  if (!trusted && prev !== null && prevEqualsPrice(prev, price)) prev = null;   // supheli: gunluk cubuga bak
+  if (!trusted && prev !== null && isNum(prevOverride) && prev === prevOverride) {
     const dly = dailyBars && dailyBars.length ? dailyBars : (interval === "1d" ? bars : null);
     const ref = INTRADAY.has(interval) ? last[0] : (meta.regularMarketTime || last[0]);
     if (v7PrevStale(prev, dly, localDayKey(ref))) prev = null;   // bayat v7: gunluk seriden hesapla
@@ -572,6 +595,21 @@ async function buildBarsResponse(ctx, symbol, interval, rng, adjust, skipV7) {
     const px = (value.meta && value.meta.regularMarketPrice) || (lastBar && lastBar[4]);
     v7prev = v7Prev(m, symbol, px);
   }
+  let picked = null;
+  if (!symbol.toUpperCase().startsWith(SYNTHETIC_PREFIX) && value.bars.length) {
+    const lastT = value.bars[value.bars.length - 1][0];
+    const dayKey = localDayKey((value.meta && value.meta.regularMarketTime) || lastT);
+    let intra = INTRADAY.has(interval) ? value.bars : null;
+    if (!intra || !intra.some((b) => localDayKey(b[0]) < dayKey)) {
+      try {
+        intra = (await memo("intra|" + symbol, TTL_INTRADAY, async () =>
+          (await downloadSeries(ctx, symbol, "30m", false, { range: "5d" })).bars)).value;
+      } catch (e) { intra = null; }
+    }
+    const official = dailyCloseOn(value.daily || (interval === "1d" ? value.bars : null), intra, dayKey);
+    // Gunluk seride onceki seans gunu VARSA eski yol aynen calisir; yalniz eksikse gun ici mumlar belirler
+    if (official === null) picked = pickPrevClose(intra, dayKey, [v7prev]);
+  }
   const { out: sliced, info } = sliceRange(value.bars, interval, rng);
   return {
     symbol,
@@ -579,7 +617,7 @@ async function buildBarsResponse(ctx, symbol, interval, rng, adjust, skipV7) {
     range: rng,
     bars: formatBars(sliced, interval),
     warmup: formatBars(warmupBars(value.bars, sliced), interval),
-    quote: computeQuote(value.bars, value.meta || {}, interval, value.daily, v7prev),
+    quote: computeQuote(value.bars, value.meta || {}, interval, value.daily, picked || v7prev, !!picked),
     meta: {
       ...(value.meta || {}),
       rangeInfo: info,
@@ -603,17 +641,26 @@ async function fetchOneQuote(ctx, symbol) {
         return { s: symbol, price: q.price, change: q.change, changePct: q.changePct };
       }
       const v7row = ctx.v7map && ctx.v7map[String(symbol).toUpperCase()];
-      const res = await yahooChart(ctx, symbol, "1d", { range: "5d" });
+      // Tek istek: 30 dakikalik mumlar (fiyat + onceki seans gunu)
+      const res = await yahooChart(ctx, symbol, "30m", { range: "5d" });
       const meta = res.meta || {};
       const price = meta.regularMarketPrice;
-      const daily = parseBars(res).bars;
+      const intra = parseBars(res).bars;
+      const marketTime = meta.regularMarketTime || (intra.length ? intra[intra.length - 1][0] : null);
+      const dayKey = marketTime ? localDayKey(marketTime) : null;
       let prev = null;
-      const marketTime = meta.regularMarketTime || (daily.length ? daily[daily.length - 1][0] : null);
-      if (marketTime) prev = dailyPrevClose(daily, localDayKey(marketTime));
-      const yp = v7Prev(ctx.v7map, symbol, price);
-      const ypBad = yp && prev && ((prevEqualsPrice(yp, price) && Math.abs(prev - yp) / yp > 0.0005) || v7PrevStale(yp, daily, localDayKey(marketTime)));
-      if (yp && !ypBad && (!isIndexSym(symbol, meta) || !prev)) prev = yp;
-      if (!prev) prev = meta.regularMarketPreviousClose || meta.previousClose;
+      if (dayKey) {
+        let candidate = v7Prev(ctx.v7map, symbol, price);
+        if (isIndexSym(symbol, meta)) {
+          // Endekste v7 yerine resmi gunluk kapanis (yalniz endeks icin ek istek)
+          try {
+            const daily = parseBars(await yahooChart(ctx, symbol, "1d", { range: "5d" })).bars;
+            candidate = dailyCloseOn(daily, intra, dayKey);
+          } catch (e) { candidate = null; }
+        }
+        prev = pickPrevClose(intra, dayKey, [candidate]);
+      }
+      if (!prev) prev = v7Prev(ctx.v7map, symbol, price) || meta.regularMarketPreviousClose || meta.previousClose;
       let pct = meta.regularMarketChangePercent;
       if (!isNum(price)) throw new Error("fiyat yok");
       if (!isNum(prev) || prev <= 0) prev = isNum(pct) ? price / (1 + pct / 100) : price;
@@ -621,7 +668,7 @@ async function fetchOneQuote(ctx, symbol) {
       let vol = 0;
       if (isNum(meta.regularMarketVolume) && meta.regularMarketVolume > 0) vol = meta.regularMarketVolume;
       else if (v7row && isNum(v7row.vol) && v7row.vol > 0) vol = v7row.vol;
-      else if (daily.length && isNum(daily[daily.length - 1][5]) && daily[daily.length - 1][5] > 0) vol = daily[daily.length - 1][5];
+      else vol = intra.reduce((t, b) => (localDayKey(b[0]) === dayKey && isNum(b[5]) ? t + b[5] : t), 0);
       const volTl = vol > 0 ? round(vol * price, 2) : 0;
       return { s: symbol, price: round(price, 6), change: round(price - prev, 6), changePct: round(pct, 4), volume: vol > 0 ? Math.round(vol) : 0, volTl, currency: meta.currency || "TRY" };
     } catch (e) {
