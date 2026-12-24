@@ -6302,7 +6302,9 @@
     const closes = live.map((b) => b[4]);
     const out = { price: price };
     if (quote && typeof quote.changePct === "number" && isFinite(quote.changePct)) out.day = quote.changePct;
-    else out.day = bars[n - 2][4] ? (price / bars[n - 2][4] - 1) * 100 : null;
+    // Hissede gun % yalniz sunucu fiyatindan: Yahoo gunluk serisinde dunun mumu eksik olabiliyor (iki gunluk degisim cikar).
+    // Kripto 7/24 oldugu icin mumdan hesap kalir.
+    else out.day = volQuote && bars[n - 2][4] ? (price / bars[n - 2][4] - 1) * 100 : null;
     periods.forEach((p) => {
       const ref = n - 1 - p[1] >= 0 ? bars[n - 1 - p[1]][4] : null;
       out[p[0]] = ref ? (price / ref - 1) * 100 : null;
