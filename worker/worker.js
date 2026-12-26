@@ -474,15 +474,22 @@ function v7PrevStale(prev, dailyBars, dayKey) {
 // Onceki kapanisin HANGI GUNE ait oldugunu gun ici mumlar belirler. Yahoo'nun gunluk serisinde dunun mumu
 // eksik olabiliyor; o zaman hem gunluk seri hem v7 evvelki gunu gosterip degisimi iki gunluk yapiyordu.
 // Resmi deger adaylari (v7, gunluk mum) yalniz o gunun son mumuna uyuyorsa kullanilir (kapanis seansi farki icin %2).
-function pickPrevClose(intraBars, dayKey, candidates) {
+function pickPrevClose(intraBars, dayKey, candidates, price) {
   const days = new Map();
   (intraBars || []).forEach((b) => { const k = localDayKey(b[0]); if (k < dayKey && b[4] > 0) days.set(k, b[4]); });
   if (!days.size) return null;
   const closes = [...days.keys()].sort().map((k) => days.get(k));
   const last = closes.pop();
   for (const v of candidates) {
-    if (!isNum(v) || v <= 0 || Math.abs(v - last) / last > 0.02) continue;
-    if (closes.every((o) => Math.abs(v - last) <= Math.abs(v - o))) return v;
+    if (!isNum(v) || v <= 0) continue;
+    // Seans kapanisinda Yahoo bazen bugunun fiyatini onceki kapanis diye verir (degisim 0 cikar)
+    if (isNum(price) && price > 0 && prevEqualsPrice(v, price) && Math.abs(last - price) / price > 0.002) continue;
+    const diffLast = Math.abs(v - last) / last;
+    if (diffLast > 0.02) continue;
+    // Yatay hissede onceki gunun 18:05 kapanis fiyati (%0.5 icinde) eski bir gune de yakin olabilir;
+    // yalniz >%0.5 sapma varsa VE daha eski bir gunun kapanisiyla birebir ortusuyorsa bayat say.
+    if (diffLast > 0.005 && closes.some((o) => Math.abs(v - o) / o <= 0.0005)) continue;
+    return v;
   }
   return last;
 }
@@ -608,7 +615,13 @@ async function buildBarsResponse(ctx, symbol, interval, rng, adjust, skipV7) {
     }
     const official = dailyCloseOn(value.daily || (interval === "1d" ? value.bars : null), intra, dayKey);
     // Gunluk seride onceki seans gunu VARSA eski yol aynen calisir; yalniz eksikse gun ici mumlar belirler
-    if (official === null) picked = pickPrevClose(intra, dayKey, [v7prev]);
+    if (official === null) {
+      const pxRef = (value.meta && value.meta.regularMarketPrice) || (value.bars[value.bars.length - 1] && value.bars[value.bars.length - 1][4]);
+      const cands = isIndexSym(symbol, value.meta)
+        ? [v7prev]
+        : [v7prev, value.meta && value.meta.regularMarketPreviousClose, value.meta && value.meta.previousClose];
+      picked = pickPrevClose(intra, dayKey, cands, pxRef);
+    }
   }
   const { out: sliced, info } = sliceRange(value.bars, interval, rng);
   return {
@@ -650,15 +663,19 @@ async function fetchOneQuote(ctx, symbol) {
       const dayKey = marketTime ? localDayKey(marketTime) : null;
       let prev = null;
       if (dayKey) {
-        let candidate = v7Prev(ctx.v7map, symbol, price);
+        let candidates;
         if (isIndexSym(symbol, meta)) {
           // Endekste v7 yerine resmi gunluk kapanis (yalniz endeks icin ek istek)
+          let idxClose = null;
           try {
             const daily = parseBars(await yahooChart(ctx, symbol, "1d", { range: "5d" })).bars;
-            candidate = dailyCloseOn(daily, intra, dayKey);
-          } catch (e) { candidate = null; }
+            idxClose = dailyCloseOn(daily, intra, dayKey);
+          } catch (e) { idxClose = null; }
+          candidates = [idxClose];
+        } else {
+          candidates = [v7Prev(ctx.v7map, symbol, price), meta.regularMarketPreviousClose, meta.previousClose];
         }
-        prev = pickPrevClose(intra, dayKey, [candidate]);
+        prev = pickPrevClose(intra, dayKey, candidates, price);
       }
       if (!prev) prev = v7Prev(ctx.v7map, symbol, price) || meta.regularMarketPreviousClose || meta.previousClose;
       let pct = meta.regularMarketChangePercent;
