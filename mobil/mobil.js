@@ -6,7 +6,7 @@
 (() => {
 "use strict";
 
-const APP_VER = "2026-12-18 · v18"; // her pakette değiştir
+const APP_VER = "2026-12-26 · v19"; // her pakette değiştir
 const WORKER_URL = (() => {
   const fromCfg = ((window.BIST_CONFIG && window.BIST_CONFIG.apiBase) || "").replace(/\/+$/, "");
   if (fromCfg) {
@@ -166,11 +166,13 @@ async function pool(items, limit, fn) {
 
 // ---------- anlık fiyatlar (toplu) ----------
 const QC = new Map(); // sembol -> { t, q }
+let quoteIncomplete = false;
 async function getQuotes(symbols, force = false) {
   const need = symbols.filter((s) => force || !QC.has(s) || Date.now() - QC.get(s).t > TTL_QUOTE);
   const chunks = [];
   for (let i = 0; i < need.length; i += 25) chunks.push(need.slice(i, i + 25));
   let firstErr = null;
+  const received = new Set();
   const res = await pool(chunks, 2, async (chunk) => {
     let d;
     try { d = await api("/api/quotebatch", { symbols: chunk.join(",") }); }
@@ -178,6 +180,7 @@ async function getQuotes(symbols, force = false) {
     (d.quoteResponse?.result || []).forEach((q) => {
       const s = (q.symbol || "").replace(".IS", "");
       if (q.regularMarketPrice == null) return;
+      received.add(s);
       QC.set(s, {
         t: Date.now(),
         q: {
@@ -194,7 +197,11 @@ async function getQuotes(symbols, force = false) {
   res.forEach((r) => { if (!r.ok && !firstErr) firstErr = r.e; });
   if (firstErr && firstErr.auth) throw firstErr;
   const out = {};
-  symbols.forEach((s) => { if (QC.has(s)) out[s] = QC.get(s).q; });
+  symbols.forEach((s) => {
+    if (force && !received.has(s)) { QC.delete(s); return; }
+    if (QC.has(s) && (received.has(s) || Date.now() - QC.get(s).t <= TTL_QUOTE)) out[s] = QC.get(s).q;
+  });
+  if (force && Object.keys(out).length < new Set(symbols).size) quoteIncomplete = true;
   if (firstErr && Object.keys(out).length === 0 && symbols.length) throw firstErr;
   if (!firstErr && Object.keys(out).length === 0 && symbols.length) throw new Error("Fiyat verisi alınamadı (Yahoo boş döndü). Birazdan tekrar dene.");
   return out;
@@ -205,7 +212,25 @@ async function getQuotes(symbols, force = false) {
 // ==========================================================================
 function sma(arr, p) { const o = []; for (let i = 0; i < arr.length; i++) { if (i < p - 1) { o.push(null); continue; } let s = 0; for (let j = i - p + 1; j <= i; j++) s += arr[j]; o.push(s / p); } return o; }
 function ema(arr, p) { const k = 2 / (p + 1), o = []; let prev = null; for (let i = 0; i < arr.length; i++) { if (arr[i] == null) { o.push(null); continue; } if (prev == null) { prev = arr[i]; o.push(prev); continue; } prev = arr[i] * k + prev * (1 - k); o.push(prev); } return o; }
-function calcRSI(cl, p = 14) { const o = new Array(cl.length).fill(null); if (cl.length <= p) return o; let g = 0, l = 0; for (let i = 1; i <= p; i++) { const d = cl[i] - cl[i - 1]; if (d >= 0) g += d; else l -= d; } let ag = g / p, al = l / p; o[p] = 100 - 100 / (1 + (al === 0 ? 100 : ag / al)); for (let i = p + 1; i < cl.length; i++) { const d = cl[i] - cl[i - 1]; ag = (ag * (p - 1) + (d > 0 ? d : 0)) / p; al = (al * (p - 1) + (d < 0 ? -d : 0)) / p; o[i] = 100 - 100 / (1 + (al === 0 ? 100 : ag / al)); } return o; }
+function calcRSI(cl, p = 14) {
+  const out = new Array(cl.length).fill(null);
+  if (cl.length <= p) return out;
+  let gain = 0, loss = 0;
+  for (let i = 1; i <= p; i++) {
+    const d = cl[i] - cl[i - 1];
+    if (d >= 0) gain += d; else loss -= d;
+  }
+  let ag = gain / p, al = loss / p;
+  const value = () => al === 0 ? (ag === 0 ? 50 : 100) : 100 - 100 / (1 + ag / al);
+  out[p] = value();
+  for (let i = p + 1; i < cl.length; i++) {
+    const d = cl[i] - cl[i - 1];
+    ag = (ag * (p - 1) + Math.max(0, d)) / p;
+    al = (al * (p - 1) + Math.max(0, -d)) / p;
+    out[i] = value();
+  }
+  return out;
+}
 function calcMACD(cl) { const e12 = ema(cl, 12), e26 = ema(cl, 26); const ml = cl.map((_, i) => (e12[i] != null && e26[i] != null ? e12[i] - e26[i] : null)); return { macdLine: ml, signalLine: ema(ml.map((v) => (v == null ? 0 : v)), 9) }; }
 function calcBollinger(cl, p = 20, m = 2) { const mid = sma(cl, p), up = [], lo = []; for (let i = 0; i < cl.length; i++) { if (mid[i] == null) { up.push(null); lo.push(null); continue; } let ss = 0; for (let j = i - p + 1; j <= i; j++) ss += Math.pow(cl[j] - mid[i], 2); const sd = Math.sqrt(ss / p); up.push(mid[i] + m * sd); lo.push(mid[i] - m * sd); } return { mid, upper: up, lower: lo }; }
 
@@ -445,23 +470,10 @@ async function wlToggle(sym, price) {
   return i < 0;
 }
 async function addBuy(sym, qty, cost) {
-  const pos = await kvGet("portfolio");
-  const ex = pos.find((p) => p.symbol === sym);
-  if (ex) { const tq = ex.qty + qty; ex.cost = (ex.qty * ex.cost + qty * cost) / tq; ex.qty = tq; }
-  else pos.push({ symbol: sym, qty, cost });
-  await kvPost("portfolio", { positions: pos });
+  await kvPost("trade", { mode: "buy", symbol: sym, qty, price: cost });
 }
 async function addSell(sym, qty, sellPrice) {
-  const pos = await kvGet("portfolio");
-  const p = pos.find((x) => x.symbol === sym);
-  if (!p) throw new Error(sym + " portföyünde yok.");
-  if (qty > p.qty + 1e-9) throw new Error(`En fazla ${fmt(p.qty, 0)} adet satabilirsin.`);
-  const realized = await kvGet("realized");
-  realized.push({ symbol: sym, qty, buyCost: p.cost, sellPrice, date: Date.now(), realizedPnL: qty * (sellPrice - p.cost), realizedPct: p.cost ? ((sellPrice - p.cost) / p.cost) * 100 : 0 });
-  await kvPost("realized", { items: realized });
-  p.qty -= qty;
-  const next = p.qty <= 0.0001 ? pos.filter((x) => x.symbol !== sym) : pos;
-  await kvPost("portfolio", { positions: next });
+  await kvPost("trade", { mode: "sell", symbol: sym, qty, price: sellPrice });
 }
 
 // ==========================================================================
@@ -552,7 +564,20 @@ async function liveTick() {
   if (!LIVE.fn || LIVE.busy || document.hidden || !getPass()) return;
   if (!$("#sheet").hidden) return; // alım/satım penceresi açıkken ekranı değiştirme
   LIVE.busy = true;
-  try { await LIVE.fn(); } catch (e) { /* bir sonraki turda yeniden dener */ } finally { LIVE.busy = false; }
+  const status = $("#quoteStatus");
+  quoteIncomplete = false;
+  try {
+    await LIVE.fn();
+    if (status) {
+      status.hidden = !quoteIncomplete;
+      status.textContent = "Bazı fiyatlar yenilenemedi. Eksik veriler bir sonraki yenilemede tekrar denenecek.";
+    }
+  } catch (e) {
+    if (status) {
+      status.hidden = false;
+      status.textContent = "Fiyatlar yenilenemedi. Görünen değerler eski olabilir.";
+    }
+  } finally { LIVE.busy = false; }
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) liveTick(); });
 
@@ -702,7 +727,7 @@ async function viewTakip(id) {
     syms.forEach((s) => {
       const n = fresh[s], o = quotes[s];
       if (n && o && Math.abs(n.price - o.price) > 1e-6) flash[s] = n.price > o.price ? "up" : "down";
-      if (n) quotes[s] = n;
+      if (n) quotes[s] = n; else delete quotes[s];
     });
     subNormal = subText();
     render();
@@ -1498,12 +1523,13 @@ function sigHistory(a, days = 30) {
     try {
       const sl = (arr) => arr.slice(0, m);
       const d = processChart({ timestamp: sl(ts), indicators: { quote: [{ open: sl(q.open), high: sl(q.high), low: sl(q.low), close: sl(q.close), volume: sl(q.volume) }] }, meta: {} });
-      const sg = sigOf(computeRecommendation(d, a.f));
+      const sg = sigOf(computeRecommendation(d, {}));
       out.push({ date: trDay(ts[m - 1]), key: sg.key, score: sg.score });
     } catch (e) { /* o gün atlanır */ }
   }
   const lastC = a.d.candles[a.d.candles.length - 1];
-  out.push({ date: trDay(lastC.time), key: a.sig.key, score: a.sig.score });
+  const lastSig = sigOf(computeRecommendation(a.d, {}));
+  out.push({ date: trDay(lastC.time), key: lastSig.key, score: lastSig.score });
   return out;
 }
 function histHTML(h) {
@@ -1516,7 +1542,7 @@ function histHTML(h) {
     <div class="card"><div class="sgh" id="sgh" role="img" aria-label="${esc(sum)}">${h.map((x, i) => `<i data-i="${i}" style="background:${col[x.key]};height:${14 + Math.round(x.score * 0.3)}px"></i>`).join("")}</div>
     <div class="sghd num"><span>${dm(h[0].date)}</span><span>${dm(h[h.length - 1].date)}</span></div>
     <div class="sghtip num" id="sghTip">${esc(sum)}</div>
-    <div class="sghnote">Her gün, o günün fiyat verisiyle yeniden hesaplanır. Analist ortalaması bugünkü değerle sabit alınır. Çubuk yüksekliği skordur.</div></div>`;
+    <div class="sghnote">Her gün, o günün fiyat verisiyle yeniden hesaplanır. Yalnız teknik göstergeler kullanılır; analist ortalaması dahil değildir. Çubuk yüksekliği skordur.</div></div>`;
 }
 function histBind(h) {
   const el = $("#sgh"), tip = $("#sghTip");
@@ -1689,17 +1715,21 @@ const CMP = { n: 126 };
 const CMP_RANGES = [["1A", 21], ["3A", 63], ["6A", 126], ["1Y", 9999]];
 const CMP_COL = ["#5B9DFF", "#FF8A5B"];
 function cmpSVG(a, b, n) {
-  const m = Math.min(n, a.d.closes.length, b.d.closes.length);
-  const ca = a.d.closes.slice(-m), cb = b.d.closes.slice(-m);
+  const byDay = (cs) => new Map(cs.map((c) => [trDay(c.time), c.close]));
+  const ma = byDay(a.d.candles), mb = byDay(b.d.candles);
+  const times = [...ma.keys()].filter((day) => mb.has(day)).sort().slice(-n);
+  const m = times.length;
+  if (m < 2) return { svg: '<div class="empty">Ortak işlem günü yetersiz.</div>', ra: [], rb: [], times: [], m: 0 };
+  const ca = times.map((day) => ma.get(day)), cb = times.map((day) => mb.get(day));
   const ra = ca.map((v) => (v / ca[0] - 1) * 100), rb = cb.map((v) => (v / cb[0] - 1) * 100);
-  const times = a.d.candles.slice(-m).map((c) => c.time);
+  const chartTimes = times.map((day) => Date.parse(day + "T12:00:00Z") / 1000);
   const hi = Math.max(0, ...ra, ...rb), lo = Math.min(0, ...ra, ...rb);
   const padT = 16, padB = 16;
   const y = (v) => padT + ((hi - v) / (hi - lo || 1)) * (CH - padT - padB);
   const x = (i) => (CW * i) / (m - 1 || 1);
   const line = (arr, col) => `<polyline points="${arr.map((v, i) => x(i).toFixed(1) + "," + y(v).toFixed(1)).join(" ")}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
   const svg = `<svg viewBox="0 0 ${CW} ${CH}" role="img" aria-label="Normalize edilmiş getiri karşılaştırması"><line x1="0" x2="${CW}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" stroke="var(--line2)" stroke-dasharray="4 4"/>${line(ra, CMP_COL[0])}${line(rb, CMP_COL[1])}<text x="4" y="11" fill="var(--muted)" font-size="10">${pct(hi, 0)}</text><text x="4" y="${CH - 4}" fill="var(--muted)" font-size="10">${pct(lo, 0)}</text></svg>`;
-  return { svg, ra, rb, times, m };
+  return { svg, ra, rb, times: chartTimes, m };
 }
 const trendTxt = (d) => (d.ma50 == null || d.ma200 == null ? "—" : d.lastClose > d.ma50 && d.ma50 > d.ma200 ? "Yükseliş" : d.lastClose < d.ma50 && d.ma50 < d.ma200 ? "Düşüş" : "Karışık");
 async function viewKarsilastir(id, A, B) {
@@ -1755,6 +1785,7 @@ async function viewKarsilastir(id, A, B) {
   const draw = () => {
     const c = cmpSVG(a, b, CMP.n);
     $("#cmpChart").innerHTML = c.svg;
+    if (!c.m) { $("#cmpTip").textContent = ""; return; }
     const tip = $("#cmpTip"), idle = `${fmtDay(c.times[0])} – ${fmtDay(c.times[c.m - 1])}`;
     tip.textContent = idle;
     const el = $("svg", $("#cmpChart"));

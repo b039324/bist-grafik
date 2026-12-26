@@ -1158,6 +1158,19 @@ function mobilSym(s) {
 }
 
 async function mobilKvGet(env, key) {
+  const state = await stateGet(env);
+  const d = state.data || {};
+  if (key === "watchlist" && Array.isArray(d.favorites)) {
+    const meta = d.mobileWatchlistMeta || {};
+    return d.favorites.filter((s) => typeof s === "string" && /\.IS$/i.test(s) && !/^XU\d+/i.test(s))
+      .map((s) => ({ ...(meta[s] || {}), symbol: s.replace(/\.IS$/i, "").toUpperCase() }));
+  }
+  if (key === "portfolio" && Array.isArray(d.portfolio)) {
+    return d.portfolio.filter((p) => p && typeof p.s === "string" && /\.IS$/i.test(p.s))
+      .map((p) => ({ symbol: p.s.replace(/\.IS$/i, "").toUpperCase(), qty: p.qty, cost: p.cost }));
+  }
+  const shared = { realized: "realized", portfolio_history: "portfolio_history", crypto_watchlist: "crypto_watchlist" };
+  if (shared[key] && Array.isArray(d[shared[key]])) return d[shared[key]];
   const raw = await env.GRAFIK_KV.get("mobil:" + key);
   if (raw !== null) {
     try { const arr = JSON.parse(raw); return Array.isArray(arr) ? arr : []; } catch (e) { return []; }
@@ -1188,8 +1201,52 @@ async function mobilKvPost(env, key, body) {
   if (!arr) return { status: 400, body: { error: field + " dizi olmali." } };
   const text = JSON.stringify(arr);
   if (text.length > STATE_MAX) return { status: 413, body: { error: "Veri cok buyuk." } };
-  await env.GRAFIK_KV.put("mobil:" + key, text);
-  return { status: 200, body: { ok: true } };
+  const st = await stateGet(env);
+  const data = { ...(st.data || {}) };
+  if (key === "watchlist") {
+    const other = (Array.isArray(data.favorites) ? data.favorites : [])
+      .filter((s) => typeof s === "string" && (!/\.IS$/i.test(s) || /^XU\d+/i.test(s)));
+    data.favorites = [...arr.map((x) => x.symbol.toUpperCase() + ".IS"), ...other];
+    data.mobileWatchlistMeta = {};
+    arr.forEach((x) => { data.mobileWatchlistMeta[x.symbol.toUpperCase() + ".IS"] = x; });
+  } else if (key === "portfolio") {
+    const old = Array.isArray(data.portfolio) ? data.portfolio : [];
+    const other = old.filter((p) => p && typeof p.s === "string" && !/\.IS$/i.test(p.s));
+    data.portfolio = [...arr.map((p) => {
+      const s = p.symbol.toUpperCase() + ".IS";
+      const existing = old.find((x) => x.s === s);
+      return { ...existing, id: existing?.id || "p" + crypto.randomUUID(), s, code: p.symbol, qty: p.qty, cost: p.cost };
+    }), ...other];
+  } else data[key] = arr;
+  return await statePut(env, { baseRev: st.rev, data });
+}
+
+async function mobilTrade(env, body) {
+  const { symbol, qty, price, mode } = body || {};
+  if (typeof symbol !== "string" || !/^[A-Z0-9]{1,16}$/.test(symbol) ||
+      !isNum(qty) || qty <= 0 || !isNum(price) || price <= 0 || !["buy", "sell"].includes(mode)) {
+    return { status: 400, body: { error: "İşlem bilgileri geçersiz." } };
+  }
+  const st = await stateGet(env);
+  const data = { ...(st.data || {}) };
+  const positions = Array.isArray(data.portfolio) ? data.portfolio.map((p) => ({ ...p })) :
+    (await mobilKvGet(env, "portfolio")).map((p) => ({ id: "p" + crypto.randomUUID(), s: p.symbol + ".IS", code: p.symbol, qty: p.qty, cost: p.cost }));
+  const s = symbol + ".IS";
+  const p = positions.find((x) => x.s === s);
+  if (mode === "buy") {
+    if (p) { const total = p.qty + qty; p.cost = (p.qty * p.cost + qty * price) / total; p.qty = total; }
+    else positions.push({ id: "p" + crypto.randomUUID(), s, code: symbol, qty, cost: price });
+  } else {
+    if (!p || qty > p.qty) return { status: 400, body: { error: "Satılabilir miktar yetersiz." } };
+    const realized = Array.isArray(data.realized) ? data.realized.slice() : await mobilKvGet(env, "realized");
+    realized.push({ symbol, qty, buyCost: p.cost, sellPrice: price, date: Date.now(),
+      realizedPnL: qty * (price - p.cost), realizedPct: (price - p.cost) / p.cost * 100 });
+    data.realized = realized;
+    p.qty -= qty;
+    if (p.qty < 1e-9) positions.splice(positions.indexOf(p), 1);
+  }
+  data.portfolio = positions;
+  return await statePut(env, { baseRev: st.rev, data });
 }
 
 async function mobilV7Fetch(ctx, ySyms) {
@@ -1219,10 +1276,13 @@ async function mobilQuoteBatch(ctx, rawSyms) {
   if (!ySyms.length) return { quoteResponse: { result: [] } };
   const key = "mqb|" + ySyms.slice().sort().join(",");
   const { value } = await memo(key, V7_TTL, async () => {
-    const rows = await mobilV7Fetch(ctx, ySyms);
-    if (rows && rows.length) return { quoteResponse: { result: rows } };
+    let rows = [];
+    try { rows = (await mobilV7Fetch(ctx, ySyms)) || []; } catch (e) { /* grafik yolunu dene */ }
+    const found = new Set(rows.map((q) => String(q.symbol).toUpperCase()));
+    const missing = ySyms.filter((s) => !found.has(s.toUpperCase()));
+    if (!missing.length) return { quoteResponse: { result: rows } };
     // Yedek: chart tabanli buildQuotes
-    const qs = await buildQuotes(ctx, ySyms);
+    const qs = await buildQuotes(ctx, missing);
     const fallback = qs.filter((q) => q && !q.error && isNum(q.price)).map((q) => ({
       symbol: q.s,
       shortName: q.s.replace(/\.IS$/i, ""),
@@ -1231,7 +1291,7 @@ async function mobilQuoteBatch(ctx, rawSyms) {
       regularMarketPreviousClose: isNum(q.change) ? q.price - q.change : q.price,
       regularMarketVolume: q.volume || 0,
     }));
-    return { quoteResponse: { result: fallback } };
+    return { quoteResponse: { result: [...rows, ...fallback] } };
   });
   return value;
 }
@@ -1427,6 +1487,13 @@ async function handle(request, env) {
   }
 
   // Mobil KV uclari: /api/watchlist, /api/portfolio, /api/realized, /api/portfolio_history, /api/crypto_watchlist
+  if (path === "/api/trade" && request.method === "POST") {
+    if (!env.GRAFIK_KV) return reply({ error: "KV bağlı değil." }, 500);
+    let body;
+    try { body = await request.json(); } catch (e) { return reply({ error: "Geçersiz JSON." }, 400); }
+    const result = await mobilTrade(env, body);
+    return reply(result.body, result.status);
+  }
   const mKvKey = path.indexOf("/api/") === 0 ? path.slice(5) : "";
   if (Object.prototype.hasOwnProperty.call(MOBIL_KV_SPEC, mKvKey)) {
     if (!env.GRAFIK_KV) return reply({ error: "KV (GRAFIK_KV) Worker'a bagli degil." }, 500);
@@ -1596,4 +1663,5 @@ export default {
 export const __test = {
   parseBars, aggregate, sliceRange, warmupBars, formatBars, computeQuote, buildBarsResponse, buildQuotes, YAUTH, yahooV7,
   buildSynthetic, fetchSpec, stateGet, statePut, handle, MEM, localDayKey,
+  mobilKvGet, mobilKvPost, mobilTrade,
 };

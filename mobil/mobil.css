@@ -345,3 +345,6 @@ a.fxc:active{background:var(--surface2);border-color:var(--line2)}
 .px small{display:block;font-size:12px;color:var(--muted);font-weight:400}
 .px small{white-space:nowrap}
 .legend2 span:not(.tip){white-space:nowrap}
+
+.quote-status { padding: 8px 14px; font-size: 13px; background: #684600; color: #fff3d0; }
+.quote-status[hidden] { display: none; }

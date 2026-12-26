@@ -2933,12 +2933,13 @@
   // ============================================================
   const CONN_KEY = "bistTerminal.conn";      // Worker adresi + parola + senkron sürümü (yedeğe ve KV'ye girmez)
   const SYNC_LOCAL_KEYS = ["sidebar", "drawCollapsed"];   // cihaza özgü görünüm: senkronlanmaz
-  const SYNC_HARD_KEYS = ["favorites", "alerts", "portfolio", "drawings", "indicators", "indParams", "riskParams", "adjust"];
+  const SYNC_HARD_KEYS = ["favorites", "alerts", "portfolio", "drawings", "indicators", "indParams", "riskParams", "adjust", "mobileWatchlistMeta", "realized", "portfolio_history", "crypto_watchlist"];
   const SYNC_PUSH_DELAY = 8000;              // değişiklikten sonra toplu gönderme (KV günlük 1000 yazma sınırı)
   const SYNC_TICK = 60000;                   // sekme açıkken sunucuyu yoklama
   const conn = { online: false, url: "", pass: "", rev: 0, dirty: false };
   let syncTimer = null;
   let syncBusy = false;
+  let syncGeneration = 0;
   let syncBadgeTimer = null;
 
   function isLocalHost(h) {
@@ -3138,6 +3139,7 @@
 
   function syncMarkDirty() {
     if (!conn.online) return;
+    syncGeneration++;
     conn.dirty = true;
     connSave();
   }
@@ -3166,6 +3168,7 @@
   }
 
   async function syncPush(baseRev) {
+    const generation = syncGeneration;
     const data = syncStrip(syncLocalData());
     const r = await syncFetchState({
       method: "PUT",
@@ -3177,8 +3180,12 @@
     if (r.status === 409) return { conflict: true };
     if (!r.ok) throw new Error(body.error || "HTTP " + r.status);
     conn.rev = body.rev;
-    conn.dirty = false;
+    conn.dirty = syncGeneration !== generation;
     connSave();
+    if (conn.dirty) {
+      clearTimeout(syncTimer);
+      syncTimer = setTimeout(syncFlush, SYNC_PUSH_DELAY);
+    }
     return { conflict: false };
   }
 
