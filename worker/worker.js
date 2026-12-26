@@ -370,9 +370,30 @@ async function buildSynthetic(ctx, symbol, baseInterval, spec) {
   };
 }
 
+// Yahoo ABD tatillerinde (orn. 25 Aralik Noel) canli meta'yi guncellerken gunluk (1d)
+// gecmis seriye son BIST seans gununu gec ekleyebilir. Meta tarihi son mumdan yeniyse tamamla.
+function appendLatestDailyBar(bars, meta) {
+  if (!bars || !bars.length || !meta) return bars;
+  const mt = meta.regularMarketTime;
+  const price = meta.regularMarketPrice;
+  if (!isNum(mt) || mt <= 0 || !isNum(price) || price <= 0) return bars;
+  const mDay = localDayKey(mt);
+  const lastDay = localDayKey(bars[bars.length - 1][0]);
+  if (mDay <= lastDay) return bars;
+  const c = +price;
+  const o = isNum(meta.regularMarketOpen) && meta.regularMarketOpen > 0 ? +meta.regularMarketOpen : c;
+  const h = Math.max(o, c, isNum(meta.regularMarketDayHigh) && meta.regularMarketDayHigh > 0 ? +meta.regularMarketDayHigh : c);
+  const l = Math.min(o, c, isNum(meta.regularMarketDayLow) && meta.regularMarketDayLow > 0 ? +meta.regularMarketDayLow : c);
+  const v = isNum(meta.regularMarketVolume) && meta.regularMarketVolume >= 0 ? +meta.regularMarketVolume : null;
+  bars.push([Math.trunc(mt), o, h, l, c, v]);
+  return bars;
+}
+
 async function downloadSeries(ctx, symbol, baseInterval, adjust, spec) {
   if (symbol.toUpperCase().startsWith(SYNTHETIC_PREFIX)) return buildSynthetic(ctx, symbol, baseInterval, spec);
-  return parseBars(await yahooChart(ctx, symbol, baseInterval, spec), adjust);
+  const parsed = parseBars(await yahooChart(ctx, symbol, baseInterval, spec), adjust);
+  if (baseInterval === "1d") appendLatestDailyBar(parsed.bars, parsed.meta);
+  return parsed;
 }
 
 // Istenen aralik icin indirilecek Yahoo kapsami (gosterge isinmasi icin ekstra gecmis dahil)
