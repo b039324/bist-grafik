@@ -4262,7 +4262,7 @@
       }
       if (state.listMode === "portfolio") renderPortfolio();
       if (portfolioOpen()) {
-        if (pfPage.series && pfPage.series.length) pfPage.series = computePortfolioSeries();
+        if (pfPage.series && pfPage.series.length) pfPage.series = computePortfolioSeries(pfEffectiveTxs());
         renderPortfolioPage();
       }
     } catch (e) { /* sessiz */ }
@@ -4418,6 +4418,7 @@
   }
 
   function computePortfolioSeries(txs) {
+    txs = txs || pfEffectiveTxs();
     if (!txs || !txs.length) return [];
     const startDate = txs[0].date || todayIsoTr();
     const today = todayIsoTr();
