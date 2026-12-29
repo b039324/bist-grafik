@@ -254,7 +254,7 @@
       "watchRows", "wlCount", "btnFootAdd", "sideFooterBar",
       "chartWrap", "chart", "legend", "notice", "loader", "errorBox",
       "dataBadge", "liveBadge",
-      "btnPortfolio", "ratingBox", "rtInterval", "rtLabel", "rtMark", "rtMa", "rtOsc", "rtAll", "todayBox", "tdLow", "tdHigh", "tdMark",
+      "btnChartView", "btnPortfolio", "ratingBox", "rtInterval", "rtLabel", "rtMark", "rtMa", "rtOsc", "rtAll", "todayBox", "tdLow", "tdHigh", "tdMark",
       "tvRatingBox", "tvRatingTitle", "tvTechBlock", "tvRatingNote", "tvTechLabel", "tvTechMark", "tvTechMa", "tvTechOsc",
       "tvAnalystLabel", "tvAnalystCount", "tvTargetAvg", "tvTargetRange", "tvUpside",
       "tdOpen", "tdMax", "tdMin", "tdPrev", "tdVwap", "tdVol",
@@ -4288,20 +4288,62 @@
     return !!el.portfolioOverlay && !el.portfolioOverlay.classList.contains("hidden");
   }
 
+  function fmtQty(n) {
+    if (typeof n !== "number" || !isFinite(n)) return "—";
+    return Math.abs(n - Math.round(n)) < 1e-6 ? NF0.format(Math.round(n)) : NF.format(n);
+  }
+
+  function closeOtherScreens(except) {
+    if (except !== "grid" && el.gridOverlay && !el.gridOverlay.classList.contains("hidden")) closeGrid(true);
+    if (except !== "heatmap" && el.heatmapOverlay && !el.heatmapOverlay.classList.contains("hidden")) closeHeatmap(true);
+    if (except !== "risk" && el.riskOverlay && !el.riskOverlay.classList.contains("hidden")) closeRisk(true);
+    if (except !== "detail" && detailOpen()) closeDetail(true);
+    if (except !== "data" && dataOpen()) closeData(true);
+    if (except !== "news" && newsOpen()) closeNews(true);
+    if (except !== "portfolio" && portfolioOpen()) closePortfolioPage(true);
+    if (except !== "crypto" && cryptoOpen()) closeCrypto(true);
+    if (except !== "stocks" && stocksOpen()) closeStocks(true);
+    if (except !== "scanner" && el.scannerOverlay && !el.scannerOverlay.classList.contains("hidden")) closeScanner(true);
+  }
+
+  function syncNavActive() {
+    const activeMap = {
+      stocks: stocksOpen(),
+      crypto: cryptoOpen(),
+      heatmap: !!(el.heatmapOverlay && !el.heatmapOverlay.classList.contains("hidden")),
+      scanner: !!(el.scannerOverlay && !el.scannerOverlay.classList.contains("hidden")),
+      grid: !!(el.gridOverlay && !el.gridOverlay.classList.contains("hidden")),
+      portfolio: portfolioOpen(),
+      news: newsOpen(),
+    };
+    const anyOverlay = Object.keys(activeMap).some((k) => activeMap[k]) ||
+      !!(el.riskOverlay && !el.riskOverlay.classList.contains("hidden")) ||
+      detailOpen() || dataOpen();
+    if (el.btnChartView) el.btnChartView.classList.toggle("active", !anyOverlay);
+    if (el.btnStocks) el.btnStocks.classList.toggle("active", activeMap.stocks);
+    if (el.btnCrypto) el.btnCrypto.classList.toggle("active", activeMap.crypto);
+    if (el.btnHeatmap) el.btnHeatmap.classList.toggle("active", activeMap.heatmap);
+    if (el.btnScanner) el.btnScanner.classList.toggle("active", activeMap.scanner);
+    if (el.btnGrid) el.btnGrid.classList.toggle("active", activeMap.grid);
+    if (el.btnPortfolio) el.btnPortfolio.classList.toggle("active", activeMap.portfolio);
+    if (el.btnNews) el.btnNews.classList.toggle("active", activeMap.news);
+  }
+
   function openPortfolioPage() {
     if (!el.portfolioOverlay) { showPortfolio(); return; }
+    closeOtherScreens("portfolio");
     el.portfolioOverlay.classList.remove("hidden");
-    if (el.btnPortfolio) el.btnPortfolio.classList.add("active");
+    syncNavActive();
     syncPfHeader();
     renderPortfolioPage();
     loadPortfolioPrices();
     loadPortfolioHistory(false);
   }
 
-  function closePortfolioPage() {
+  function closePortfolioPage(silent) {
     closePfTxModal();
     if (el.portfolioOverlay) el.portfolioOverlay.classList.add("hidden");
-    if (el.btnPortfolio) el.btnPortfolio.classList.remove("active");
+    if (!silent) syncNavActive();
   }
 
   function syncPfHeader() {
@@ -4523,11 +4565,16 @@
     }
 
     const stepX = Math.max(1, Math.ceil(data.length / 6));
+    const lastX = xAt(data.length - 1);
     ctx.textAlign = "center";
     for (let i = 0; i < data.length; i++) {
-      if (i === 0 || i === data.length - 1 || i % stepX === 0) {
+      const isEnd = i === data.length - 1;
+      if (i === 0 || isEnd || i % stepX === 0) {
+        const xi = xAt(i);
+        // Son tarihe cok yakin (cakisan) bir onceki etiketi atla
+        if (!isEnd && i > 0 && lastX - xi < 44) continue;
         const dStr = data[i].d.slice(8, 10) + "." + data[i].d.slice(5, 7);
-        ctx.fillText(dStr, xAt(i), H - 6);
+        ctx.fillText(dStr, xi, H - 6);
       }
     }
 
@@ -4686,7 +4733,7 @@
             '<tr data-pf-sym="' + esc(r.s) + '">' +
             '<td class="sc-left" style="font-family:inherit"><span class="sc-code">' + esc(r.code) + '</span><span class="sc-name">' + esc(r.name) + "</span></td>" +
             '<td class="flat">' + esc(fmtDateTr(r.buyDate)) + "</td>" +
-            "<td>" + esc(NF.format(r.qty)) + "</td>" +
+            "<td>" + esc(fmtQty(r.qty)) + "</td>" +
             "<td>" + fmtPrice(r.avgCost) + "</td>" +
             "<td><b>" + fmtPrice(r.price) + "</b></td>" +
             '<td class="' + (r.dayChgPct !== null ? dirClass(r.dayChgPct) : "flat") + '">' + (r.dayChgPct !== null ? fmtPct(r.dayChgPct) : "—") + "</td>" +
@@ -4715,7 +4762,7 @@
             return '<tr data-pf-sym="' + esc(r.s) + '">' +
               '<td class="sc-left" style="font-family:inherit"><span class="sc-code">' + esc(r.code) + '</span><span class="sc-name">' + esc(it.name || "") + "</span></td>" +
               '<td class="flat">' + esc(fmtDateTr(r.date)) + "</td>" +
-              "<td>" + esc(NF.format(r.qty)) + "</td>" +
+              "<td>" + esc(fmtQty(r.qty)) + "</td>" +
               "<td>" + fmtPrice(r.buyCost) + "</td>" +
               "<td>" + fmtPrice(r.sellPrice) + "</td>" +
               '<td class="' + dirClass(r.realizedPnL) + '"><b class="pf-amt">' + esc(fmtSignedTl(r.realizedPnL)) + "</b> (" + fmtPct(r.realizedPct) + ")</td>" +
@@ -5452,13 +5499,16 @@
   }
 
   async function openGrid() {
+    closeOtherScreens("grid");
     el.gridOverlay.classList.remove("hidden");
+    syncNavActive();
     await buildGrid(gridCount);
   }
 
-  function closeGrid() {
+  function closeGrid(silent) {
     el.gridOverlay.classList.add("hidden");
     destroyGrid();
+    if (!silent) syncNavActive();
   }
 
   function destroyGrid() {
@@ -5682,7 +5732,9 @@
   const heatmapLoading = {};
 
   async function openHeatmap() {
+    closeOtherScreens("heatmap");
     el.heatmapOverlay.classList.remove("hidden");
+    syncNavActive();
     syncHeatmapTabs();
     if (!heatmapData) {
       await loadHeatmap();
@@ -5692,8 +5744,9 @@
     }
   }
 
-  function closeHeatmap() {
+  function closeHeatmap(silent) {
     el.heatmapOverlay.classList.add("hidden");
+    if (!silent) syncNavActive();
   }
 
   function syncHeatmapTabs() {
@@ -6081,7 +6134,9 @@
   let riskSymbol = "";
 
   function openRisk() {
+    closeOtherScreens("risk");
     el.riskOverlay.classList.remove("hidden");
+    syncNavActive();
     const saved = store("riskParams") || {};
     if (!el.riskCapital.value) el.riskCapital.value = saved.capital || "";
     if (!el.riskPct.value) el.riskPct.value = saved.riskPct || "1";
@@ -6097,8 +6152,9 @@
     renderRisk();
   }
 
-  function closeRisk() {
+  function closeRisk(silent) {
     el.riskOverlay.classList.add("hidden");
+    if (!silent) syncNavActive();
   }
 
   function renderRisk() {
@@ -6195,13 +6251,16 @@
   }
 
   function openDetail() {
+    closeOtherScreens("detail");
     el.detailOverlay.classList.remove("hidden");
+    syncNavActive();
     el.detailNewest.checked = detailNewestFirst;
     renderDetail();
   }
 
-  function closeDetail() {
+  function closeDetail(silent) {
     el.detailOverlay.classList.add("hidden");
+    if (!silent) syncNavActive();
   }
 
   function renderDetail() {
@@ -6827,12 +6886,15 @@
   }
 
   function openData() {
+    closeOtherScreens("data");
     el.dataOverlay.classList.remove("hidden");
+    syncNavActive();
     loadDataReport(false);
   }
 
-  function closeData() {
+  function closeData(silent) {
     el.dataOverlay.classList.add("hidden");
+    if (!silent) syncNavActive();
   }
 
   async function copyDataReport() {
@@ -7022,13 +7084,16 @@
   }
 
   function openNews() {
+    closeOtherScreens("news");
     el.newsOverlay.classList.remove("hidden");
+    syncNavActive();
     syncNewsTabs();
     loadNews(false);
   }
 
-  function closeNews() {
+  function closeNews(silent) {
     el.newsOverlay.classList.add("hidden");
+    if (!silent) syncNavActive();
   }
 
   // ============================================================
@@ -7674,7 +7739,9 @@
   }
 
   async function openStocks() {
+    closeOtherScreens("stocks");
     el.stocksOverlay.classList.remove("hidden");
+    syncNavActive();
     syncStocksControls();
     renderStocks();
     if (!scanner.data || Date.now() - scanner.at > SCAN_STALE_MS) loadScanner();
@@ -7689,10 +7756,11 @@
     }
   }
 
-  function closeStocks() {
+  function closeStocks(silent) {
     el.stocksOverlay.classList.add("hidden");
     clearInterval(stocks.timer);
     stocks.timer = null;
+    if (!silent) syncNavActive();
   }
 
   function syncStocksControls() {
@@ -8069,7 +8137,9 @@
   }
 
   function openCrypto() {
+    closeOtherScreens("crypto");
     el.cryptoOverlay.classList.remove("hidden");
+    syncNavActive();
     renderCrypto();
     cryptoLoadBars(false);
     cryptoRefreshQuotes();
@@ -8077,10 +8147,11 @@
     cryptoUi.timer = setInterval(cryptoTick, REFRESH_MS);
   }
 
-  function closeCrypto() {
+  function closeCrypto(silent) {
     el.cryptoOverlay.classList.add("hidden");
     clearInterval(cryptoUi.timer);
     cryptoUi.timer = null;
+    if (!silent) syncNavActive();
   }
 
   function renderCrypto() {
@@ -8156,14 +8227,17 @@
   }
 
   async function openScanner() {
+    closeOtherScreens("scanner");
     el.scannerOverlay.classList.remove("hidden");
+    syncNavActive();
     syncScannerControls();
     if (!scanner.data) renderScanner();
     if (!scanner.data || Date.now() - scanner.at > SCAN_STALE_MS) loadScanner();
   }
 
-  function closeScanner() {
+  function closeScanner(silent) {
     el.scannerOverlay.classList.add("hidden");
+    if (!silent) syncNavActive();
   }
 
   function syncScannerControls() {
@@ -9658,6 +9732,8 @@
     // --- bar replay ---
     if (el.btnReplay) {
       el.btnReplay.onclick = () => {
+        closeOtherScreens(null);
+        syncNavActive();
         toggleReplay();
         el.btnReplay.classList.toggle("active", state.replay.on);
       };
@@ -9744,6 +9820,12 @@
     // sağ panel
     el.btnSidebar.onclick = toggleSidebar;
     if (el.btnLogout) el.btnLogout.onclick = connLogout;
+    if (el.btnChartView) {
+      el.btnChartView.onclick = () => {
+        closeOtherScreens(null);
+        syncNavActive();
+      };
+    }
     el.btnPortfolio.onclick = openPortfolioPage;
 
     // --- özel portföy sayfası ---
