@@ -4246,6 +4246,7 @@
   async function loadPortfolioPrices() {
     const syms = state.portfolio.map((h) => h.s);
     if (syms.indexOf("USDTRY=X") < 0) syms.push("USDTRY=X");
+    if (portfolioOpen() && syms.indexOf("XU100.IS") < 0) syms.push("XU100.IS");
     if (!syms.length) return;
     try {
       for (let i = 0; i < syms.length; i += 25) {
@@ -4260,7 +4261,10 @@
         });
       }
       if (state.listMode === "portfolio") renderPortfolio();
-      if (portfolioOpen()) renderPortfolioPage();
+      if (portfolioOpen()) {
+        if (pfPage.series && pfPage.series.length) pfPage.series = computePortfolioSeries();
+        renderPortfolioPage();
+      }
     } catch (e) { /* sessiz */ }
   }
 
