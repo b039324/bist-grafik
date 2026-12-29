@@ -214,7 +214,9 @@
     alerts: [],           // [{ id, s, code, price, dir, active, triggered }]
     alertsFired: [],
 
-    portfolio: [],        // [{ id, s, code, qty, cost }]
+    portfolio: [],        // [{ id, s, code, qty, cost, buyDate?, note? }]
+    pfRealized: [],       // [{ id, s, code, qty, buyCost, sellPrice, date, realizedPnL, realizedPct, note? }]
+    pfTxs: [],            // [{ id, type: "buy"|"sell", s, code, qty, price, date, note? }]
     pfPrices: {},
 
     drawings: [],         // [{ id, type, points:[], color }]
@@ -261,6 +263,8 @@
       "btnDetail", "detailOverlay", "detailTitle", "detailBody", "detailFoot", "detailNewest", "btnDetailClose", "btnDetailBack",
       "btnData", "dataOverlay", "dataTitle", "dataPre", "dataFoot", "btnDataCopy", "dataCopyLabel", "btnDataRefresh", "btnDataClose", "btnDataBack",
       "btnNews", "newsOverlay", "newsTabs", "newsTabStock", "newsSearch", "btnNewsSearchGo", "btnNewsSearchClear", "newsBody", "newsFoot", "btnNewsRefresh", "btnNewsClose", "btnNewsBack",
+      "portfolioOverlay", "pfTabs", "btnPfPrivacy", "btnPfAddTx", "btnPfRefresh", "btnPfClose", "btnPfBack", "pfPageBody", "pfPageFoot",
+      "pfTxModal", "pfTxForm", "pfTxTitle", "pfTxModeSeg", "btnPfTxClose", "btnPfTxCancel", "btnPfTxSave", "pfTxSym", "pfTxDate", "pfTxQty", "pfTxPrice", "pfTxPriceLbl", "pfTxNote", "pfTxErr", "pfSymList",
       "btnScanner", "scannerOverlay", "scannerBody", "scannerFoot", "scannerTabs", "scannerHideRisen",
       "btnScannerRefresh", "btnScannerClose", "btnScannerBack",
       "stocksFilter", "stocksToolbar", "cryptoFilter", "btnStocks", "stocksOverlay", "stocksBody", "stocksFoot", "stocksTabs", "btnStocksRefresh", "btnStocksClose", "btnStocksBack",
@@ -2933,13 +2937,12 @@
   // ============================================================
   const CONN_KEY = "bistTerminal.conn";      // Worker adresi + parola + senkron sürümü (yedeğe ve KV'ye girmez)
   const SYNC_LOCAL_KEYS = ["sidebar", "drawCollapsed"];   // cihaza özgü görünüm: senkronlanmaz
-  const SYNC_HARD_KEYS = ["favorites", "alerts", "portfolio", "drawings", "indicators", "indParams", "riskParams", "adjust", "mobileWatchlistMeta", "realized", "portfolio_history", "crypto_watchlist"];
+  const SYNC_HARD_KEYS = ["favorites", "alerts", "portfolio", "pfRealized", "pfTxs", "drawings", "indicators", "indParams", "riskParams", "adjust"];
   const SYNC_PUSH_DELAY = 8000;              // değişiklikten sonra toplu gönderme (KV günlük 1000 yazma sınırı)
   const SYNC_TICK = 60000;                   // sekme açıkken sunucuyu yoklama
   const conn = { online: false, url: "", pass: "", rev: 0, dirty: false };
   let syncTimer = null;
   let syncBusy = false;
-  let syncGeneration = 0;
   let syncBadgeTimer = null;
 
   function isLocalHost(h) {
@@ -3139,7 +3142,6 @@
 
   function syncMarkDirty() {
     if (!conn.online) return;
-    syncGeneration++;
     conn.dirty = true;
     connSave();
   }
@@ -3168,7 +3170,6 @@
   }
 
   async function syncPush(baseRev) {
-    const generation = syncGeneration;
     const data = syncStrip(syncLocalData());
     const r = await syncFetchState({
       method: "PUT",
@@ -3180,12 +3181,8 @@
     if (r.status === 409) return { conflict: true };
     if (!r.ok) throw new Error(body.error || "HTTP " + r.status);
     conn.rev = body.rev;
-    conn.dirty = syncGeneration !== generation;
+    conn.dirty = false;
     connSave();
-    if (conn.dirty) {
-      clearTimeout(syncTimer);
-      syncTimer = setTimeout(syncFlush, SYNC_PUSH_DELAY);
-    }
     return { conflict: false };
   }
 
@@ -3611,8 +3608,13 @@
     const tFirst = firstTime();
     const tLast = lastTime();
     const line = chart.addSeries(LWC.LineSeries, {
-      color: d.color, lineWidth: 1, lineStyle: LWC.LineStyle.Dashed,
-      priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
+      color: d.color,
+      lineWidth: d.lineWidth || (d.label ? 1.5 : 1),
+      lineStyle: d.lineStyle === "solid" ? LWC.LineStyle.Solid : LWC.LineStyle.Dashed,
+      priceLineVisible: false,
+      lastValueVisible: !!d.label,
+      crosshairMarkerVisible: false,
+      title: d.label || "",
     });
     drawSeries.push(line);
     line.setData(tFirst === tLast
@@ -4099,8 +4101,30 @@
       '<span class="' + cls + '">' + fmtSigned(sm.pl) + " (" + fmtPct(sm.plPct) + ")</span>";
   }
 
-  function addPortfolio(s, code, qty, cost) {
+  function todayIsoTr() {
+    return new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0, 10);
+  }
+
+  function fmtDateTr(iso) {
+    if (!iso || typeof iso !== "string" || iso.length < 10) return "—";
+    return iso.slice(8, 10) + "." + iso.slice(5, 7) + "." + iso.slice(0, 4);
+  }
+
+  function fmtMoneyTl(n) {
+    if (typeof n !== "number" || !isFinite(n)) return "—";
+    const abs = Math.abs(n);
+    const digits = abs >= 1000 ? 0 : 2;
+    return (n < 0 ? "-" : "") + new Intl.NumberFormat("tr-TR", { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(abs) + " ₺";
+  }
+
+  function fmtSignedTl(n) {
+    if (typeof n !== "number" || !isFinite(n)) return "—";
+    return (n > 0 ? "+" : "") + fmtMoneyTl(n);
+  }
+
+  function addPortfolio(s, code, qty, cost, buyDate, note) {
     if (!s || !qty || !cost) return;
+    const dt = (typeof buyDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(buyDate)) ? buyDate : todayIsoTr();
     const existing = state.portfolio.find((h) => h.s === s);
 
     if (existing) {
@@ -4108,30 +4132,120 @@
       const totalQty = existing.qty + qty;
       existing.cost = (existing.qty * existing.cost + qty * cost) / totalQty;
       existing.qty = totalQty;
+      if (!existing.buyDate || dt < existing.buyDate) existing.buyDate = dt;
+      if (note) existing.note = note;
     } else {
       state.portfolio.push({
         id: "p" + Date.now() + Math.random().toString(36).slice(2, 6),
-        s: s, code: code, qty: qty, cost: cost,
+        s: s, code: code, qty: qty, cost: cost, buyDate: dt, note: note || "",
       });
+    }
+    state.pfTxs.push({
+      id: "t" + Date.now() + Math.random().toString(36).slice(2, 6),
+      type: "buy", s: s, code: code, qty: qty, price: cost, date: dt, note: note || "",
+    });
+    store("portfolio", state.portfolio);
+    store("pfTxs", state.pfTxs);
+    renderPortfolio();
+    if (portfolioOpen()) {
+      renderPortfolioPage();
+      loadPortfolioHistory(true);
+    }
+    loadPortfolioPrices();
+    toast("Portföye eklendi: " + code);
+  }
+
+  function sellPortfolio(s, qty, sellPrice, sellDate, note) {
+    const idx = state.portfolio.findIndex((h) => h.s === s);
+    if (idx < 0) return { ok: false, error: "Bu hisse portföyünde bulunmuyor." };
+    const h = state.portfolio[idx];
+    if (!(qty > 0) || qty > h.qty + 1e-6) {
+      return { ok: false, error: "En fazla " + NF.format(h.qty) + " adet satabilirsin." };
+    }
+    const dt = (typeof sellDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sellDate)) ? sellDate : todayIsoTr();
+    const buyCost = h.cost;
+    const realizedPnL = qty * (sellPrice - buyCost);
+    const realizedPct = buyCost > 0 ? ((sellPrice - buyCost) / buyCost) * 100 : 0;
+
+    state.pfRealized.unshift({
+      id: "r" + Date.now() + Math.random().toString(36).slice(2, 6),
+      s: h.s, code: h.code, qty: qty, buyCost: buyCost, sellPrice: sellPrice,
+      date: dt, realizedPnL: realizedPnL, realizedPct: realizedPct, note: note || "",
+    });
+    state.pfTxs.push({
+      id: "t" + Date.now() + Math.random().toString(36).slice(2, 6),
+      type: "sell", s: h.s, code: h.code, qty: qty, price: sellPrice, date: dt, note: note || "",
+    });
+
+    h.qty = Number((h.qty - qty).toFixed(6));
+    if (h.qty <= 0.0001) state.portfolio.splice(idx, 1);
+
+    store("portfolio", state.portfolio);
+    store("pfRealized", state.pfRealized);
+    store("pfTxs", state.pfTxs);
+    renderPortfolio();
+    if (portfolioOpen()) {
+      renderPortfolioPage();
+      loadPortfolioHistory(true);
+    }
+    toast(h.code + " satışı kaydedildi (" + fmtSignedTl(realizedPnL) + ")");
+    return { ok: true };
+  }
+
+  function editPortfolioItem(id, qty, cost, buyDate, note) {
+    const h = state.portfolio.find((x) => x.id === id);
+    if (!h) return;
+    h.qty = qty;
+    h.cost = cost;
+    if (buyDate && /^\d{4}-\d{2}-\d{2}$/.test(buyDate)) h.buyDate = buyDate;
+    h.note = note || "";
+    // Bu sembolun gecmis tekil alim kaydini guncelle (tarihsel grafikle tutarli olsun)
+    const symTxs = state.pfTxs.filter((t) => t.s === h.s);
+    if (symTxs.length <= 1) {
+      state.pfTxs = state.pfTxs.filter((t) => t.s !== h.s);
+      state.pfTxs.push({
+        id: "t" + Date.now() + Math.random().toString(36).slice(2, 6),
+        type: "buy", s: h.s, code: h.code, qty: qty, price: cost, date: h.buyDate || todayIsoTr(), note: h.note,
+      });
+      store("pfTxs", state.pfTxs);
     }
     store("portfolio", state.portfolio);
     renderPortfolio();
-    loadPortfolioPrices();
-    toast("Portföye eklendi: " + code);
+    if (portfolioOpen()) {
+      renderPortfolioPage();
+      loadPortfolioHistory(true);
+    }
+    toast(h.code + " güncellendi.");
   }
 
   function removePortfolio(id) {
     const i = state.portfolio.findIndex((h) => h.id === id);
     if (i < 0) return;
-    const code = state.portfolio[i].code;
+    const h = state.portfolio[i];
     state.portfolio.splice(i, 1);
+    state.pfTxs = state.pfTxs.filter((t) => t.s !== h.s);
     store("portfolio", state.portfolio);
+    store("pfTxs", state.pfTxs);
     renderPortfolio();
-    toast(code + " portföyden çıkarıldı.");
+    if (portfolioOpen()) {
+      renderPortfolioPage();
+      loadPortfolioHistory(true);
+    }
+    toast(h.code + " portföyden çıkarıldı.");
+  }
+
+  function removeRealizedItem(id) {
+    const i = state.pfRealized.findIndex((r) => r.id === id);
+    if (i < 0) return;
+    state.pfRealized.splice(i, 1);
+    store("pfRealized", state.pfRealized);
+    if (portfolioOpen()) renderPortfolioPage();
+    toast("Satış kaydı silindi.");
   }
 
   async function loadPortfolioPrices() {
     const syms = state.portfolio.map((h) => h.s);
+    if (syms.indexOf("USDTRY=X") < 0) syms.push("USDTRY=X");
     if (!syms.length) return;
     try {
       for (let i = 0; i < syms.length; i += 25) {
@@ -4139,14 +4253,728 @@
         if (!r.ok) continue;
         const d = await r.json();
         (d.quotes || []).forEach((q) => {
-          if (q && q.s && !q.error) state.pfPrices[q.s] = q;
+          if (q && q.s && !q.error) {
+            state.pfPrices[q.s] = q;
+            state.quotes[q.s] = q;
+          }
         });
       }
       if (state.listMode === "portfolio") renderPortfolio();
+      if (portfolioOpen()) renderPortfolioPage();
     } catch (e) { /* sessiz */ }
   }
 
+  // ============================================================
+  // Özel Tam Ekran Portföy Sayfası (Değer Grafiği + Dağılım + Tablo)
+  // ============================================================
+  const PF_COLORS = ["#2962ff", "#26a69a", "#ff9800", "#ab47bc", "#ef5350", "#26c6da", "#ec407a", "#66bb6a", "#ffa726", "#7e57c2"];
+  const pfPage = {
+    tab: "open",        // "open" | "realized"
+    chartMode: "tl",    // "tl" | "pct"
+    chartRange: "ALL",  // "1A" | "3A" | "ALL"
+    distMode: "stock",  // "stock" | "sector"
+    sort: { key: "value", dir: "desc" },
+    hide: false,
+    bars: {},           // { "THYAO.IS": [[date, o, h, l, c, v], ...], "XU100.IS": [...] }
+    barsAt: 0,
+    loadingBars: false,
+    series: [],         // [{ d, val, cost, pct, xu }]
+    hoverIdx: -1,
+    modalMode: "buy",   // "buy" | "sell" | "edit"
+    editId: null,
+  };
+
+  function portfolioOpen() {
+    return !!el.portfolioOverlay && !el.portfolioOverlay.classList.contains("hidden");
+  }
+
+  function openPortfolioPage() {
+    if (!el.portfolioOverlay) { showPortfolio(); return; }
+    el.portfolioOverlay.classList.remove("hidden");
+    if (el.btnPortfolio) el.btnPortfolio.classList.add("active");
+    syncPfHeader();
+    renderPortfolioPage();
+    loadPortfolioPrices();
+    loadPortfolioHistory(false);
+  }
+
+  function closePortfolioPage() {
+    closePfTxModal();
+    if (el.portfolioOverlay) el.portfolioOverlay.classList.add("hidden");
+    if (el.btnPortfolio) el.btnPortfolio.classList.remove("active");
+  }
+
+  function syncPfHeader() {
+    if (el.pfTabs) {
+      el.pfTabs.querySelectorAll("[data-pf-tab]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.pfTab === pfPage.tab);
+      });
+    }
+    if (el.btnPfPrivacy) {
+      el.btnPfPrivacy.textContent = pfPage.hide ? "👁 Göster" : "👁 Gizle";
+      el.btnPfPrivacy.classList.toggle("active", pfPage.hide);
+    }
+  }
+
+  function pfEffectiveTxs() {
+    // Kayitli islemler + islem kaydi olmayan eski/manuel portfoy pozisyonlari
+    const txBySym = new Set(state.pfTxs.map((t) => t.s));
+    const list = state.pfTxs.slice();
+    const fallbackDate = todayIsoTr();
+    state.portfolio.forEach((h) => {
+      if (!txBySym.has(h.s)) {
+        list.push({
+          type: "buy", s: h.s, code: h.code, qty: h.qty, price: h.cost,
+          date: (h.buyDate && /^\d{4}-\d{2}-\d{2}$/.test(h.buyDate)) ? h.buyDate : fallbackDate,
+        });
+      }
+    });
+    list.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    return list;
+  }
+
+  async function loadPortfolioHistory(force) {
+    const txs = pfEffectiveTxs();
+    const symSet = new Set();
+    txs.forEach((t) => { if (t && t.s) symSet.add(t.s); });
+    state.portfolio.forEach((h) => { if (h && h.s) symSet.add(h.s); });
+    if (!symSet.size) {
+      pfPage.series = [];
+      if (portfolioOpen()) renderPortfolioPage();
+      return;
+    }
+    symSet.add("XU100.IS");
+    const need = Array.from(symSet).filter((s) => force || !pfPage.bars[s] || !pfPage.bars[s].length);
+    if (!need.length && pfPage.barsAt && Date.now() - pfPage.barsAt < 10 * 60 * 1000) {
+      pfPage.series = computePortfolioSeries(txs);
+      if (portfolioOpen()) renderPortfolioPage();
+      return;
+    }
+    if (pfPage.loadingBars) return;
+    pfPage.loadingBars = true;
+    if (portfolioOpen()) renderPortfolioPage();
+    try {
+      await poolRun(need.length ? need : Array.from(symSet), 5, async (sym) => {
+        try {
+          const r = await apiFetch(barsUrl(sym, "1d", "1y") + "&nov7=1");
+          if (!r.ok) return;
+          const d = await r.json();
+          const all = ((d && d.warmup) || []).concat((d && d.bars) || []);
+          if (all.length) pfPage.bars[sym] = all;
+        } catch (e) { /* tek sembol hatasi digerlerini bozmasin */ }
+      });
+      pfPage.barsAt = Date.now();
+      pfPage.series = computePortfolioSeries(txs);
+    } finally {
+      pfPage.loadingBars = false;
+    }
+    if (portfolioOpen()) renderPortfolioPage();
+  }
+
+  function computePortfolioSeries(txs) {
+    if (!txs || !txs.length) return [];
+    const startDate = txs[0].date || todayIsoTr();
+    const today = todayIsoTr();
+    const dateSet = new Set();
+    const priceMaps = {};
+
+    const allSyms = new Set(txs.map((t) => t.s));
+    allSyms.add("XU100.IS");
+    allSyms.forEach((sym) => {
+      const m = new Map();
+      const arr = pfPage.bars[sym] || [];
+      for (let i = 0; i < arr.length; i++) {
+        const d = arr[i][0];
+        if (typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) && typeof arr[i][4] === "number" && arr[i][4] > 0) {
+          m.set(d, arr[i][4]);
+          if (d >= startDate && d <= today) dateSet.add(d);
+        }
+      }
+      priceMaps[sym] = m;
+    });
+    dateSet.add(startDate);
+    dateSet.add(today);
+
+    const dates = Array.from(dateSet).sort();
+    const holdings = {}; // sym -> { qty, cost }
+    const lastPrice = {};
+    let txIdx = 0;
+    let xuBase = null;
+    let xuLast = null;
+    const out = [];
+
+    for (let di = 0; di < dates.length; di++) {
+      const d = dates[di];
+      const isLast = di === dates.length - 1;
+
+      while (txIdx < txs.length && txs[txIdx].date <= d) {
+        const tx = txs[txIdx++];
+        if (!holdings[tx.s]) holdings[tx.s] = { qty: 0, cost: 0 };
+        const h = holdings[tx.s];
+        if (tx.type === "sell") {
+          h.qty = Math.max(0, h.qty - tx.qty);
+          if (h.qty <= 0.0001) { h.qty = 0; h.cost = 0; }
+        } else {
+          const nq = h.qty + tx.qty;
+          h.cost = nq > 0 ? (h.qty * h.cost + tx.qty * tx.price) / nq : tx.price;
+          h.qty = nq;
+          if (!lastPrice[tx.s]) lastPrice[tx.s] = tx.price;
+        }
+      }
+
+      if (priceMaps["XU100.IS"] && priceMaps["XU100.IS"].has(d)) xuLast = priceMaps["XU100.IS"].get(d);
+      if (isLast && state.quotes["XU100.IS"] && state.quotes["XU100.IS"].price > 0) xuLast = state.quotes["XU100.IS"].price;
+      if (xuBase === null && xuLast > 0) xuBase = xuLast;
+
+      let dayVal = 0;
+      let dayCost = 0;
+      Object.keys(holdings).forEach((s) => {
+        const h = holdings[s];
+        if (priceMaps[s] && priceMaps[s].has(d)) lastPrice[s] = priceMaps[s].get(d);
+        if (isLast) {
+          const q = state.pfPrices[s] || state.quotes[s];
+          if (q && typeof q.price === "number" && q.price > 0) lastPrice[s] = q.price;
+        }
+        if (h.qty > 0.0001) {
+          const px = lastPrice[s] > 0 ? lastPrice[s] : h.cost;
+          dayVal += h.qty * px;
+          dayCost += h.qty * h.cost;
+        }
+      });
+
+      if (dayCost > 0 || dayVal > 0) {
+        const pct = dayCost > 0 ? ((dayVal - dayCost) / dayCost) * 100 : 0;
+        const xuPct = xuBase > 0 && xuLast > 0 ? ((xuLast - xuBase) / xuBase) * 100 : 0;
+        out.push({ d, val: dayVal, cost: dayCost, pct, xu: xuPct });
+      }
+    }
+    return out;
+  }
+
+  function pfChartSlice() {
+    const all = pfPage.series || [];
+    if (!all.length || pfPage.chartRange === "ALL") return all;
+    const days = pfPage.chartRange === "1A" ? 30 : 90;
+    const cut = new Date(Date.now() + 3 * 3600 * 1000 - days * 86400000).toISOString().slice(0, 10);
+    const sub = all.filter((p) => p.d >= cut);
+    return sub.length >= 2 ? sub : all;
+  }
+
+  function drawPortfolioChart(canvas, tipEl) {
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width < 20 || rect.height < 20) return;
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.max(1, Math.round(rect.width * dpr));
+    canvas.height = Math.max(1, Math.round(rect.height * dpr));
+    const ctx = canvas.getContext("2d");
+    ctx.scale(dpr, dpr);
+    const W = rect.width;
+    const H = rect.height;
+    const dark = isDark();
+    const cs = getComputedStyle(document.documentElement);
+    const cAccent = cs.getPropertyValue("--accent").trim() || "#2962ff";
+    const cUp = cs.getPropertyValue("--up").trim() || "#26a69a";
+    const cDim = cs.getPropertyValue("--text-dim").trim() || "#848b9c";
+    const cBorder = cs.getPropertyValue("--border").trim() || "#2a2e39";
+
+    ctx.clearRect(0, 0, W, H);
+    const data = pfChartSlice();
+    if (!data.length) {
+      ctx.fillStyle = cDim;
+      ctx.font = "12px -apple-system, 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(pfPage.loadingBars ? "Portföy geçmişi hesaplanıyor…" : "Grafik için en az bir hisse ekleyin.", W / 2, H / 2);
+      return;
+    }
+
+    const mode = pfPage.chartMode;
+    const baseXu = data[0].xu || 0;
+    const vals1 = data.map((p) => (mode === "tl" ? p.val : p.pct));
+    const vals2 = data.map((p) => (mode === "tl" ? p.cost : (p.xu - baseXu)));
+    const allV = vals1.concat(vals2);
+    let mn = Math.min(...allV);
+    let mx = Math.max(...allV);
+    const span = mx - mn;
+    const padV = span > 0 ? span * 0.14 : Math.max(1, Math.abs(mx) * 0.05);
+    mn -= padV;
+    mx += padV;
+
+    const padL = 62;
+    const padR = 14;
+    const padT = 12;
+    const padB = 24;
+    const cw = W - padL - padR;
+    const ch = H - padT - padB;
+    const xAt = (i) => padL + (data.length === 1 ? cw / 2 : (i / (data.length - 1)) * cw);
+    const yAt = (v) => padT + (1 - (v - mn) / (mx - mn || 1)) * ch;
+
+    ctx.font = "11px 'JetBrains Mono', ui-monospace, monospace";
+    ctx.fillStyle = cDim;
+    ctx.strokeStyle = cBorder;
+    ctx.lineWidth = 1;
+    for (let g = 0; g <= 3; g++) {
+      const v = mn + ((mx - mn) * g) / 3;
+      const y = Math.round(yAt(v)) + 0.5;
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+      const lbl = mode === "tl" ? (pfPage.hide ? "•••" : fmtCompact(v) + " ₺") : fmtPct(v);
+      ctx.textAlign = "right";
+      ctx.fillText(lbl, padL - 6, y + 4);
+    }
+
+    const stepX = Math.max(1, Math.ceil(data.length / 6));
+    ctx.textAlign = "center";
+    for (let i = 0; i < data.length; i++) {
+      if (i === 0 || i === data.length - 1 || i % stepX === 0) {
+        const dStr = data[i].d.slice(8, 10) + "." + data[i].d.slice(5, 7);
+        ctx.fillText(dStr, xAt(i), H - 6);
+      }
+    }
+
+    // 2. seri: Basamakli maliyet (TL) veya BIST 100 (%)
+    ctx.save();
+    ctx.strokeStyle = mode === "tl" ? cDim : cUp;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash(mode === "tl" ? [5, 4] : [3, 3]);
+    ctx.beginPath();
+    vals2.forEach((v, i) => {
+      const x = xAt(i);
+      const y = yAt(v);
+      if (i === 0) ctx.moveTo(x, y);
+      else if (mode === "tl") { ctx.lineTo(x, yAt(vals2[i - 1])); ctx.lineTo(x, y); }
+      else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    ctx.restore();
+
+    // 1. seri: Dolgu + ana cizgi
+    if (data.length > 1) {
+      const grad = ctx.createLinearGradient(0, padT, 0, padT + ch);
+      grad.addColorStop(0, dark ? "rgba(41, 98, 255, 0.30)" : "rgba(41, 98, 255, 0.20)");
+      grad.addColorStop(1, "rgba(41, 98, 255, 0.0)");
+      ctx.beginPath();
+      vals1.forEach((v, i) => (i === 0 ? ctx.moveTo(xAt(i), yAt(v)) : ctx.lineTo(xAt(i), yAt(v))));
+      ctx.lineTo(xAt(vals1.length - 1), padT + ch);
+      ctx.lineTo(xAt(0), padT + ch);
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      ctx.beginPath();
+      vals1.forEach((v, i) => (i === 0 ? ctx.moveTo(xAt(i), yAt(v)) : ctx.lineTo(xAt(i), yAt(v))));
+      ctx.strokeStyle = cAccent;
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+    }
+
+    const hi = pfPage.hoverIdx >= 0 && pfPage.hoverIdx < data.length ? pfPage.hoverIdx : data.length - 1;
+    const hx = xAt(hi);
+    const hy = yAt(vals1[hi]);
+    if (pfPage.hoverIdx >= 0 && pfPage.hoverIdx < data.length) {
+      ctx.save();
+      ctx.strokeStyle = cDim;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(hx, padT); ctx.lineTo(hx, padT + ch); ctx.stroke();
+      ctx.restore();
+    }
+    ctx.fillStyle = cAccent;
+    ctx.beginPath(); ctx.arc(hx, hy, 4, 0, Math.PI * 2); ctx.fill();
+
+    if (tipEl) {
+      const pt = data[hi];
+      const pl = pt.val - pt.cost;
+      if (mode === "tl") {
+        tipEl.innerHTML =
+          esc(fmtDateTr(pt.d)) +
+          ' · Değer: <b class="pf-amt">' + esc(fmtMoneyTl(pt.val)) + "</b>" +
+          ' · Maliyet: <span class="pf-amt">' + esc(fmtMoneyTl(pt.cost)) + "</span>" +
+          ' · K/Z: <b class="' + dirClass(pl) + '"><span class="pf-amt">' + esc(fmtSignedTl(pl)) + "</span> (" + esc(fmtPct(pt.pct)) + ")</b>";
+      } else {
+        const xuRel = pt.xu - baseXu;
+        tipEl.innerHTML =
+          esc(fmtDateTr(pt.d)) +
+          ' · Portföy: <b class="' + dirClass(pt.pct) + '">' + esc(fmtPct(pt.pct)) + "</b>" +
+          ' · BIST 100: <b class="' + dirClass(xuRel) + '">' + esc(fmtPct(xuRel)) + "</b>";
+      }
+    }
+  }
+
+  function renderPortfolioPage() {
+    if (!el.pfPageBody) return;
+    syncPfHeader();
+    el.pfPageBody.classList.toggle("pf-hide", !!pfPage.hide);
+
+    const sm = pfSummary();
+    const usdQ = state.pfPrices["USDTRY=X"] || state.quotes["USDTRY=X"] || {};
+    const usdRate = typeof usdQ.price === "number" && usdQ.price > 0 ? usdQ.price : null;
+    const totalUsd = usdRate ? sm.value / usdRate : null;
+    const dayPct = (sm.value - sm.dayChange) > 0 ? (sm.dayChange / (sm.value - sm.dayChange)) * 100 : 0;
+    const realizedSum = state.pfRealized.reduce((a, r) => a + (Number(r.realizedPnL) || 0), 0);
+
+    const txs = pfEffectiveTxs();
+    const firstDate = txs.length ? fmtDateTr(txs[0].date) : "—";
+
+    const rows = state.portfolio.map((h, i) => {
+      const it = state.symbolMap[h.s] || { code: h.code, name: "", sector: "" };
+      const q = state.pfPrices[h.s] || state.quotes[h.s] || {};
+      const price = typeof q.price === "number" && q.price > 0 ? q.price : h.cost;
+      const cost = h.qty * h.cost;
+      const value = h.qty * price;
+      const pl = value - cost;
+      const plPct = cost > 0 ? (pl / cost) * 100 : 0;
+      const dayChg = typeof q.change === "number" ? h.qty * q.change : 0;
+      const dayChgPct = typeof q.changePct === "number" ? q.changePct : null;
+      const weight = sm.value > 0 ? (value / sm.value) * 100 : 0;
+      const sec = it.sector ? (SECTOR_TR[it.sector] || it.sector) : "Diğer";
+      return {
+        id: h.id, s: h.s, code: it.code || h.code, name: it.name || "", sector: sec,
+        buyDate: h.buyDate || "", note: h.note || "",
+        qty: h.qty, avgCost: h.cost, price, cost, value, pl, plPct, dayChg, dayChgPct, weight,
+        color: PF_COLORS[i % PF_COLORS.length],
+      };
+    });
+
+    // En güçlü / en zayıf
+    const byPct = rows.slice().sort((a, b) => b.plPct - a.plPct);
+    const best = byPct.length ? byPct[0] : null;
+    const worst = byPct.length > 1 ? byPct[byPct.length - 1] : null;
+
+    // Dağılım öğeleri
+    let distItems = [];
+    if (pfPage.distMode === "stock") {
+      distItems = rows.map((r) => ({ label: r.code, sub: r.sector, val: r.value, pct: r.weight, color: r.color }));
+    } else {
+      const map = {};
+      rows.forEach((r) => {
+        if (!map[r.sector]) map[r.sector] = { label: r.sector, sub: "", val: 0, pct: 0, color: r.color };
+        map[r.sector].val += r.value;
+        map[r.sector].pct += r.weight;
+      });
+      distItems = Object.values(map);
+    }
+    distItems.sort((a, b) => b.val - a.val);
+
+    // Tablo sıralaması
+    const sk = pfPage.sort.key;
+    const sd = pfPage.sort.dir === "asc" ? 1 : -1;
+    rows.sort((a, b) => {
+      if (sk === "code") return sd * a.code.localeCompare(b.code, "tr");
+      if (sk === "buyDate") return sd * String(a.buyDate).localeCompare(String(b.buyDate));
+      return sd * ((Number(a[sk]) || 0) - (Number(b[sk]) || 0));
+    });
+
+    const th = (key, label, left) => {
+      const on = pfPage.sort.key === key;
+      return '<th class="' + (left ? "sc-left " : "") + (on ? "sorted" : "") + '" data-pf-sort="' + key + '">' +
+        esc(label) + (on ? (pfPage.sort.dir === "asc" ? " ▲" : " ▼") : "") + "</th>";
+    };
+
+    const openTableHtml = rows.length
+      ? '<div class="pf-table-card"><div class="pf-table-scroll"><table class="pf-table"><thead><tr>' +
+          th("code", "Hisse", true) +
+          th("buyDate", "Alım Tarihi") +
+          th("qty", "Adet") +
+          th("avgCost", "Ort. Maliyet") +
+          th("price", "Güncel") +
+          th("dayChgPct", "Gün %") +
+          th("value", "Değer (₺)") +
+          th("pl", "Toplam K/Z") +
+          th("weight", "Ağırlık") +
+          "<th>İşlem</th>" +
+          "</tr></thead><tbody>" +
+          rows.map((r) =>
+            '<tr data-pf-sym="' + esc(r.s) + '">' +
+            '<td class="sc-left" style="font-family:inherit"><span class="sc-code">' + esc(r.code) + '</span><span class="sc-name">' + esc(r.name) + "</span></td>" +
+            '<td class="flat">' + esc(fmtDateTr(r.buyDate)) + "</td>" +
+            "<td>" + esc(NF.format(r.qty)) + "</td>" +
+            "<td>" + fmtPrice(r.avgCost) + "</td>" +
+            "<td><b>" + fmtPrice(r.price) + "</b></td>" +
+            '<td class="' + (r.dayChgPct !== null ? dirClass(r.dayChgPct) : "flat") + '">' + (r.dayChgPct !== null ? fmtPct(r.dayChgPct) : "—") + "</td>" +
+            '<td><b class="pf-amt">' + esc(fmtMoneyTl(r.value)) + "</b></td>" +
+            '<td class="' + dirClass(r.pl) + '"><b class="pf-amt">' + esc(fmtSignedTl(r.pl)) + '</b> <span style="opacity:.85">(' + fmtPct(r.plPct) + ")</span></td>" +
+            '<td class="flat">%' + r.weight.toFixed(1) + "</td>" +
+            '<td style="font-family:inherit">' +
+              '<button type="button" class="pf-act-btn buy" data-pf-buy="' + esc(r.code) + '" title="Alım ekle">+Al</button>' +
+              '<button type="button" class="pf-act-btn sell" data-pf-sell="' + esc(r.code) + '" title="Satış yap">-Sat</button>' +
+              '<button type="button" class="pf-act-btn" data-pf-edit="' + esc(r.id) + '" title="Düzenle">✎</button>' +
+              '<button type="button" class="pf-act-btn del" data-pf-del="' + esc(r.id) + '" title="Portföyden sil">×</button>' +
+            "</td></tr>"
+          ).join("") +
+          "</tbody></table></div></div>"
+      : '<div class="pf-card" style="align-items:center;padding:34px;text-align:center;gap:10px">' +
+          '<div style="font-size:13px;color:var(--text-dim)">Portföyün şu an boş. Sağ üstteki <b>+ Alım / Satım Ekle</b> düğmesiyle tarihli hisse ekleyebilirsin.</div>' +
+          '<button type="button" class="overlay-back pf-primary-btn" id="btnPfEmptyAdd">+ İlk Hisseyi Ekle</button>' +
+        "</div>";
+
+    const realizedTableHtml = state.pfRealized.length
+      ? '<div class="pf-table-card"><div class="pf-table-scroll"><table class="pf-table"><thead><tr>' +
+          '<th class="sc-left">Hisse</th><th>Satış Tarihi</th><th>Adet</th><th>Alış Maliyeti</th><th>Satış Fiyatı</th><th>Realize K/Z</th><th>Not</th><th>Sil</th>' +
+          "</tr></thead><tbody>" +
+          state.pfRealized.map((r) => {
+            const it = state.symbolMap[r.s] || {};
+            return '<tr data-pf-sym="' + esc(r.s) + '">' +
+              '<td class="sc-left" style="font-family:inherit"><span class="sc-code">' + esc(r.code) + '</span><span class="sc-name">' + esc(it.name || "") + "</span></td>" +
+              '<td class="flat">' + esc(fmtDateTr(r.date)) + "</td>" +
+              "<td>" + esc(NF.format(r.qty)) + "</td>" +
+              "<td>" + fmtPrice(r.buyCost) + "</td>" +
+              "<td>" + fmtPrice(r.sellPrice) + "</td>" +
+              '<td class="' + dirClass(r.realizedPnL) + '"><b class="pf-amt">' + esc(fmtSignedTl(r.realizedPnL)) + "</b> (" + fmtPct(r.realizedPct) + ")</td>" +
+              '<td class="flat" style="font-family:inherit">' + esc(r.note || "—") + "</td>" +
+              '<td><button type="button" class="pf-act-btn del" data-pf-del-real="' + esc(r.id) + '" title="Kaydı sil">×</button></td>' +
+              "</tr>";
+          }).join("") +
+          "</tbody></table></div></div>"
+      : '<div class="pf-card" style="align-items:center;padding:30px;color:var(--text-dim)">Henüz gerçekleşmiş satış kaydı yok. Açık bir pozisyonda <b>-Sat</b> düğmesiyle satış kaydedebilirsin.</div>';
+
+    const distHtml = distItems.length
+      ? distItems.map((it) =>
+          '<div class="pf-dist-row">' +
+          '<div class="pf-dist-top">' +
+          '<span class="pf-dist-name">' + esc(it.label) + (it.sub ? "<small>· " + esc(it.sub) + "</small>" : "") + "</span>" +
+          '<span class="pf-dist-val"><span class="pf-amt">' + esc(fmtMoneyTl(it.val)) + "</span><b>%" + it.pct.toFixed(1) + "</b></span>" +
+          "</div>" +
+          '<div class="pf-dist-track"><div class="pf-dist-fill" style="width:' + Math.min(100, it.pct).toFixed(1) + "%;background:" + it.color + '"></div></div>' +
+          "</div>"
+        ).join("")
+      : '<div style="color:var(--text-dim);font-size:12px;padding:12px 0">Dağılım için hisse ekleyin.</div>';
+
+    const spanLabel = pfPage.series.length ? "(" + fmtDateTr(pfPage.series[0].d) + " → " + fmtDateTr(pfPage.series[pfPage.series.length - 1].d) + ")" : "";
+
+    el.pfPageBody.innerHTML =
+      '<div class="pf-kpis">' +
+        '<div class="pf-kpi"><div class="pf-kpi-lbl">Toplam Portföy Değeri</div>' +
+          '<div class="pf-kpi-val pf-amt">' + esc(fmtMoneyTl(sm.value)) + "</div>" +
+          '<div class="pf-kpi-sub">' + (totalUsd !== null ? '<span class="pf-amt">≈ $' + esc(NF0.format(Math.round(totalUsd))) + "</span> · USD " + fmtPrice(usdRate) : state.portfolio.length + " açık pozisyon") + "</div></div>" +
+        '<div class="pf-kpi"><div class="pf-kpi-lbl">Toplam Maliyet</div>' +
+          '<div class="pf-kpi-val pf-amt">' + esc(fmtMoneyTl(sm.cost)) + "</div>" +
+          '<div class="pf-kpi-sub">İlk alım: ' + esc(firstDate) + "</div></div>" +
+        '<div class="pf-kpi"><div class="pf-kpi-lbl">Toplam Kâr / Zarar</div>' +
+          '<div class="pf-kpi-val ' + dirClass(sm.pl) + '"><span class="pf-amt">' + esc(fmtSignedTl(sm.pl)) + "</span></div>" +
+          '<div class="pf-kpi-sub ' + dirClass(sm.pl) + '">' + fmtPct(sm.plPct) + (state.pfRealized.length ? ' · Realize: <span class="pf-amt">' + esc(fmtSignedTl(realizedSum)) + "</span>" : "") + "</div></div>" +
+        '<div class="pf-kpi"><div class="pf-kpi-lbl">Günlük Kâr / Zarar</div>' +
+          '<div class="pf-kpi-val ' + dirClass(sm.dayChange) + '"><span class="pf-amt">' + esc(fmtSignedTl(sm.dayChange)) + "</span></div>" +
+          '<div class="pf-kpi-sub ' + dirClass(sm.dayChange) + '">' + fmtPct(dayPct) + " bugün</div></div>" +
+      "</div>" +
+      '<div class="pf-mid">' +
+        '<div class="pf-card">' +
+          '<div class="pf-card-head">' +
+            '<div><div class="pf-card-title">Portföy Değer Grafiği <span style="font-weight:400;color:var(--text-dim);font-size:11.5px">' + esc(spanLabel) + "</span></div>" +
+            '<div class="pf-card-sub" id="pfChartTip">' + (pfPage.loadingBars ? "Geçmiş günlük veriler indiriliyor…" : "—") + "</div></div>" +
+            '<div class="pf-ctrl-row">' +
+              '<div class="pf-seg"><button type="button" data-pf-cmode="tl" class="' + (pfPage.chartMode === "tl" ? "active" : "") + '">Değer (₺)</button>' +
+              '<button type="button" data-pf-cmode="pct" class="' + (pfPage.chartMode === "pct" ? "active" : "") + '">Getiri % vs BIST 100</button></div>' +
+              '<div class="pf-seg"><button type="button" data-pf-crng="1A" class="' + (pfPage.chartRange === "1A" ? "active" : "") + '">1A</button>' +
+              '<button type="button" data-pf-crng="3A" class="' + (pfPage.chartRange === "3A" ? "active" : "") + '">3A</button>' +
+              '<button type="button" data-pf-crng="ALL" class="' + (pfPage.chartRange === "ALL" ? "active" : "") + '">Tümü</button></div>' +
+            "</div>" +
+          "</div>" +
+          '<div class="pf-chart-wrap"><canvas id="pfCanvas"></canvas></div>' +
+          '<div class="pf-chart-foot">' +
+            '<div class="pf-leg">' +
+              '<span><i class="pf-dot" style="background:var(--accent)"></i>' + (pfPage.chartMode === "tl" ? "Portföy Değeri" : "Portföy Getirisi (%)") + "</span>" +
+              '<span><i class="pf-dash" style="border-top-color:' + (pfPage.chartMode === "tl" ? "var(--text-dim)" : "var(--up)") + '"></i>' + (pfPage.chartMode === "tl" ? "Toplam Maliyet" : "BIST 100 (%)") + "</span>" +
+            "</div>" +
+            "<span>Alım tarihlerindeki gerçek günlük kapanışlardan hesaplanır</span>" +
+          "</div>" +
+        "</div>" +
+        '<div class="pf-card">' +
+          '<div class="pf-card-head">' +
+            '<div class="pf-card-title">Portföy Dağılımı</div>' +
+            '<div class="pf-seg">' +
+              '<button type="button" data-pf-dist="stock" class="' + (pfPage.distMode === "stock" ? "active" : "") + '">Hisse</button>' +
+              '<button type="button" data-pf-dist="sector" class="' + (pfPage.distMode === "sector" ? "active" : "") + '">Sektör</button>' +
+            "</div>" +
+          "</div>" +
+          '<div class="pf-dist-list">' + distHtml + "</div>" +
+          '<div class="pf-dist-foot">' +
+            '<span>En güçlü: ' + (best ? '<b class="' + dirClass(best.plPct) + '">' + esc(best.code) + " (" + fmtPct(best.plPct) + ")</b>" : "—") + "</span>" +
+            '<span>En zayıf: ' + (worst ? '<b class="' + dirClass(worst.plPct) + '">' + esc(worst.code) + " (" + fmtPct(worst.plPct) + ")</b>" : "—") + "</span>" +
+          "</div>" +
+        "</div>" +
+      "</div>" +
+      (pfPage.tab === "open" ? openTableHtml : realizedTableHtml);
+
+    // Alt bilgi
+    if (el.pfPageFoot) {
+      el.pfPageFoot.innerHTML =
+        "<span>" + state.portfolio.length + " açık pozisyon · " + state.pfRealized.length + " satış kaydı</span>" +
+        "<span>Canlı fiyatlar 15 sn'de bir yenilenir</span>" +
+        '<span class="sc-foot-note">Satıra tıklayarak hissenin grafiğini açabilirsin. Yatırım tavsiyesi değildir.</span>';
+    }
+
+    // Olay bağlantıları
+    const canvas = document.getElementById("pfCanvas");
+    const tipEl = document.getElementById("pfChartTip");
+    if (canvas) {
+      drawPortfolioChart(canvas, tipEl);
+      canvas.onmousemove = (ev) => {
+        const data = pfChartSlice();
+        if (!data.length) return;
+        const r = canvas.getBoundingClientRect();
+        const padL = 62, padR = 14;
+        const frac = Math.max(0, Math.min(1, (ev.clientX - r.left - padL) / Math.max(1, r.width - padL - padR)));
+        const idx = Math.round(frac * (data.length - 1));
+        if (idx !== pfPage.hoverIdx) {
+          pfPage.hoverIdx = idx;
+          drawPortfolioChart(canvas, tipEl);
+        }
+      };
+      canvas.onmouseleave = () => {
+        if (pfPage.hoverIdx !== -1) {
+          pfPage.hoverIdx = -1;
+          drawPortfolioChart(canvas, tipEl);
+        }
+      };
+    }
+
+    el.pfPageBody.querySelectorAll("[data-pf-cmode]").forEach((b) => {
+      b.onclick = () => { pfPage.chartMode = b.dataset.pfCmode; pfPage.hoverIdx = -1; renderPortfolioPage(); };
+    });
+    el.pfPageBody.querySelectorAll("[data-pf-crng]").forEach((b) => {
+      b.onclick = () => { pfPage.chartRange = b.dataset.pfCrng; pfPage.hoverIdx = -1; renderPortfolioPage(); };
+    });
+    el.pfPageBody.querySelectorAll("[data-pf-dist]").forEach((b) => {
+      b.onclick = () => { pfPage.distMode = b.dataset.pfDist; renderPortfolioPage(); };
+    });
+    el.pfPageBody.querySelectorAll("[data-pf-sort]").forEach((thEl) => {
+      thEl.onclick = () => {
+        const k = thEl.dataset.pfSort;
+        if (pfPage.sort.key === k) pfPage.sort.dir = pfPage.sort.dir === "asc" ? "desc" : "asc";
+        else { pfPage.sort.key = k; pfPage.sort.dir = k === "code" || k === "buyDate" ? "asc" : "desc"; }
+        renderPortfolioPage();
+      };
+    });
+    el.pfPageBody.querySelectorAll("[data-pf-buy]").forEach((b) => {
+      b.onclick = (ev) => { ev.stopPropagation(); openPfTxModal("buy", b.dataset.pfBuy); };
+    });
+    el.pfPageBody.querySelectorAll("[data-pf-sell]").forEach((b) => {
+      b.onclick = (ev) => { ev.stopPropagation(); openPfTxModal("sell", b.dataset.pfSell); };
+    });
+    el.pfPageBody.querySelectorAll("[data-pf-edit]").forEach((b) => {
+      b.onclick = (ev) => { ev.stopPropagation(); openPfTxModal("edit", null, b.dataset.pfEdit); };
+    });
+    el.pfPageBody.querySelectorAll("[data-pf-del]").forEach((b) => {
+      b.onclick = (ev) => {
+        ev.stopPropagation();
+        if (confirm("Bu pozisyon portföyden silinsin mi?")) removePortfolio(b.dataset.pfDel);
+      };
+    });
+    el.pfPageBody.querySelectorAll("[data-pf-del-real]").forEach((b) => {
+      b.onclick = (ev) => {
+        ev.stopPropagation();
+        if (confirm("Bu satış kaydı silinsin mi?")) removeRealizedItem(b.dataset.pfDelReal);
+      };
+    });
+    el.pfPageBody.querySelectorAll("tr[data-pf-sym]").forEach((tr) => {
+      tr.onclick = () => {
+        const s = tr.dataset.pfSym;
+        closePortfolioPage();
+        const item = state.symbolMap[s] || { s: s, code: s.replace(/\..*$/, ""), name: "" };
+        selectSymbol(item);
+      };
+    });
+    const emptyAdd = document.getElementById("btnPfEmptyAdd");
+    if (emptyAdd) emptyAdd.onclick = () => openPfTxModal("buy");
+  }
+
+  function populatePfSymList() {
+    if (!el.pfSymList) return;
+    const list = ((state.groups && state.groups.hisse && state.groups.hisse.items) || []).concat(
+      ((state.groups && state.groups.kripto && state.groups.kripto.items) || [])
+    );
+    el.pfSymList.innerHTML = list.map((it) => '<option value="' + esc(it.code) + '">' + esc(it.name || "") + "</option>").join("");
+  }
+
+  function syncPfTxModalMode() {
+    const isEdit = pfPage.modalMode === "edit";
+    const isSell = pfPage.modalMode === "sell";
+    if (el.pfTxModeSeg) {
+      el.pfTxModeSeg.classList.toggle("hidden", isEdit);
+      el.pfTxModeSeg.querySelectorAll("[data-tx-mode]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.txMode === pfPage.modalMode);
+      });
+    }
+    if (el.pfTxTitle) el.pfTxTitle.textContent = isEdit ? "Pozisyonu Düzenle" : (isSell ? "Satış Kaydet (Realize)" : "Yeni Alım Ekle");
+    if (el.pfTxPriceLbl) el.pfTxPriceLbl.textContent = isEdit ? "Ort. Maliyet (₺)" : (isSell ? "Satış Fiyatı (₺)" : "Alış Fiyatı (₺)");
+    if (el.pfTxSym) el.pfTxSym.disabled = isEdit;
+  }
+
+  function openPfTxModal(mode, prefillCode, editId) {
+    if (!el.pfTxModal) return;
+    pfPage.modalMode = mode || "buy";
+    pfPage.editId = editId || null;
+    if (el.pfTxErr) el.pfTxErr.textContent = "";
+
+    if (mode === "edit" && editId) {
+      const h = state.portfolio.find((x) => x.id === editId);
+      if (!h) return;
+      el.pfTxSym.value = h.code;
+      el.pfTxDate.value = h.buyDate || todayIsoTr();
+      el.pfTxQty.value = String(h.qty);
+      el.pfTxPrice.value = String(Number(h.cost.toFixed(4)));
+      el.pfTxNote.value = h.note || "";
+    } else {
+      const code = (prefillCode || state.code || "").toUpperCase();
+      el.pfTxSym.value = code;
+      el.pfTxDate.value = todayIsoTr();
+      const held = state.portfolio.find((x) => x.code === code);
+      el.pfTxQty.value = mode === "sell" && held ? String(held.qty) : "100";
+      const sym = (state.symbolMap[code + ".IS"] || state.symbols.find((x) => x.code === code) || {}).s || (code ? code + ".IS" : "");
+      const q = (sym && (state.pfPrices[sym] || state.quotes[sym])) || {};
+      el.pfTxPrice.value = typeof q.price === "number" ? String(q.price) : "";
+      el.pfTxNote.value = "";
+    }
+    syncPfTxModalMode();
+    el.pfTxModal.classList.remove("hidden");
+    (mode === "edit" ? el.pfTxQty : (el.pfTxSym.value ? el.pfTxQty : el.pfTxSym)).focus();
+  }
+
+  function closePfTxModal() {
+    if (el.pfTxModal) el.pfTxModal.classList.add("hidden");
+    pfPage.editId = null;
+  }
+
+  function submitPfTxModal(ev) {
+    ev.preventDefault();
+    if (el.pfTxErr) el.pfTxErr.textContent = "";
+    const qty = parseFloat(String(el.pfTxQty.value || "").trim().replace(",", "."));
+    const price = parseFloat(String(el.pfTxPrice.value || "").trim().replace(",", "."));
+    const date = String(el.pfTxDate.value || "").trim() || todayIsoTr();
+    const note = String(el.pfTxNote.value || "").trim();
+
+    if (!(qty > 0)) { el.pfTxErr.textContent = "Geçerli bir adet girin."; return; }
+    if (!(price > 0)) { el.pfTxErr.textContent = "Geçerli bir fiyat girin."; return; }
+
+    if (pfPage.modalMode === "edit" && pfPage.editId) {
+      editPortfolioItem(pfPage.editId, qty, price, date, note);
+      closePfTxModal();
+      return;
+    }
+
+    const upper = String(el.pfTxSym.value || "").trim().toUpperCase().replace(/\.IS$/, "");
+    if (!upper) { el.pfTxErr.textContent = "Hisse kodu girin (örn. THYAO)."; return; }
+    const item = state.symbolMap[upper + ".IS"] || state.symbolMap[upper] ||
+      state.symbols.find((x) => (x.code || "").toUpperCase() === upper) ||
+      (/^[A-Z0-9]{2,6}$/.test(upper) ? { s: upper + ".IS", code: upper } : null);
+    if (!item) { el.pfTxErr.textContent = "Sembol bulunamadı: " + upper; return; }
+
+    if (pfPage.modalMode === "sell") {
+      const r = sellPortfolio(item.s, qty, price, date, note);
+      if (!r.ok) { el.pfTxErr.textContent = r.error; return; }
+      closePfTxModal();
+      return;
+    }
+
+    addPortfolio(item.s, item.code, qty, price, date, note);
+    closePfTxModal();
+  }
+
   function openPortfolioAdd() {
+    if (el.portfolioOverlay) {
+      openPortfolioPage();
+      openPfTxModal("buy", state.code || "");
+      return;
+    }
     const code = prompt("Hisse kodu (örn. ASELS):", state.code || "");
     if (!code) return;
     const upper = String(code).trim().toUpperCase();
@@ -8651,6 +9479,15 @@
           closeNews();
           return;
         }
+        // 2a1c) Portföy sayfası / işlem modalı açıksa kapat
+        if (el.pfTxModal && !el.pfTxModal.classList.contains("hidden")) {
+          closePfTxModal();
+          return;
+        }
+        if (portfolioOpen()) {
+          closePortfolioPage();
+          return;
+        }
         // 2a3) Kripto açıksa kapat
         if (cryptoOpen()) {
           closeCrypto();
@@ -8907,7 +9744,64 @@
     // sağ panel
     el.btnSidebar.onclick = toggleSidebar;
     if (el.btnLogout) el.btnLogout.onclick = connLogout;
-    el.btnPortfolio.onclick = showPortfolio;
+    el.btnPortfolio.onclick = openPortfolioPage;
+
+    // --- özel portföy sayfası ---
+    if (el.btnPfClose) el.btnPfClose.onclick = closePortfolioPage;
+    if (el.btnPfBack) el.btnPfBack.onclick = closePortfolioPage;
+    if (el.btnPfRefresh) {
+      el.btnPfRefresh.onclick = () => {
+        loadPortfolioPrices();
+        loadPortfolioHistory(true);
+      };
+    }
+    if (el.btnPfPrivacy) {
+      el.btnPfPrivacy.onclick = () => {
+        pfPage.hide = !pfPage.hide;
+        store("pfHide", pfPage.hide);
+        renderPortfolioPage();
+      };
+    }
+    if (el.btnPfAddTx) el.btnPfAddTx.onclick = () => openPfTxModal("buy", "");
+    if (el.pfTabs) {
+      el.pfTabs.querySelectorAll("[data-pf-tab]").forEach((b) => {
+        b.onclick = () => {
+          pfPage.tab = b.dataset.pfTab;
+          renderPortfolioPage();
+        };
+      });
+    }
+    if (el.btnPfTxClose) el.btnPfTxClose.onclick = closePfTxModal;
+    if (el.btnPfTxCancel) el.btnPfTxCancel.onclick = closePfTxModal;
+    if (el.pfTxModal) {
+      el.pfTxModal.onclick = (ev) => { if (ev.target === el.pfTxModal) closePfTxModal(); };
+    }
+    if (el.pfTxModeSeg) {
+      el.pfTxModeSeg.querySelectorAll("[data-tx-mode]").forEach((b) => {
+        b.onclick = () => {
+          pfPage.modalMode = b.dataset.txMode;
+          syncPfTxModalMode();
+        };
+      });
+    }
+    if (el.pfTxSym) {
+      el.pfTxSym.addEventListener("change", () => {
+        if (pfPage.modalMode === "edit") return;
+        const code = String(el.pfTxSym.value || "").trim().toUpperCase().replace(/\.IS$/, "");
+        const item = state.symbolMap[code + ".IS"] || state.symbols.find((x) => (x.code || "").toUpperCase() === code);
+        if (item) {
+          const q = state.pfPrices[item.s] || state.quotes[item.s];
+          if (q && typeof q.price === "number" && !el.pfTxPrice.value) el.pfTxPrice.value = String(q.price);
+        }
+      });
+    }
+    if (el.pfTxForm) el.pfTxForm.onsubmit = submitPfTxModal;
+    window.addEventListener("resize", debounce(() => {
+      if (portfolioOpen()) {
+        const cv = document.getElementById("pfCanvas");
+        if (cv) drawPortfolioChart(cv, document.getElementById("pfChartTip"));
+      }
+    }, 120));
 
     el.btnWlSelect.onclick = (e) => {
       e.stopPropagation();
@@ -8997,7 +9891,7 @@
     if (el.detailOverlay && !el.detailOverlay.classList.contains("hidden")) renderDetail();
     if (!el.gridOverlay.classList.contains("hidden")) gridCharts.forEach((g) => loadGridChart(g, true));
     if (state.compare.length && !state.replay.on && !state.loading) loadCompareBars(true);
-    if (state.listMode === "portfolio" && state.sidebar) loadPortfolioPrices();
+    if ((state.listMode === "portfolio" && state.sidebar) || portfolioOpen()) loadPortfolioPrices();
   }
 
   // Sadece fiyat/degisim tazele
@@ -9152,6 +10046,15 @@
              typeof h.qty === "number" && h.qty > 0 &&
              typeof h.cost === "number" && h.cost > 0;
     });
+    state.pfRealized = asArray(store("pfRealized")).filter(function (r) {
+      return r && typeof r === "object" && typeof r.s === "string" &&
+             typeof r.qty === "number" && r.qty > 0 && typeof r.sellPrice === "number";
+    });
+    state.pfTxs = asArray(store("pfTxs")).filter(function (t) {
+      return t && typeof t === "object" && typeof t.s === "string" &&
+             typeof t.qty === "number" && t.qty > 0 && typeof t.price === "number" && typeof t.date === "string";
+    });
+    pfPage.hide = store("pfHide") === true;
 
     applyTheme();
     el.btnScale.classList.toggle("active", state.logScale);
@@ -9194,6 +10097,7 @@
 
     // sektor listesini doldur
     buildSectorOptions();
+    populatePfSymList();
 
     const lastSym = store("lastSymbol");
     const start = (lastSym && state.symbolMap[lastSym]) ||
@@ -9242,6 +10146,238 @@
         const label = SECTOR_TR[s] || s;
         return '<option value="' + esc(s) + '">' + esc(label) + " (" + counts[s] + ")</option>";
       }).join("");
+  }
+
+  // ============================================================
+  // Masaüstü MCP Köprüsü (window.BORSA_API — yalnız desktop sürümünde)
+  // ============================================================
+  if (isDesktop) {
+    function closeAllOverlays() {
+      try { closeGrid(); } catch (e) { /* yoksay */ }
+      try { closeHeatmap(); } catch (e) { /* yoksay */ }
+      try { closeRisk(); } catch (e) { /* yoksay */ }
+      try { closeDetail(); } catch (e) { /* yoksay */ }
+      try { closeData(); } catch (e) { /* yoksay */ }
+      try { closeNews(); } catch (e) { /* yoksay */ }
+      try { closeCrypto(); } catch (e) { /* yoksay */ }
+      try { closeStocks(); } catch (e) { /* yoksay */ }
+      try { closeScanner(); } catch (e) { /* yoksay */ }
+      try { closePortfolioPage(); } catch (e) { /* yoksay */ }
+    }
+
+    function resolveBarTime(t) {
+      const bars = state.bars || [];
+      if (!bars.length) return t;
+      if (t === undefined || t === null || t === "last") return bars[bars.length - 1][0];
+      if (t === "first") return bars[0][0];
+      if (typeof t === "number" && t < 0 && Math.abs(t) < bars.length) {
+        return bars[Math.max(0, bars.length - 1 + Math.trunc(t))][0];
+      }
+      // Birebir eslesme varsa dogrudan don
+      for (let i = 0; i < bars.length; i++) {
+        if (bars[i][0] === t) return bars[i][0];
+      }
+      // Gunluk metin tarih ("YYYY-MM-DD") icin en yakin mum
+      if (typeof t === "string" && /^\d{4}-\d{2}-\d{2}$/.test(t) && typeof bars[0][0] === "string") {
+        let best = bars[bars.length - 1][0];
+        for (let i = 0; i < bars.length; i++) {
+          if (bars[i][0] >= t) { best = bars[i][0]; break; }
+        }
+        return best;
+      }
+      return bars[bars.length - 1][0];
+    }
+
+    window.BORSA_API = {
+      getState() {
+        const bars = state.bars || [];
+        const lastBar = bars.length ? bars[bars.length - 1] : null;
+        return {
+          symbol: state.symbol,
+          code: state.code,
+          name: state.name,
+          sector: state.sector || "",
+          interval: state.interval,
+          range: state.range,
+          chartType: state.chartType,
+          signalMode: state.signalMode,
+          indicators: Object.keys(state.indicators || {}).filter((k) => state.indicators[k]),
+          drawings: state.drawings.filter(isCurDrawing),
+          favorites: (state.favorites || []).slice(),
+          portfolio: (state.portfolio || []).slice(),
+          alerts: (state.alerts || []).slice(),
+          quote: state.quote || null,
+          barsCount: bars.length,
+          firstBarTime: bars.length ? bars[0][0] : null,
+          lastBar: lastBar,
+        };
+      },
+
+      async openSymbol(codeOrSym, interval, range) {
+        closeAllOverlays();
+        const ivOk = INTERVALS.map((i) => i.id);
+        const rgOk = RANGES.map((r) => r.id);
+        if (interval && ivOk.indexOf(interval) >= 0 && interval !== state.interval) {
+          state.interval = interval;
+          store("interval", interval);
+          el.intervalGroup.querySelectorAll("[data-interval]").forEach((b) => {
+            b.classList.toggle("active", b.dataset.interval === interval);
+          });
+          syncMoreButtons();
+        }
+        if (range && rgOk.indexOf(range) >= 0 && range !== state.range) {
+          state.range = range;
+          store("range", range);
+          el.rangeGroup.querySelectorAll("[data-range]").forEach((b) => {
+            b.classList.toggle("active", b.dataset.range === range);
+          });
+          syncMoreButtons();
+        }
+        if (codeOrSym) {
+          await selectSymbolByCode(codeOrSym);
+        } else {
+          await loadBars();
+        }
+        return {
+          ok: true,
+          symbol: state.symbol,
+          code: state.code,
+          name: state.name,
+          interval: state.interval,
+          range: state.range,
+          quote: state.quote || null,
+          barsCount: (state.bars || []).length,
+        };
+      },
+
+      addDrawings(list, opts) {
+        if (!Array.isArray(list)) return { ok: false, error: "drawings dizisi gerekli" };
+        if (!state.bars || !state.bars.length) return { ok: false, error: "Acik grafikte mum yok" };
+        if (opts && opts.clearFirst) {
+          state.drawings = state.drawings.filter((d) => !isCurDrawing(d));
+        }
+        let added = 0;
+        list.forEach((raw) => {
+          if (!raw || typeof raw !== "object") return;
+          const type = String(raw.type || "hline").toLowerCase();
+          if (!DRAW_TOOLS[type]) return;
+          const color = typeof raw.color === "string" && raw.color ? raw.color : (DRAW_COLORS[type] || "#2962ff");
+          let pts = [];
+          if (type === "hline") {
+            const pr = Number(raw.price !== undefined ? raw.price : (raw.points && raw.points[0] && raw.points[0].price));
+            if (!isFinite(pr) || pr <= 0) return;
+            pts = [{ time: resolveBarTime("last"), price: pr }];
+          } else {
+            if (!Array.isArray(raw.points) || raw.points.length < 2) return;
+            for (let i = 0; i < 2; i++) {
+              const p = raw.points[i];
+              const pr = Number(p && p.price);
+              if (!isFinite(pr) || pr <= 0) return;
+              pts.push({ time: resolveBarTime(p.time), price: pr });
+            }
+          }
+          const item = {
+            id: "d" + Date.now() + Math.random().toString(36).slice(2, 6),
+            symbol: state.symbol,
+            type: type,
+            points: pts,
+            color: color,
+          };
+          if (typeof raw.label === "string" && raw.label.trim()) item.label = raw.label.trim().slice(0, 40);
+          if (typeof raw.lineWidth === "number" && raw.lineWidth >= 1 && raw.lineWidth <= 4) item.lineWidth = raw.lineWidth;
+          if (raw.lineStyle === "solid" || raw.lineStyle === "dashed") item.lineStyle = raw.lineStyle;
+          state.drawings.push(item);
+          added++;
+        });
+        state.drawDraft = null;
+        store("drawings", state.drawings);
+        renderDrawings();
+        return {
+          ok: true,
+          symbol: state.symbol,
+          added: added,
+          totalForSymbol: state.drawings.filter(isCurDrawing).length,
+        };
+      },
+
+      clearDrawings() {
+        const before = state.drawings.filter(isCurDrawing).length;
+        state.drawings = state.drawings.filter((d) => !isCurDrawing(d));
+        state.drawDraft = null;
+        store("drawings", state.drawings);
+        renderDrawings();
+        return { ok: true, symbol: state.symbol, removed: before };
+      },
+
+      setIndicator(id, enabled, params) {
+        const def = IND_DEFS[id];
+        if (!def) return { ok: false, error: "Bilinmeyen gosterge: " + id, available: Object.keys(IND_DEFS) };
+        if (enabled !== undefined && enabled !== null) state.indicators[id] = !!enabled;
+        else state.indicators[id] = true;
+        if (params && typeof params === "object" && def.params) {
+          if (!state.indParams[id]) state.indParams[id] = {};
+          def.params.forEach((prm) => {
+            if (params[prm.key] !== undefined) {
+              let v = Number(params[prm.key]);
+              if (isFinite(v)) {
+                if (typeof prm.min === "number" && v < prm.min) v = prm.min;
+                if (typeof prm.max === "number" && v > prm.max) v = prm.max;
+                state.indParams[id][prm.key] = v;
+              }
+            }
+          });
+          store("indParams", state.indParams);
+        }
+        store("indicators", state.indicators);
+        refreshIndicatorMenu();
+        setupIndicators();
+        applyData();
+        return { ok: true, id: id, enabled: !!state.indicators[id], params: indParams(id) };
+      },
+
+      setSignalMode(mode) {
+        setSignalMode(mode || "off");
+        return { ok: true, signalMode: state.signalMode };
+      },
+
+      async openPanel(panel) {
+        const p = String(panel || "chart").toLowerCase();
+        closeAllOverlays();
+        if (p === "stocks") openStocks();
+        else if (p === "heatmap") await openHeatmap();
+        else if (p === "news") openNews();
+        else if (p === "scanner") openScanner();
+        else if (p === "data") openData();
+        else if (p === "grid") await openGrid();
+        else if (p === "portfolio") openPortfolioPage();
+        return { ok: true, panel: p };
+      },
+
+      addAlert(codeOrSym, price, dir) {
+        const pr = Number(price);
+        if (!isFinite(pr) || pr <= 0) return { ok: false, error: "Gecersiz fiyat" };
+        const q = String(codeOrSym || state.code || "").trim().toUpperCase();
+        const item = state.symbolMap[q] || state.symbolMap[q + ".IS"] ||
+          state.symbols.find((x) => (x.code || "").toUpperCase() === q) ||
+          { s: q.indexOf(".") >= 0 || q.indexOf("=") >= 0 ? q : q + ".IS", code: q.replace(/\..*$/, "") };
+        const cur = (state.quotes[item.s] && state.quotes[item.s].price) || (item.s === state.symbol && state.quote && state.quote.price) || pr;
+        const d = dir === "above" || dir === "below" ? dir : (pr < cur ? "below" : "above");
+        const alertObj = {
+          id: "a" + Date.now() + Math.random().toString(36).slice(2, 6),
+          s: item.s, code: item.code, price: pr, dir: d, active: true, triggered: false,
+        };
+        state.alerts.push(alertObj);
+        store("alerts", state.alerts);
+        renderAlerts();
+        toast("Alarm eklendi: " + item.code + " " + (d === "above" ? "≥" : "≤") + " " + fmtPrice(pr));
+        return { ok: true, alert: alertObj };
+      },
+
+      async getDataReport() {
+        await loadDataReport(true);
+        return { ok: true, symbol: state.symbol, text: dataState.text || "" };
+      },
+    };
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);

@@ -367,6 +367,64 @@
           <div class="sc-body" id="newsBody"></div>
           <div class="hm-foot" id="newsFoot"></div>
         </div>
+        <div id="portfolioOverlay" class="heatmap-overlay hidden">
+          <div class="hm-head sc-head">
+            <span class="hm-title" title="Tam ekran portföy ve performans takibi">Portföyüm</span>
+            <span class="hm-seg" id="pfTabs">
+              <button data-pf-tab="open" class="active">Açık Pozisyonlar</button>
+              <button data-pf-tab="realized">Satış Geçmişi</button>
+            </span>
+            <button class="overlay-back" id="btnPfPrivacy" title="TL / USD tutarlarını gizle veya göster">👁 Gizle</button>
+            <button class="overlay-back pf-primary-btn" id="btnPfAddTx" title="Yeni alım veya satış işlemi ekle">+ Alım / Satım Ekle</button>
+            <button class="overlay-back" id="btnPfRefresh" title="Fiyatları ve değer grafiğini yenile">Yenile</button>
+            <button class="hm-close" id="btnPfClose" title="Kapat (Esc)">×</button>
+            <button class="overlay-back" id="btnPfBack" title="Grafiğe dön (Esc)">
+              ◀ Grafiğe dön
+            </button>
+          </div>
+          <div class="sc-body pf-page-body" id="pfPageBody"></div>
+          <div class="hm-foot" id="pfPageFoot"></div>
+          <div id="pfTxModal" class="pf-modal-backdrop hidden">
+            <form id="pfTxForm" class="pf-modal" autocomplete="off">
+              <div class="pf-modal-head">
+                <span id="pfTxTitle">Yeni İşlem Ekle</span>
+                <button type="button" class="hm-close" id="btnPfTxClose" title="Kapat">×</button>
+              </div>
+              <div class="pf-modal-seg" id="pfTxModeSeg">
+                <button type="button" data-tx-mode="buy" class="active">Alım</button>
+                <button type="button" data-tx-mode="sell">Satım (Realize)</button>
+              </div>
+              <div class="pf-modal-grid">
+                <label class="pf-field">
+                  <span>Hisse Kodu</span>
+                  <input id="pfTxSym" type="text" list="pfSymList" placeholder="örn. THYAO" spellcheck="false" required>
+                </label>
+                <label class="pf-field">
+                  <span>İşlem Tarihi</span>
+                  <input id="pfTxDate" type="date" required>
+                </label>
+                <label class="pf-field">
+                  <span>Adet</span>
+                  <input id="pfTxQty" type="text" inputmode="decimal" placeholder="100" required>
+                </label>
+                <label class="pf-field">
+                  <span id="pfTxPriceLbl">Birim Fiyat (₺)</span>
+                  <input id="pfTxPrice" type="text" inputmode="decimal" placeholder="0,00" required>
+                </label>
+              </div>
+              <label class="pf-field">
+                <span>Not (opsiyonel)</span>
+                <input id="pfTxNote" type="text" maxlength="120" placeholder="örn. İlk alım, ekleme…">
+              </label>
+              <div class="pf-modal-err" id="pfTxErr"></div>
+              <div class="pf-modal-foot">
+                <button type="button" class="overlay-back" id="btnPfTxCancel">Vazgeç</button>
+                <button type="submit" class="overlay-back pf-primary-btn" id="btnPfTxSave">Kaydet</button>
+              </div>
+              <datalist id="pfSymList"></datalist>
+            </form>
+          </div>
+        </div>
         <div id="cryptoOverlay" class="heatmap-overlay hidden">
           <div class="hm-head sc-head">
             <span class="hm-title" title="Günlük mum + canlı fiyat, dolar">Kripto</span>
