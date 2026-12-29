@@ -4542,24 +4542,33 @@
     mn -= padV;
     mx += padV;
 
-    const padL = 62;
-    const padR = 14;
+    ctx.font = "11px 'JetBrains Mono', ui-monospace, monospace";
+    const yTicks = [];
+    let maxLblW = 0;
+    for (let g = 0; g <= 3; g++) {
+      const v = mn + ((mx - mn) * g) / 3;
+      const lbl = mode === "tl" ? (pfPage.hide ? "•••" : fmtCompact(v) + " ₺") : fmtPct(v);
+      yTicks.push({ v, lbl });
+      maxLblW = Math.max(maxLblW, ctx.measureText(lbl).width);
+    }
+    const padL = Math.max(66, Math.ceil(maxLblW) + 12);
+    const padR = 22;
     const padT = 12;
     const padB = 24;
+    pfPage.padL = padL;
+    pfPage.padR = padR;
     const cw = W - padL - padR;
     const ch = H - padT - padB;
     const xAt = (i) => padL + (data.length === 1 ? cw / 2 : (i / (data.length - 1)) * cw);
     const yAt = (v) => padT + (1 - (v - mn) / (mx - mn || 1)) * ch;
 
-    ctx.font = "11px 'JetBrains Mono', ui-monospace, monospace";
     ctx.fillStyle = cDim;
     ctx.strokeStyle = cBorder;
     ctx.lineWidth = 1;
-    for (let g = 0; g <= 3; g++) {
-      const v = mn + ((mx - mn) * g) / 3;
+    for (let g = 0; g < yTicks.length; g++) {
+      const { v, lbl } = yTicks[g];
       const y = Math.round(yAt(v)) + 0.5;
       ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
-      const lbl = mode === "tl" ? (pfPage.hide ? "•••" : fmtCompact(v) + " ₺") : fmtPct(v);
       ctx.textAlign = "right";
       ctx.fillText(lbl, padL - 6, y + 4);
     }
@@ -4858,7 +4867,7 @@
         const data = pfChartSlice();
         if (!data.length) return;
         const r = canvas.getBoundingClientRect();
-        const padL = 62, padR = 14;
+        const padL = pfPage.padL || 72, padR = pfPage.padR || 22;
         const frac = Math.max(0, Math.min(1, (ev.clientX - r.left - padL) / Math.max(1, r.width - padL - padR)));
         const idx = Math.round(frac * (data.length - 1));
         if (idx !== pfPage.hoverIdx) {
